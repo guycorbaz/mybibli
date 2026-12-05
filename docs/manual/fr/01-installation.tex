@@ -405,7 +405,7 @@ se lit comme « positionnée » et bascule silencieusement un opt-out.
 \texttt{HOST\_PORT}           & \texttt{8080}    & Port publié par Docker sur l'hôte. \\
 \midrule
 \multicolumn{3}{l}{\emph{Application}} \\
-\texttt{MYBIBLI\_LOG\_LEVEL}  & \texttt{info}   & v1.7.0+. Niveau de journalisation à l'exécution. Niveau simple (\texttt{trace}/\texttt{debug}/\texttt{info}/\texttt{warn}/\texttt{error}) ou liste de directives \texttt{EnvFilter}. Prioritaire sur \texttt{RUST\_LOG}. Aussi modifiable depuis \texttt{/admin > Système}. \\
+\texttt{MYBIBLI\_LOG\_LEVEL}  & \texttt{info}   & v1.7.0+. Niveau de journalisation du démarrage. Niveau simple (\texttt{trace}/\texttt{debug}/\texttt{info}/\texttt{warn}/\texttt{error}) ou liste de directives \texttt{EnvFilter}. Prioritaire sur \texttt{RUST\_LOG}. Ne fixe que le niveau du démarrage, jusqu'à la lecture des paramètres : le niveau enregistré dans \texttt{/admin > Système} (\texttt{info} dès le premier démarrage) s'applique ensuite (section~\ref{sec:log-levels}). \\
 \texttt{MYBIBLI\_LOG\_DIR}    & \texttt{/var/log/mybibli} & v1.7.0+. Répertoire des fichiers de journaux à rotation quotidienne dans le conteneur. Mappé sur le volume nommé \texttt{mybibli\_logs}. \\
 \texttt{LOGS\_HOST\_PATH}     & \texttt{./logs-host} & v1.7.0+. Chemin hôte optionnel pour bind mount ; utilisé uniquement si vous décommentez la ligne bind-mount dans \texttt{docker-compose.yml}. \\
 \texttt{RUST\_LOG}            & \texttt{mybibli=info} & Filtre tracing hérité. Pris en compte si \texttt{MYBIBLI\_LOG\_LEVEL} n'est pas défini. \\
@@ -416,7 +416,7 @@ se lit comme « positionnée » et bascule silencieusement un opt-out.
 \midrule
 \multicolumn{3}{l}{\emph{Durcissement}} \\
 \texttt{MYBIBLI\_COOKIE\_SECURE} & \texttt{false} & Mettre à \texttt{true} uniquement derrière HTTPS. \\
-\texttt{MYBIBLI\_TRUSTED\_PROXIES} & --- & v1.28.1+. Proxys inverses dont les en-têtes de transfert sont crus (IP ou réseaux CIDR séparés par des virgules, ex.\ \texttt{172.18.0.0/16}), pour que les journaux montrent l'adresse du client. Vide : l'adresse du pair direct est journalisée et aucun en-tête n'est cru. \\
+\texttt{MYBIBLI\_TRUSTED\_PROXIES} & --- & v1.28.1+. Proxys inverses dont les en-têtes de transfert sont crus (IP ou réseaux CIDR séparés par des virgules, ex.\ \texttt{172.18.0.0/16}), pour que les journaux montrent l'adresse du client. Vide : l'adresse du pair direct est journalisée et aucun en-tête n'est cru. Depuis la v1.30.0, un pair dont l'adresse arrive sous forme IPv6 « IPv4-mapped » (\texttt{::ffff:172.18.0.5}) correspond aux réseaux IPv6 listés comme aux réseaux IPv4 ; la ligne de démarrage \emph{client address resolution configured} du journal liste les réseaux tels que compris. \\
 \texttt{CSP\_REPORT\_ONLY}     & \texttt{false} & Bascule l'en-tête CSP en mode report-only. \\
 \texttt{MYBIBLI\_MCP\_ALLOWED\_HOSTS} & boucle locale & Valeurs de \texttt{Host} auxquelles répond le point d'entrée des agents IA \texttt{/api/mcp} (\texttt{hôte} ou \texttt{hôte:port}, séparés par des virgules). Par défaut \texttt{localhost,127.0.0.1,::1} ; une valeur définie la remplace. Voir section~\ref{sec:agents-hosts}. \\
 \texttt{MYBIBLI\_MCP\_ALLOWED\_ORIGINS} & --- & Valeurs d'\texttt{Origin} acceptées sur \texttt{/api/mcp} ; vide, toute requête qui en porte une est refusée. \\

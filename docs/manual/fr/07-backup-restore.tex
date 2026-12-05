@@ -166,8 +166,11 @@ Le fichier \texttt{.tar.gz} contient, dans l'ordre :
   \item \texttt{database.sql} — toutes les tables, corbeille comprise,
         avec l'historique des migrations ;
   \item \texttt{covers/} — toutes les images de couverture
-        (\texttt{<chiffres>.jpg}) ; les couvertures proposées de
-        \texttt{.staging} sont laissées de côté ;
+        (\texttt{<chiffres>.jpg}) dont le numéro ne dépasse pas le plus
+        haut numéro de titre de la base du fichier (corbeille comprise) ;
+        les
+        couvertures proposées de \texttt{.staging} sont laissées de
+        côté ;
   \item \texttt{manifest.json} — l'identifiant d'instance, la version
         de mybibli, le niveau de migration, la date, le nombre de
         lignes de chaque table et le SHA-256 de chaque élément.
@@ -222,16 +225,22 @@ test si elle ne doit pas s'en servir.
 
 \subsection*{Une couverture écrite pendant la sauvegarde}
 
-Les couvertures sont copiées après la base. Une couverture téléchargée
-dans les secondes qui séparent les deux peut se trouver dans le fichier
-sans son titre, ou manquer pour un titre qui la cite. Le contrôle des
-couvertures (section~\ref{sec:cover-check}) signale et répare les deux
-cas, à une exception près : le fichier d'un titre créé pendant la
-sauvegarde porte un numéro que la base sauvegardée n'avait pas encore
-attribué ; après la restauration de cette sauvegarde, la réparation
-reste donc bloquée jusqu'à ce que de nouveaux titres dépassent ce
-numéro (\emph{Quand la bibliothèque semble être une autre base}, dans la
-même section).
+Les couvertures sont copiées après la base. Depuis la 1.30.0, une
+sauvegarde ne copie que les couvertures dont le numéro ne dépasse pas le
+plus haut numéro de titre de sa base (corbeille comprise) : la
+couverture d'un titre créé pendant la sauvegarde part
+dans la sauvegarde suivante. Une purge qui tourne pendant une
+sauvegarde laisse en place les fichiers de couverture des titres
+qu'elle supprime ; le contrôle des couvertures suivant les liste
+(section~\ref{sec:cover-check}).
+
+Une sauvegarde écrite par une version antérieure peut contenir la
+couverture d'un titre créé pendant son écriture. Après sa restauration,
+le contrôle des couvertures liste ce fichier comme un fichier qu'aucun
+titre ne possède ; son numéro, que la base restaurée n'a pas encore
+attribué, bloque la réparation jusqu'à ce que de nouveaux titres le
+dépassent (\emph{Quand la bibliothèque semble être une autre base}, dans
+la même section).
 
 \section{Restaurer une sauvegarde}
 \label{sec:backups-restore}
@@ -527,9 +536,21 @@ instance.
 Le dossier des couvertures et la base peuvent diverger : une base
 restaurée seule (depuis une sauvegarde MariaDB du NAS, sans les
 couvertures), un volume monté par erreur, ou des titres purgés de la
-corbeille --- la purge laisse leurs fichiers de couverture derrière
-elle. Le \textbf{Contrôle des couvertures}, au bas d'\textbf{Admin →
-Sauvegardes}, trouve les deux sortes d'écart.
+corbeille avant la 1.30.0 --- la purge laissait alors leurs fichiers de
+couverture derrière elle. Le \textbf{Contrôle des couvertures}, au bas
+d'\textbf{Admin → Sauvegardes}, trouve les deux sortes d'écart.
+
+\textbf{La purge supprime les fichiers de couverture.} Depuis la
+1.30.0, la purge --- la purge planifiée, celle du démarrage et
+\textbf{Supprimer définitivement} dans la corbeille --- supprime le
+fichier de couverture \texttt{<numéro>.jpg} de chaque titre qu'elle
+supprime, une fois la suppression enregistrée. Elle ne supprime rien
+d'autre : ni un lien, ni un dossier, ni \texttt{.staging}. Pendant
+une sauvegarde ou une réparation des couvertures, ou dès qu'une
+restauration a commencé, elle
+laisse les fichiers en place ; un fichier qu'elle ne peut pas supprimer
+est nommé dans le journal de l'application. Le contrôle des couvertures
+suivant liste les fichiers laissés ainsi.
 
 \begin{enumerate}
   \item Cliquez sur \textbf{Contrôler les couvertures}. Le contrôle ne
@@ -572,7 +593,11 @@ Sauvegardes}, trouve les deux sortes d'écart.
         écriture : donnez au compte du conteneur le droit d'y écrire,
         puis contrôlez à nouveau), et une réparation interrompue parce
         qu'une restauration a commencé (contrôlez à nouveau une fois la
-        restauration terminée). Les
+        restauration terminée). Une réparation qui s'arrête sur une
+        erreur le dit (\emph{La réparation s'est arrêtée sur une erreur,
+        notée dans le journal de l'application. Avant l'arrêt : \dots})
+        avec les nombres atteints, et les listes sont rafraîchies : ce
+        qu'elles montrent est ce qui reste à réparer. Les
         téléchargements passent par la file de réessai des
         métadonnées : une vingtaine de titres toutes les 5 minutes
         (section~\ref{sec:startup-repairs}). Chaque réparation est
@@ -585,8 +610,8 @@ réessayez une minute plus tard.
 
 \textbf{Le premier contrôle d'une bibliothèque existante} liste en
 général beaucoup de fichiers qu'aucun titre ne possède : les couvertures
-de tous les titres purgés de la corbeille depuis les débuts de la
-bibliothèque. C'est attendu ; la réparation les supprime.
+de tous les titres purgés de la corbeille avant la 1.30.0. C'est
+attendu ; la réparation les supprime.
 
 \textbf{Quand le dossier semble non monté.} Si plus de la moitié des
 couvertures utilisées par la bibliothèque manquent, le contrôle affiche
@@ -611,11 +636,19 @@ alors sans doute branché sur une autre base, ou sur une base vide, et
 une réparation supprimerait les couvertures de la vraie bibliothèque.
 Les fichiers laissés par des titres purgés de la corbeille ne
 déclenchent pas cette protection : leurs numéros ont été attribués par
-cette base, et ils restent réparables.
+cette base, et ils restent réparables. Si mybibli ne peut pas lire le
+prochain numéro de titre de la base, il ne peut pas le savoir non plus,
+et ne propose aucune réparation pour ces mêmes fichiers, avec une autre
+ligne : \emph{mybibli n'a pas pu lire le prochain numéro de titre de la
+base : il ne peut donc pas savoir si ces \dots{} fichiers appartiennent
+à cette bibliothèque. Aucune réparation n'est proposée.} Relancez la
+vérification ; si la ligne reste, consultez le journal de
+l'application.
 
 Après une restauration, un fichier de couverture portant un numéro que
 la base restaurée n'a pas encore attribué peut rester --- une couverture
-téléchargée pendant l'écriture de la sauvegarde, ou laissée par une
+téléchargée pendant l'écriture d'une sauvegarde antérieure à la
+1.30.0, ou laissée par une
 restauration à la main : elle bloque la réparation (par prudence) jusqu'à
 ce que de nouveaux titres dépassent ce numéro. Attendez, ou mettez ce
 seul fichier de côté si vous êtes sûr de vous. La protection ne

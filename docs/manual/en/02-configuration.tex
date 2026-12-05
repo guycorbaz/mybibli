@@ -138,6 +138,19 @@ page, under its L-code and type --- not in the tree, and it is not
 searched. The HTTP API returns it (chapter~\ref{ch:api}). \textbf{Back
 to locations} returns to the tree.
 
+\subsection*{When a change is refused}
+
+Since 1.30.0 the edit form of a location answers on the form. An empty
+name, a type that does not exist, a parent that sits inside the
+location itself (a circular hierarchy), or \emph{Organizational
+location} ticked on a location that still holds volumes: each message
+shows under its field, and the values you typed are kept. If someone
+else changed the location after you opened the form, nothing is saved:
+the form shows the latest version, with \emph{Your changes were not
+saved: someone changed this location after you opened the form.}
+above it. Make your change again. The edit form of a series does the
+same (section~\ref{sec:series-total}).
+
 \subsection*{Location node types}
 
 Each location node carries a \textbf{node type}\index{node type} —
@@ -175,7 +188,10 @@ mybibli prints two kinds of barcode labels:
         section~\ref{sec:typed-codes}).
   \item \textbf{L-codes}\index{L-code} — one per
         \emph{storage location}. Format: \texttt{L} followed by a
-        zero-padded sequence (e.g.\ \texttt{L0007}).
+        zero-padded sequence (e.g.\ \texttt{L0007}); since 1.30.0 a
+        lowercase \texttt{l} is read the same way in a scan field or
+        the search (section~\ref{sec:typed-codes}); the form that
+        creates a location still requires an uppercase \texttt{L}.
 \end{itemize}
 
 V-codes and L-codes are scanned with the same barcode scanner you
@@ -352,7 +368,10 @@ panel is divided into sections, each with its own save button:
         Default 30.
   \item \textbf{Auto-purge interval (seconds).} How often the
         background scheduler hard-deletes items older than 30\,days
-        in the trash. Default 86400\,s (24\,hours).
+        in the trash. Default 86400\,s (24\,hours). Since 1.30.0 it
+        also removes the cover files of the titles it deletes
+        (\emph{The purge removes cover files},
+        section~\ref{sec:cover-check}).
 \end{itemize}
 
 \subsection*{Sessions}
