@@ -65,6 +65,22 @@ What exists (read on `main`):
 - #735; `_bmad-output/implementation-artifacts/epic-19-retro-2026-11-27.md` (A1, Q1); `_bmad-output/planning-artifacts/epics.md` Epic 21 (D1, Story 21.1).
 - #447 / #449 (build identity), #717 (BuildKit cache mounts).
 
+## Senior Developer Review (AI)
+
+### Review pass 1 (2026-12-05, independent reviewer)
+
+No High. Two Medium, seven Low.
+- **M1 (fixed)** — without git the stamp was `unknown`, the value a cached build may carry, and `--no-cache` does not empty BuildKit cache mounts: the fallback rebuilt and checked nothing. Now a tree without git gets a one-off stamp `unknown-<ns>-<pid>`, so cargo rebuilds the crate and the comparison means something.
+- **M2 (fixed)** — the docs presented `--no-cache` as the remedy. The script header, CLAUDE.md and the fallback now say the stamp is the protection; the mismatch fallback rebuilds with a fresh one-off stamp suffix (`-rebuild-<ns>`) and `--no-cache`; a stack started by hand is told to pass `MYBIBLI_BUILD_SHA=$(scripts/e2e-build-stamp.sh)`.
+- **L1 (fixed)** — an untracked directory (nested worktree) or link made `cat` fail; untracked entries now count by name, and by content only when they are regular files; the stamp falls back to `unknown` if the digest is malformed. Test case added.
+- **L2 (fixed)** — `git diff` read with `--no-ext-diff --no-textconv --no-color`.
+- **L3 (fixed)** — `/health` derived from the origin of `E2E_APP_URL` (any path), `E2E_HEALTH_URL` override.
+- **L4 (fixed)** — `curl --max-time 10` on the wait loop and the stamp read.
+- **L5 (accepted)** — the tests call `health_response(bool)`, not `health_check` with a pool: building an `AppState` in a unit test is the 29-copy problem of #697 (story 21-5); the wiring is one line.
+- **L6 (fixed)** — an empty stamp (Docker build without the argument) read as `Some("")`; `commit_or_unknown` maps it to `unknown`, unit-tested.
+- **L7 (kept)** — `epic-21: in-progress` is set by the epic's first story PR, as 20-1 did for epic 20 (project practice).
+- `bash -n scripts/e2e-reset.sh` now runs inside `scripts/test-e2e-build-stamp.sh` (CI).
+
 ## Dev Agent Record
 
 ### Agent Model Used

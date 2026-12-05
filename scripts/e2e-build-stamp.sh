@@ -28,16 +28,27 @@ build_stamp() {
     fi
     local top digest
     top="$(git -C "${root}" rev-parse --show-toplevel)"
+    # The diff is read raw: no external diff driver, textconv or colour from
+    # the user's git config may change what is hashed (#735 review, L2).
+    # An untracked entry counts by its name, and by its content only when it
+    # is a regular file (a nested worktree or a link is listed as a name;
+    # `cat` on a directory would fail — review L1).
     digest="$(
         {
-            git -C "${top}" diff HEAD --binary
+            git -C "${top}" diff HEAD --binary --no-ext-diff --no-textconv --no-color
             git -C "${top}" ls-files --others --exclude-standard -z |
                 while IFS= read -r -d '' file; do
                     printf '%s\0' "${file}"
-                    cat -- "${top}/${file}"
+                    if [[ -f "${top}/${file}" && ! -L "${top}/${file}" ]]; then
+                        cat -- "${top}/${file}"
+                    fi
                 done
         } | sha256sum | cut -c1-12
     )"
+    if [[ ! "${digest}" =~ ^[0-9a-f]{12}$ ]]; then
+        echo "unknown"
+        return 0
+    fi
     echo "${head}-dirty-${digest}"
 }
 

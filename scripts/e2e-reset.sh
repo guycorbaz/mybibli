@@ -16,11 +16,15 @@
 #      changes).
 #   3. Brings the stack back up detached.
 #   4. Waits for the app to answer `GET /login`.
-#   5. #735 — reads the stamp the app serves (`X-Mybibli-Build` on /health).
-#      If it is not the working tree's (a shared BuildKit cache can hand
-#      back a binary built in another worktree) or is `unknown`, rebuilds
-#      the image once with --no-cache and checks again; a second mismatch
-#      fails. A match keeps the cached build.
+#   5. #735 — reads the stamp the app serves (`X-Mybibli-Build` on /health)
+#      and compares it with the one it built. The stamp is the protection:
+#      the crate reads it with option_env!, so a new stamp makes cargo
+#      rebuild it whatever another worktree left in the shared BuildKit
+#      cache mounts (which `--no-cache` does not empty). Without git the
+#      stamp is a one-off `unknown-<time>-<pid>`, so the check still means
+#      something. On a mismatch the image is rebuilt once, with --no-cache
+#      and a one-off `-rebuild-<time>` suffix on the stamp (forcing the
+#      crate rebuild), then checked again; a second mismatch fails.
 #
 # Safe to run at any time. Does NOT touch the dev stack (docker-compose.yml
 # in project root) — only tests/e2e/docker-compose.test.yml. Local dev DB
@@ -42,13 +46,26 @@ fi
 # shellcheck source=e2e-build-stamp.sh
 source "${PROJECT_ROOT}/scripts/e2e-build-stamp.sh"
 MYBIBLI_BUILD_SHA="$(build_stamp "${PROJECT_ROOT}")"
+if [[ -z "${MYBIBLI_BUILD_SHA}" || "${MYBIBLI_BUILD_SHA}" == "unknown" ]]; then
+    # No git (an exported tree): a stamp of its own for this run, so cargo
+    # rebuilds the crate and the comparison below still proves something.
+    MYBIBLI_BUILD_SHA="unknown-$(date +%s%N)-$$"
+    echo "→ No git commit for this tree: using the one-off stamp ${MYBIBLI_BUILD_SHA}"
+fi
 export MYBIBLI_BUILD_SHA
-HEALTH_URL="${APP_URL%/login}/health"
+
+# /health on the same origin as the wait URL, whatever path E2E_APP_URL
+# names (E2E_HEALTH_URL overrides it).
+if [[ "${APP_URL}" =~ ^(https?://[^/]+) ]]; then
+    HEALTH_URL="${E2E_HEALTH_URL:-${BASH_REMATCH[1]}/health}"
+else
+    HEALTH_URL="${E2E_HEALTH_URL:-${APP_URL%/login}/health}"
+fi
 
 wait_for_app() {
     local elapsed=0
     echo "→ Waiting for app at ${APP_URL} (timeout ${WAIT_TIMEOUT}s)..."
-    until curl -sf "${APP_URL}" > /dev/null 2>&1; do
+    until curl -sf --max-time 10 "${APP_URL}" > /dev/null 2>&1; do
         if (( elapsed >= WAIT_TIMEOUT )); then
             echo "error: app did not become ready within ${WAIT_TIMEOUT}s."
             echo "     Last compose state:"
@@ -62,7 +79,7 @@ wait_for_app() {
 
 # The stamp the running binary was built with, or "" when /health sends none.
 served_stamp() {
-    curl -s -D - -o /dev/null "${HEALTH_URL}" |
+    curl -s --max-time 10 -D - -o /dev/null "${HEALTH_URL}" |
         tr -d '\r' |
         awk 'tolower($1) == "x-mybibli-build:" { print $2 }' || true
 }
@@ -78,20 +95,18 @@ docker compose -f "${COMPOSE_FILE}" up -d --build mybibli
 wait_for_app
 
 served="$(served_stamp)"
-if [[ "${MYBIBLI_BUILD_SHA}" == "unknown" || "${served}" != "${MYBIBLI_BUILD_SHA}" ]]; then
-    if [[ "${MYBIBLI_BUILD_SHA}" == "unknown" ]]; then
-        echo "→ No git stamp for this tree: the served build cannot be checked, rebuilding without the cache..."
-    else
-        echo "→ The stack serves build '${served:-none}', not '${MYBIBLI_BUILD_SHA}' (#735): rebuilding without the cache..."
-    fi
+if [[ "${served}" != "${MYBIBLI_BUILD_SHA}" ]]; then
+    echo "→ The stack serves build '${served:-none}', not '${MYBIBLI_BUILD_SHA}' (#735): rebuilding once with a fresh stamp and without the layer cache..."
+    MYBIBLI_BUILD_SHA="${MYBIBLI_BUILD_SHA}-rebuild-$(date +%s%N)"
+    export MYBIBLI_BUILD_SHA
     docker compose -f "${COMPOSE_FILE}" build --no-cache mybibli
     docker compose -f "${COMPOSE_FILE}" up -d --force-recreate mybibli
     wait_for_app
     served="$(served_stamp)"
     if [[ "${served}" != "${MYBIBLI_BUILD_SHA}" ]]; then
-        echo "error: after a --no-cache build the stack serves '${served:-none}', expected '${MYBIBLI_BUILD_SHA}'."
+        echo "error: after the rebuild the stack serves '${served:-none}', expected '${MYBIBLI_BUILD_SHA}'."
         exit 1
     fi
 fi
 
-echo "✓ E2E stack reset — app ready at ${APP_URL%/login}, build ${served}"
+echo "✓ E2E stack reset — app ready at ${HEALTH_URL%/health}, build ${served}"

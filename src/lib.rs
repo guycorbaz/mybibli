@@ -108,11 +108,22 @@ impl BuildIdentity {
     }
 }
 
+/// The stamp compiled in, or `"unknown"` when there is none. A Docker build
+/// without the argument sets `ENV MYBIBLI_BUILD_SHA=` to an empty string,
+/// which `option_env!` reads as `Some("")`: that counts as no stamp (#735
+/// review, L6), so the log and `/health` never show an empty value.
+const fn commit_or_unknown(stamp: Option<&'static str>) -> &'static str {
+    match stamp {
+        Some(s) if !s.is_empty() => s,
+        _ => "unknown",
+    }
+}
+
 /// Build identity of this binary.
 pub fn build_identity() -> BuildIdentity {
     BuildIdentity {
         version: env!("CARGO_PKG_VERSION"),
-        commit: option_env!("MYBIBLI_BUILD_SHA").unwrap_or("unknown"),
+        commit: commit_or_unknown(option_env!("MYBIBLI_BUILD_SHA")),
         profile: if cfg!(debug_assertions) {
             "debug"
         } else {
@@ -383,6 +394,15 @@ mod build_identity_tests {
     /// readable marker rather than an empty string — an empty field in the
     /// log reads as "the logger is broken" rather than "this is a local
     /// build".
+    /// #735 review L6 — an empty stamp (a Docker build without the
+    /// argument) reads as "unknown", like an absent one.
+    #[test]
+    fn an_empty_or_absent_stamp_reads_unknown() {
+        assert_eq!(commit_or_unknown(None), "unknown");
+        assert_eq!(commit_or_unknown(Some("")), "unknown");
+        assert_eq!(commit_or_unknown(Some("abc1234")), "abc1234");
+    }
+
     #[test]
     fn commit_is_never_empty() {
         let c = build_identity().commit;

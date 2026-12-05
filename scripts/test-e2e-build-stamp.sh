@@ -60,6 +60,15 @@ untracked1="$(build_stamp "${repo}")"
 printf 'newer\n' > "${repo}/b.txt"
 [[ "$(build_stamp "${repo}")" != "${untracked1}" ]] || fail "an untracked file's content should count"
 
+# An untracked directory (a nested worktree, say) and an untracked link do
+# not break the stamp: run alone, the script still prints one (review L1).
+mkdir -p "${repo}/nested/inner" && printf 'x\n' > "${repo}/nested/inner/f"
+git -C "${repo}/nested" init -q
+ln -s /nonexistent "${repo}/dangling"
+alone="$("${ROOT}/scripts/e2e-build-stamp.sh" "${repo}")" || fail "an untracked directory or link made the script fail"
+[[ "${alone}" =~ ^${head}-dirty-[0-9a-f]{12}$ ]] || fail "with a nested repository and a link, stamped '${alone}'"
+rm -rf "${repo}/nested" "${repo}/dangling"
+
 # Called from a subdirectory: the same stamp as from the top.
 mkdir -p "${repo}/sub"
 [[ "$(build_stamp "${repo}/sub")" == "$(build_stamp "${repo}")" ]] || fail "a subdirectory should stamp like the top"
@@ -71,5 +80,8 @@ mkdir -p "${TMP}/plain"
 # The script run on its own prints the stamp.
 [[ "$("${ROOT}/scripts/e2e-build-stamp.sh" "${repo}")" == "$(build_stamp "${repo}")" ]] ||
     fail "running the script should print the stamp"
+
+# The reset script that sources it at least parses.
+bash -n "${ROOT}/scripts/e2e-reset.sh" || fail "scripts/e2e-reset.sh does not parse"
 
 echo "test-e2e-build-stamp: all cases pass"
