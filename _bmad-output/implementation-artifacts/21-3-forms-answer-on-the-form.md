@@ -1,6 +1,6 @@
 # Story 21.3: Series and location forms answer on the form (closes #743, #732)
 
-Status: review
+Status: done
 
 ## Story
 
