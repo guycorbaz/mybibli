@@ -42,7 +42,7 @@ export const HIGHEST_LABEL_CODES_BLOCK = VCODE_BLOCK_COUNT - 1;
 
 /**
  * One block per spec file that creates volumes. Block 0 is not assignable;
- * `HIGHEST_LABEL_CODES_BLOCK` (49) is `HC` only. Free blocks: 38–48.
+ * `HIGHEST_LABEL_CODES_BLOCK` (49) is `HC` only. Free blocks: 39–48.
  */
 export const VCODE_BLOCKS = {
   LN: 1, // loans.spec.ts
@@ -82,6 +82,7 @@ export const VCODE_BLOCKS = {
   EL: 35, // entity-labels.spec.ts
   LP: 36, // labels-page.spec.ts
   FO: 37, // forms-on-form.spec.ts
+  TC: 38, // location-tree-count.spec.ts
   HC: HIGHEST_LABEL_CODES_BLOCK, // highest-label-codes.spec.ts
 } as const;
 

@@ -15,8 +15,10 @@
 //! The shell is intentionally minimal: doctype + `<head>` with charset +
 //! the project's Tailwind stylesheet + `<body>` containing the fragment
 //! inside a `#feedback-list` container so the feedback-entry CSS applies.
-//! No nav bar, no localization — direct-nav-on-error is an edge case and
-//! the user just needs a legible error to backtrack from.
+//! No nav bar — direct-nav-on-error is an edge case and the user just needs
+//! a legible error to backtrack from. The shell's own words (page title,
+//! "Home" link) and its `lang` follow the request locale (story 21-4, #761:
+//! this layer runs inside the locale layer).
 //!
 //! ## Layer placement
 //! Wrapped near the outermost ring of the router so it sees responses from
@@ -46,14 +48,19 @@ fn body_is_html_fragment(body_str: &str) -> bool {
 /// loads it (external, CSP-clean) or it would always render light. Its
 /// classes must exist in a template: Tailwind does not scan Rust strings
 /// (`dark:bg-stone-900`, not the never-compiled `dark:bg-stone-950`).
-fn wrap_in_minimal_shell(status: StatusCode, fragment: &str) -> String {
+fn wrap_in_minimal_shell(status: StatusCode, fragment: &str, loc: &str) -> String {
+    let code = status.as_u16();
+    let page_title = crate::utils::html_escape(
+        rust_i18n::t!("error.page_title", locale = loc, code = code).as_ref(),
+    );
+    let home = crate::utils::html_escape(rust_i18n::t!("nav.home", locale = loc).as_ref());
     format!(
         r#"<!DOCTYPE html>
-<html lang="en">
+<html lang="{loc}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Error {code}</title>
+<title>{page_title}</title>
 <link rel="stylesheet" href="/static/css/output.css">
 <script src="/static/js/theme.js"></script>
 </head>
@@ -62,17 +69,20 @@ fn wrap_in_minimal_shell(status: StatusCode, fragment: &str) -> String {
 {fragment}
 </div>
 <p class="mt-6 text-sm text-stone-500 dark:text-stone-400">
-<a href="/" class="underline">Home</a>
+<a href="/" class="underline">{home}</a>
 </p>
 </body>
 </html>"#,
-        code = status.as_u16(),
         fragment = fragment,
     )
 }
 
 pub async fn non_htmx_error_wrapper(req: Request, next: Next) -> Response {
     let request_was_htmx = crate::middleware::htmx::is_htmx(req.headers());
+    let loc = req
+        .extensions()
+        .get::<crate::middleware::locale::Locale>()
+        .map_or("en", |l| l.0);
     let response = next.run(req).await;
 
     if request_was_htmx {
@@ -106,7 +116,7 @@ pub async fn non_htmx_error_wrapper(req: Request, next: Next) -> Response {
         return Response::from_parts(parts, Body::from(bytes));
     }
 
-    let wrapped = wrap_in_minimal_shell(status, &body_str);
+    let wrapped = wrap_in_minimal_shell(status, &body_str, loc);
     let wrapped_bytes = wrapped.into_bytes();
     parts.headers.insert(
         header::CONTENT_LENGTH,
@@ -170,11 +180,36 @@ mod tests {
         assert!(s.contains(r#"<script src="/static/js/theme.js"></script>"#));
     }
 
+    /// Story 21-4 (#761) — the shell's own words and `lang` follow the
+    /// request locale; no locale (a bare router) falls back to English.
+    #[tokio::test]
+    async fn the_shell_reads_in_the_request_locale() {
+        use axum::body::Body;
+        use axum::http::Request;
+        use tower::ServiceExt;
+        let fr = Router::new()
+            .route("/err", get(err_handler))
+            .layer(axum::middleware::from_fn(non_htmx_error_wrapper))
+            .layer(axum::Extension(crate::middleware::locale::Locale("fr")));
+        let resp = fr
+            .oneshot(Request::get("/err").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let body = to_bytes(resp.into_body(), 1024 * 1024).await.unwrap();
+        let s = String::from_utf8_lossy(&body);
+        assert!(s.contains(r#"<html lang="fr">"#), "{s}");
+        assert!(s.contains("<title>Erreur 404</title>"), "{s}");
+        assert!(s.contains(r#"<a href="/" class="underline">Accueil</a>"#), "{s}");
+        let en = wrap_in_minimal_shell(StatusCode::FORBIDDEN, "", "en");
+        assert!(en.contains(r#"<html lang="en">"#) && en.contains("<title>Error 403</title>"));
+        assert!(en.contains(">Home</a>"));
+    }
+
     /// Story 14-1 review — every class of the shell is compiled: Tailwind
     /// only scans templates/ and static/js, so each one must appear there.
     #[test]
     fn shell_classes_exist_in_templates() {
-        let shell = wrap_in_minimal_shell(StatusCode::NOT_FOUND, "");
+        let shell = wrap_in_minimal_shell(StatusCode::NOT_FOUND, "", "en");
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/templates");
         let mut corpus = String::new();
         let mut stack = vec![std::path::PathBuf::from(root)];

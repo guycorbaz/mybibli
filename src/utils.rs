@@ -404,6 +404,19 @@ pub fn format_percent(value: f64, locale: &str) -> String {
     }
 }
 
+/// Locale-aware singular/plural selector for `_one` / `_other` keys (story
+/// 9-1; shared since story 21-4, #737).
+///
+/// CLDR rule: French treats 0 as singular ("0 titre", not "0 titres"); English,
+/// German and Italian use the singular only for 1. Extend the match arms for a
+/// new locale here, never at a call site.
+pub fn is_singular(locale: &str, count: i64) -> bool {
+    match locale {
+        "fr" => count == 0 || count == 1,
+        _ => count == 1,
+    }
+}
+
 /// Story 13-7 (#586) — a calendar date in the numeric convention of
 /// `locale`: `2026-11-03` (en, ISO 8601), `03/11/2026` (fr, it),
 /// `03.11.2026` (de). Unknown locales fall back to ISO 8601.

@@ -19,7 +19,7 @@ use crate::routes::home_indicators::{
 };
 use crate::services::search::{SearchOutcome, SearchService};
 use crate::services::title::TitleService;
-use crate::utils::{base_context, url_encode};
+use crate::utils::{base_context, is_singular, url_encode};
 
 #[derive(Debug, Deserialize)]
 pub struct SearchParams {
@@ -997,17 +997,6 @@ pub(crate) fn resolve_genre_placeholder(items: &mut [SearchResult], loc: &str) {
     }
 }
 
-/// Locale-aware singular/plural selector for the glance card labels (story 9-1).
-///
-/// CLDR rule: French treats 0 as singular ("0 titre", not "0 titres"); English
-/// uses singular only for 1. Centralized here so future locales (German, Spanish,
-/// …) can extend the match arms without touching the three call sites.
-fn is_singular(locale: &str, count: i64) -> bool {
-    match locale {
-        "fr" => count == 0 || count == 1,
-        _ => count == 1,
-    }
-}
 
 /// CR #265 — reshape raw `GenreStat` rows into a donut payload:
 /// visible slices (>=5% of `total_active_titles`) plus an optional

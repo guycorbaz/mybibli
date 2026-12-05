@@ -235,10 +235,18 @@ fn render_node_at_depth(
     } else {
         TREE_ICON_PARENT
     };
+    // #737 (story 21-4, D6) — the count in full, with a plural, in the
+    // request locale; `data-volume-count` lets a spec find the row's count.
     let vol = if node.volume_count > 0 {
+        let count = node.volume_count;
+        let text = if crate::utils::is_singular(loc, count as i64) {
+            rust_i18n::t!("location.tree.volume_count_one", locale = loc, count = count)
+        } else {
+            rust_i18n::t!("location.tree.volume_count_other", locale = loc, count = count)
+        };
         format!(
-            r#" <span class="text-xs text-indigo-600 dark:text-indigo-400">{} vol</span>"#,
-            node.volume_count
+            r#" <span class="text-xs text-indigo-600 dark:text-indigo-400" data-volume-count="{count}">{}</span>"#,
+            crate::utils::html_escape(text.as_ref())
         )
     } else {
         String::new()
@@ -1168,6 +1176,32 @@ mod tests {
     fn render_salon_in(id: u64, rights: TreeRights, csrf_token: &str, locale: &str) -> String {
         let tree = build_tree(&[loc(id, None, "Salon", "room", "L0001")], &HashMap::new());
         render_tree_html(&tree, &[(1, "room".to_string())], "L0002", rights, locale, csrf_token)
+    }
+
+    /// #737 (story 21-4, D6) — the row's count in full, singular / plural,
+    /// in the request locale; no count when the location holds nothing.
+    #[test]
+    fn tree_volume_count_reads_in_full_in_the_request_locale() {
+        let count_in = |n: u64, locale: &str| {
+            let counts = HashMap::from([(5u64, n)]);
+            let tree = build_tree(&[loc(5, None, "Salon", "room", "L0001")], &counts);
+            render_tree_html(&tree, &[(1, "room".to_string())], "L0002", READ_ONLY, locale, "t")
+        };
+        for (n, locale, text) in [
+            (1, "en", "1 volume"),
+            (2, "en", "2 volumes"),
+            (1, "fr", "1 volume"),
+            (3, "fr", "3 volumes"),
+            (1, "de", "1 Band"),
+            (2, "de", "2 Bände"),
+            (1, "it", "1 volume"),
+            (2, "it", "2 volumi"),
+        ] {
+            let html = count_in(n, locale);
+            assert!(html.contains(&format!(r#"data-volume-count="{n}">{text}</span>"#)), "{locale} {n}: {html}");
+            assert!(!html.contains(" vol<"), "{html}");
+        }
+        assert!(!count_in(0, "en").contains("data-volume-count"));
     }
 
     /// Fix #296 — `<select name="parent_id"><option value="">None</option>...
