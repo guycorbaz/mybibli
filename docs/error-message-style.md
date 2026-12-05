@@ -22,6 +22,12 @@ already has the context (they're looking at the field), so the message states
 Rules:
 - One sentence, no terminal "what to do" (the fix is obvious: fix the field).
 - State the bound/format when there is one (`at least 3`, `≤ 365`, `13 digits`).
+- A hint shown **alone** starts with a capital and ends without a full stop
+  (`Series name is required`). A hint shown **after the field's name**
+  (composed as `%{field}: %{hint}`, e.g. `proposals.edit_field_hint`) starts
+  in lower case: `Subtitle: a value is required`, « Sous-titre : une valeur
+  est obligatoire » — a capital after the colon is wrong in French
+  (decided 2026-12-05, #555).
 - No HTTP codes, no internal identifiers, no jargon.
 
 ## 2. Operation / conflict / system errors — **tripartite**
@@ -57,6 +63,13 @@ exclamation marks. Same register in all four locales (de / en / fr / it).
   surfaces**, not on the `AppError` variant alone. A `BadRequest` used as a
   field hint stays terse; a `BadRequest` returned from a multi-step action
   gets the tripartite treatment.
+- **Two-part messages** (#555): a message may be built from two keys shown
+  one after the other — a first key saying *what happened* and a second,
+  chosen by case, giving *why* and *what you can do* (e.g.
+  `expected_tome.conflict` followed by `conflict_held`,
+  `conflict_elsewhere` or `conflict_out_of_range`). Review the pair as one
+  message: together they must be tripartite; the first key alone need not
+  be.
 
 ## Review hook (Foundation Rule #9)
 

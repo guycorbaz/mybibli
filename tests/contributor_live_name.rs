@@ -304,8 +304,8 @@ async fn a_rename_to_a_live_namesake_is_refused_in_the_request_locale(pool: DbPo
     let uderzo = insert_raw(&pool, "Albert Uderzo").await;
 
     for (loc, copy) in [
-        ("en", "Another contributor already has this name."),
-        ("fr", "Un autre contributeur porte déjà ce nom."),
+        ("en", "Nothing was saved: another contributor already has this name. Choose a different name, or use the existing contributor instead."),
+        ("fr", "Rien n’a été enregistré : un autre contributeur porte déjà ce nom. Choisissez un autre nom, ou utilisez le contributeur existant."),
     ] {
         let err = ContributorService::update_details(&pool, uderzo, "rene goscinny", None, loc)
             .await
@@ -389,7 +389,7 @@ async fn the_rename_route_answers_the_refusal_in_the_request_locale(pool: DbPool
         .post_form(&router, "/catalog/contributors/update", &format!("id={other}&name=JIJE"))
         .await;
     assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("Un autre contributeur porte déjà ce nom."), "{body}");
+    assert!(body.contains("un autre contributeur porte déjà ce nom."), "{body}");
 }
 
 // ─── AC7 (D7): Trash restore ──────────────────────────────────────────

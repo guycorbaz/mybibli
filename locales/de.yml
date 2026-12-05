@@ -305,7 +305,7 @@ contributor:
     name_required: Der Name des Mitwirkenden ist erforderlich.
     name_too_long: Der Name darf höchstens 255 Zeichen lang sein.
     role_not_found: Die ausgewählte Rolle existiert nicht.
-    name_taken: "Ein anderer Mitwirkender trägt bereits diesen Namen."
+    name_taken: "Es wurde nichts gespeichert: Ein anderer Mitwirkender trägt bereits diesen Namen. Wählen Sie einen anderen Namen oder verwenden Sie stattdessen den vorhandenen Mitwirkenden."
   form:
     name: Name
     role: Rolle
@@ -426,10 +426,10 @@ error:
     no_sidecar: "Diese Sicherung kann nicht wiederhergestellt werden: Ihre Prüfdatei %{file}.sha256 fehlt, daher kann mybibli sie nicht prüfen. Es wurde nichts geändert. Kopieren Sie diese Datei neben die Sicherung und versuchen Sie es dann erneut."
     newer: "Diese Sicherung wurde von einer neueren mybibli-Version (%{version}) geschrieben und kann von dieser (%{current}) nicht wiederhergestellt werden. Es wurde nichts geändert. Aktualisieren Sie mybibli auf %{version} oder neuer und versuchen Sie es dann erneut."
     not_readable: "mybibli kann %{file} nicht lesen. Es wurde nichts geändert. Geben Sie dem Benutzer des Containers Leserechte für diese Datei (siehe Handbuch, „Sicherungen“) und versuchen Sie es dann erneut."
-    not_a_backup: "Diese Datei ist keine Sicherung, die diese mybibli-Version wiederherstellen kann. Es wurde nichts geändert."
+    not_a_backup: "Diese Datei kann nicht wiederhergestellt werden: Ihr Name oder ihr Inhalt entspricht keiner Sicherung, die diese mybibli-Version lesen kann. Es wurde nichts geändert. Wählen Sie eine andere Sicherung aus der Liste."
     busy: "Es läuft bereits eine Sicherung oder eine Wiederherstellung. Es wurde nichts geändert. Warten Sie eine Minute und versuchen Sie es dann erneut."
     bulk_running: "Eine Wiederherstellung kann nicht beginnen, während Cover oder Metadaten für die ganze Bibliothek heruntergeladen werden. Es wurde nichts geändert. Warten Sie, bis dieser Vorgang beendet ist (Reiter Status), und versuchen Sie es dann erneut."
-    gone: "Diese Sicherung ist nicht mehr im Ordner. Es wurde nichts geändert."
+    gone: "Diese Sicherung ist nicht mehr im Ordner. Es wurde nichts geändert. Laden Sie die Liste neu und wählen Sie dann eine andere Sicherung."
     drain_timed_out: "Die Wiederherstellung hat nicht begonnen: Nach 30 Sekunden liefen noch andere Anfragen. Es wurde nichts geändert. Versuchen Sie es gleich noch einmal."
     safety_failed: "Es wurde nichts wiederhergestellt: mybibli konnte nicht zuerst eine Sicherheitskopie der aktuellen Bibliothek schreiben. %{reason}"
   # Story 15-2 (#614) — MCP skills validation and write errors.
@@ -1646,7 +1646,7 @@ proposals:
   stale_why_beyond_total: "Position %{position} liegt über der Gesamtzahl von %{total} Bänden der Serie."
   error_accept_failed: "Der Vorschlag konnte nicht übernommen werden, daher wurde nichts geändert, und er ist weiterhin offen. Versuchen Sie es erneut; schlägt es wieder fehl, lehnen Sie ihn ab und nehmen Sie die Änderung von Hand vor."
   error_accept_invalid: "Dieser Vorschlag kann so nicht übernommen werden: Einige seiner Zeilen sind unvollständig oder widersprechen sich. Es wurde nichts geändert; lehnen Sie ihn ab und bitten Sie den Assistenten um einen neuen."
-  error_accept_kind: "Das Annehmen dieser Art von Vorschlag ist noch nicht verfügbar. Es wurde nichts geändert."
+  error_accept_kind: "Dieser Vorschlag kann auf dieser Seite nicht angenommen werden. Es wurde nichts geändert; laden Sie die Seite neu und versuchen Sie es erneut."
   error_nothing_to_apply: "Dieser Vorschlag enthält keine Zeile mehr, die übernommen werden kann. Es wurde nichts geändert; lehnen Sie ihn stattdessen ab."
   # Story 11-19 — einen Vorschlag vor der Entscheidung bearbeiten.
   edit_button: "Bearbeiten"
