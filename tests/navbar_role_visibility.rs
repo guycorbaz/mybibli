@@ -14,40 +14,14 @@
 //!     SQLX_OFFLINE=true DATABASE_URL='mysql://root:root_test@localhost:3307/mybibli_rust_test' \
 //!         cargo test --test navbar_role_visibility
 
-use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use crate::common::state::{StateExt, WEB_TEST_COVERS_DIR, state_with_pool};
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use sqlx::MySqlPool;
 use tower::ServiceExt;
 
-use mybibli::AppState;
-use mybibli::config::AppSettings;
-use mybibli::metadata::registry::ProviderRegistry;
 use mybibli::routes::build_router;
-use mybibli::services::admin_health::new_mariadb_version_cache;
-use mybibli::tasks::provider_health::new_provider_health_map;
-
-fn build_state(pool: MySqlPool) -> AppState {
-    AppState {
-        pool,
-        settings: Arc::new(RwLock::new(AppSettings::default())),
-        http_client: reqwest::Client::new(),
-        registry: Arc::new(ProviderRegistry::new()),
-        covers_dir: PathBuf::from("/tmp/mybibli-test-covers"),
-        provider_health: new_provider_health_map(),
-        mariadb_version_cache: new_mariadb_version_cache(),
-        setup_gate: Arc::new(RwLock::new(
-            mybibli::middleware::setup_gate::SetupGateState::default(),
-        )),
-        bulk_cover_fetch: Arc::new(RwLock::new(
-            mybibli::services::bulk_cover_fetch::BulkCoverFetchStatus::default(),
-        )),
-        log_level_reloader: mybibli::noop_log_level_reloader(),
-        backup: Default::default(),
-    }
-}
 
 const TEST_CSRF_TOKEN: &str = "navbar_role_visibility_fixture_csrf_token_abcd1234";
 
@@ -142,7 +116,7 @@ fn extract_desktop_nav(html: &str) -> String {
 // AC1 — Anonymous nav-link set frozen.
 #[sqlx::test(migrations = "./migrations")]
 async fn anonymous_nav_link_set_exact(pool: MySqlPool) {
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_get("/login", Some("en"), None))
@@ -179,7 +153,7 @@ async fn anonymous_nav_link_set_exact(pool: MySqlPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn librarian_nav_link_set_exact(pool: MySqlPool) {
     let cookie = seed_session(&pool, "librarian").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_get("/loans", Some("en"), Some(&cookie)))
@@ -210,7 +184,7 @@ async fn librarian_nav_link_set_exact(pool: MySqlPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn admin_nav_link_set_exact(pool: MySqlPool) {
     let cookie = seed_session(&pool, "admin").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_get("/admin?tab=health", Some("en"), Some(&cookie)))
@@ -322,7 +296,7 @@ async fn assert_aria_current_for(
 #[sqlx::test(migrations = "./migrations")]
 async fn aria_current_renders_on_matching_page(pool: MySqlPool) {
     // Case 1: /catalog, anonymous.
-    let app = build_router(build_state(pool.clone()));
+    let app = build_router(state_with_pool(pool.clone()).with_covers_dir(WEB_TEST_COVERS_DIR));
     assert_aria_current_for(
         app,
         "/catalog",
@@ -332,7 +306,7 @@ async fn aria_current_renders_on_matching_page(pool: MySqlPool) {
     ).await;
 
     // Case 2: /locations, anonymous.
-    let app = build_router(build_state(pool.clone()));
+    let app = build_router(state_with_pool(pool.clone()).with_covers_dir(WEB_TEST_COVERS_DIR));
     assert_aria_current_for(
         app,
         "/locations",
@@ -346,7 +320,7 @@ async fn aria_current_renders_on_matching_page(pool: MySqlPool) {
     // because the nav link's href is bare `/admin`, even though the URL
     // contains `?tab=health`.
     let cookie = seed_session(&pool, "admin").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     assert_aria_current_for(
         app,
         "/admin?tab=health",
@@ -369,7 +343,7 @@ async fn aria_current_renders_on_matching_page(pool: MySqlPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn role_change_reflects_immediately_in_template_render(pool: MySqlPool) {
     let cookie = seed_session(&pool, "librarian").await;
-    let app = build_router(build_state(pool.clone()));
+    let app = build_router(state_with_pool(pool.clone()).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     // First render: librarian role — no /admin in the nav.
     let resp = app
@@ -416,7 +390,7 @@ async fn role_change_reflects_immediately_in_template_render(pool: MySqlPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn logout_is_post_form_with_csrf_token(pool: MySqlPool) {
     let cookie = seed_session(&pool, "admin").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_get("/admin?tab=health", Some("en"), Some(&cookie)))
@@ -464,7 +438,7 @@ async fn logout_is_post_form_with_csrf_token(pool: MySqlPool) {
 // sidebar's `<nav>` is the drawer below `lg` and the bar carries no nav.
 #[sqlx::test(migrations = "./migrations")]
 async fn nav_landmark_has_aria_label(pool: MySqlPool) {
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_get("/login", Some("en"), None))

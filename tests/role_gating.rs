@@ -14,40 +14,14 @@
 //!     DATABASE_URL='mysql://root:root_test@localhost:3307/mybibli_rust_test' \
 //!         cargo test --test role_gating
 
-use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use crate::common::state::{StateExt, WEB_TEST_COVERS_DIR, state_with_pool};
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use sqlx::MySqlPool;
 use tower::ServiceExt;
 
-use mybibli::AppState;
-use mybibli::config::AppSettings;
-use mybibli::metadata::registry::ProviderRegistry;
 use mybibli::routes::build_router;
-use mybibli::services::admin_health::new_mariadb_version_cache;
-use mybibli::tasks::provider_health::new_provider_health_map;
-
-fn build_state(pool: MySqlPool) -> AppState {
-    AppState {
-        pool,
-        settings: Arc::new(RwLock::new(AppSettings::default())),
-        http_client: reqwest::Client::new(),
-        registry: Arc::new(ProviderRegistry::new()),
-        covers_dir: PathBuf::from("/tmp/mybibli-test-covers"),
-        provider_health: new_provider_health_map(),
-        mariadb_version_cache: new_mariadb_version_cache(),
-        setup_gate: Arc::new(RwLock::new(
-            mybibli::middleware::setup_gate::SetupGateState::default(),
-        )),
-        bulk_cover_fetch: Arc::new(RwLock::new(
-            mybibli::services::bulk_cover_fetch::BulkCoverFetchStatus::default(),
-        )),
-        log_level_reloader: mybibli::noop_log_level_reloader(),
-        backup: Default::default(),
-    }
-}
 
 /// Shared CSRF token used by every seeded session in this test file.
 /// Tests that POST/PUT/PATCH/DELETE must echo it via the
@@ -96,7 +70,7 @@ fn req(method: Method, uri: &str, session_cookie: Option<&str>) -> Request<Body>
 
 #[sqlx::test(migrations = "./migrations")]
 async fn anonymous_gets_200_on_catalog(pool: MySqlPool) {
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app
         .oneshot(req(Method::GET, "/catalog", None))
         .await
@@ -110,7 +84,7 @@ async fn anonymous_gets_200_on_catalog(pool: MySqlPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn anonymous_gets_200_on_locations(pool: MySqlPool) {
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app
         .oneshot(req(Method::GET, "/locations", None))
         .await
@@ -128,7 +102,7 @@ async fn anonymous_gets_200_on_locations(pool: MySqlPool) {
 /// the nav-link render path.
 #[sqlx::test(migrations = "./migrations")]
 async fn anonymous_gets_200_on_series(pool: MySqlPool) {
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app
         .oneshot(req(Method::GET, "/series", None))
         .await
@@ -142,7 +116,7 @@ async fn anonymous_gets_200_on_series(pool: MySqlPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn anonymous_loans_redirects_to_login_with_next(pool: MySqlPool) {
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app.oneshot(req(Method::GET, "/loans", None)).await.unwrap();
     assert_eq!(
         resp.status(),
@@ -168,7 +142,7 @@ async fn anonymous_loans_redirects_to_login_with_next(pool: MySqlPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn anonymous_borrowers_redirects_to_login_with_next(pool: MySqlPool) {
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app
         .oneshot(req(Method::GET, "/borrowers", None))
         .await
@@ -192,7 +166,7 @@ async fn anonymous_post_locations_rejected_and_db_snapshot_unchanged(pool: MySql
             .await
             .unwrap();
 
-    let app = build_router(build_state(pool.clone()));
+    let app = build_router(state_with_pool(pool.clone()).with_covers_dir(WEB_TEST_COVERS_DIR));
     let body = "name=Attacker&node_type=room&label=L9999";
     let request = Request::builder()
         .method(Method::POST)
@@ -251,7 +225,7 @@ async fn librarian_delete_borrower_returns_403_forbidden(pool: MySqlPool) {
             .unwrap();
 
     let librarian_cookie = seed_session(&pool, "librarian").await;
-    let app = build_router(build_state(pool.clone()));
+    let app = build_router(state_with_pool(pool.clone()).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req(
@@ -289,7 +263,7 @@ async fn librarian_delete_borrower_returns_403_forbidden(pool: MySqlPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn anonymous_admin_redirects_to_login_with_next(pool: MySqlPool) {
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app.oneshot(req(Method::GET, "/admin", None)).await.unwrap();
     assert_eq!(
         resp.status(),
@@ -314,7 +288,7 @@ async fn anonymous_admin_with_tab_preserves_full_query(pool: MySqlPool) {
     // part of the URL must survive the `next=` round-trip, so a post-login
     // bounce lands the user on the tab they originally asked for rather
     // than on Health.
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app
         .oneshot(req(Method::GET, "/admin?tab=trash", None))
         .await
@@ -335,7 +309,7 @@ async fn anonymous_admin_with_tab_preserves_full_query(pool: MySqlPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn librarian_admin_returns_403_forbidden(pool: MySqlPool) {
     let librarian_cookie = seed_session(&pool, "librarian").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app
         .oneshot(req(Method::GET, "/admin", Some(&librarian_cookie)))
         .await
@@ -356,7 +330,7 @@ async fn librarian_admin_health_subpath_returns_403_forbidden(pool: MySqlPool) {
     // Every sub-handler must enforce the same guard as the parent route —
     // deep-linking to /admin/health must not bypass the role check.
     let librarian_cookie = seed_session(&pool, "librarian").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app
         .oneshot(req(Method::GET, "/admin/health", Some(&librarian_cookie)))
         .await
@@ -382,7 +356,7 @@ async fn admin_delete_borrower_succeeds(pool: MySqlPool) {
             .unwrap();
 
     let admin_cookie = seed_session(&pool, "admin").await;
-    let app = build_router(build_state(pool.clone()));
+    let app = build_router(state_with_pool(pool.clone()).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req(

@@ -4,8 +4,6 @@
 //! Extracted from the story 11-6 test file (Rule #1).
 #![allow(dead_code)] // each test crate uses a different subset
 
-use std::sync::{Arc, RwLock};
-
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -51,25 +49,10 @@ pub const PROPOSE_TOOLS: [&str; 7] = [
     "propose_volume_value",
 ];
 
-pub fn state_with_pool(pool: DbPool) -> mybibli::AppState {
-    mybibli::AppState {
-        pool,
-        settings: Arc::new(RwLock::new(mybibli::config::AppSettings::default())),
-        http_client: reqwest::Client::new(),
-        registry: Arc::new(mybibli::metadata::registry::ProviderRegistry::new()),
-        covers_dir: std::path::PathBuf::from("/tmp"),
-        provider_health: mybibli::tasks::provider_health::new_provider_health_map(),
-        mariadb_version_cache: mybibli::services::admin_health::new_mariadb_version_cache(),
-        setup_gate: Arc::new(RwLock::new(
-            mybibli::middleware::setup_gate::SetupGateState::default(),
-        )),
-        bulk_cover_fetch: Arc::new(RwLock::new(
-            mybibli::services::bulk_cover_fetch::BulkCoverFetchStatus::default(),
-        )),
-        log_level_reloader: mybibli::noop_log_level_reloader(),
-        backup: Default::default(),
-    }
-}
+/// Story 21-5 (#697): the shared test state lives in `common::state`;
+/// re-exported for the files that reach it through `common::mcp`.
+pub use super::state::state_with_pool;
+use super::state::StateExt;
 
 pub fn router(pool: &DbPool) -> Router {
     router_with(pool, McpConfig::default())
@@ -82,8 +65,7 @@ pub fn router_with_covers(pool: &DbPool, covers_dir: &std::path::Path) -> Router
         covers_dir,
     ))
     .unwrap();
-    let mut state = state_with_pool(pool.clone());
-    state.covers_dir = covers_dir.to_path_buf();
+    let state = state_with_pool(pool.clone()).with_covers_dir(covers_dir);
     mybibli::routes::build_router_with_mcp(state, McpConfig::default())
 }
 

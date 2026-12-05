@@ -8,40 +8,14 @@
 //!     SQLX_OFFLINE=true DATABASE_URL='mysql://root:root_test@localhost:3307/mybibli_rust_test' \
 //!         cargo test --test keyboard_shortcuts_cheat_sheet
 
-use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use crate::common::state::{StateExt, WEB_TEST_COVERS_DIR, state_with_pool};
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use sqlx::MySqlPool;
 use tower::ServiceExt;
 
-use mybibli::AppState;
-use mybibli::config::AppSettings;
-use mybibli::metadata::registry::ProviderRegistry;
 use mybibli::routes::build_router;
-use mybibli::services::admin_health::new_mariadb_version_cache;
-use mybibli::tasks::provider_health::new_provider_health_map;
-
-fn build_state(pool: MySqlPool) -> AppState {
-    AppState {
-        pool,
-        settings: Arc::new(RwLock::new(AppSettings::default())),
-        http_client: reqwest::Client::new(),
-        registry: Arc::new(ProviderRegistry::new()),
-        covers_dir: PathBuf::from("/tmp/mybibli-test-covers"),
-        provider_health: new_provider_health_map(),
-        mariadb_version_cache: new_mariadb_version_cache(),
-        setup_gate: Arc::new(RwLock::new(
-            mybibli::middleware::setup_gate::SetupGateState::default(),
-        )),
-        bulk_cover_fetch: Arc::new(RwLock::new(
-            mybibli::services::bulk_cover_fetch::BulkCoverFetchStatus::default(),
-        )),
-        log_level_reloader: mybibli::noop_log_level_reloader(),
-        backup: Default::default(),
-    }
-}
 
 const TEST_CSRF_TOKEN: &str = "shortcuts_cheat_sheet_fixture_csrf_token_abcd1234";
 
@@ -89,7 +63,7 @@ async fn body_text(resp: axum::response::Response) -> String {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn shortcuts_js_is_registered_in_base_layout(pool: MySqlPool) {
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app.oneshot(req_get("/login", None, None)).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     let html = body_text(resp).await;
@@ -101,7 +75,7 @@ async fn shortcuts_js_is_registered_in_base_layout(pool: MySqlPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn cheat_sheet_dialog_renders_with_correct_id_and_aria(pool: MySqlPool) {
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app.oneshot(req_get("/login", Some("en"), None)).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     let html = body_text(resp).await;
@@ -126,7 +100,7 @@ async fn cheat_sheet_dialog_renders_with_correct_id_and_aria(pool: MySqlPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn cheat_sheet_anonymous_shows_minimal_set(pool: MySqlPool) {
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app.oneshot(req_get("/login", Some("en"), None)).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     let html = body_text(resp).await;
@@ -146,7 +120,7 @@ async fn cheat_sheet_anonymous_shows_minimal_set(pool: MySqlPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn cheat_sheet_librarian_shows_extended_set(pool: MySqlPool) {
     let cookie = seed_session(&pool, "librarian").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app.oneshot(req_get("/loans", Some("en"), Some(&cookie))).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     let html = body_text(resp).await;
@@ -162,7 +136,7 @@ async fn cheat_sheet_librarian_shows_extended_set(pool: MySqlPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn cheat_sheet_admin_shows_full_set(pool: MySqlPool) {
     let cookie = seed_session(&pool, "admin").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app.oneshot(req_get("/admin?tab=health", Some("en"), Some(&cookie))).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     let html = body_text(resp).await;
@@ -174,7 +148,7 @@ async fn cheat_sheet_admin_shows_full_set(pool: MySqlPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn cheat_sheet_french_locale(pool: MySqlPool) {
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app.oneshot(req_get("/login", Some("fr"), None)).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     let html = body_text(resp).await;
@@ -190,7 +164,7 @@ async fn cheat_sheet_french_locale(pool: MySqlPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn footer_link_renders_with_data_attribute_en(pool: MySqlPool) {
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app.oneshot(req_get("/login", Some("en"), None)).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     let html = body_text(resp).await;
@@ -207,7 +181,7 @@ async fn footer_link_renders_with_data_attribute_en(pool: MySqlPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn footer_link_renders_french_locale(pool: MySqlPool) {
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app.oneshot(req_get("/login", Some("fr"), None)).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     let html = body_text(resp).await;

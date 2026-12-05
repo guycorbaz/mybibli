@@ -14,36 +14,20 @@
 //!     cargo test --test setup_wizard
 //! ```
 
+use crate::common::state::{StateExt, state_with_pool};
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use mybibli::db::DbPool;
 use mybibli::middleware::setup_gate::{force_set_active, SetupGateState};
-use std::sync::{Arc, RwLock};
 use tower::ServiceExt;
 
-fn state_with_pool(pool: DbPool) -> mybibli::AppState {
-    mybibli::AppState {
-        pool,
-        settings: Arc::new(RwLock::new(mybibli::config::AppSettings::default())),
-        http_client: reqwest::Client::new(),
-        registry: Arc::new(mybibli::metadata::registry::ProviderRegistry::new()),
-        covers_dir: std::path::PathBuf::from("/tmp"),
-        provider_health: mybibli::tasks::provider_health::new_provider_health_map(),
-        mariadb_version_cache: mybibli::services::admin_health::new_mariadb_version_cache(),
-        // Start with the wizard ACTIVE — every test in this file
-        // exercises the wizard flow, so flipping the cache once here is
-        // shorter than calling `force_set_active` per test.
-        setup_gate: Arc::new(RwLock::new(SetupGateState {
-            active: true,
-            bypass_via_env: false,
-        })),
-        bulk_cover_fetch: Arc::new(RwLock::new(
-            mybibli::services::bulk_cover_fetch::BulkCoverFetchStatus::default(),
-        )),
-        log_level_reloader: mybibli::noop_log_level_reloader(),
-        backup: Default::default(),
-    }
-}
+/// Every test in this file starts with the wizard ACTIVE — it exercises
+/// the wizard flow, so flipping the cache once at the state is shorter
+/// than calling `force_set_active` per test (#697: `with_setup_gate`).
+const WIZARD_ACTIVE: SetupGateState = SetupGateState {
+    active: true,
+    bypass_via_env: false,
+};
 
 fn app(state: mybibli::AppState) -> axum::Router {
     mybibli::routes::build_router(state)
@@ -108,7 +92,7 @@ async fn anonymous_session(router: &axum::Router, pool: &DbPool) -> (String, Str
 #[sqlx::test(migrations = "./migrations")]
 async fn gate_redirects_to_setup_when_active(pool: DbPool) {
     ensure_no_admin(&pool).await;
-    let router = app(state_with_pool(pool));
+    let router = app(state_with_pool(pool).with_setup_gate(WIZARD_ACTIVE));
 
     for path in ["/", "/catalog", "/login", "/admin"] {
         let res = router
@@ -133,7 +117,7 @@ async fn gate_redirects_to_setup_when_active(pool: DbPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn gate_lets_whitelisted_paths_through(pool: DbPool) {
     ensure_no_admin(&pool).await;
-    let router = app(state_with_pool(pool));
+    let router = app(state_with_pool(pool).with_setup_gate(WIZARD_ACTIVE));
 
     let res = router
         .clone()
@@ -154,7 +138,7 @@ async fn gate_lets_whitelisted_paths_through(pool: DbPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn get_setup_renders_step_1_when_no_admin(pool: DbPool) {
     ensure_no_admin(&pool).await;
-    let router = app(state_with_pool(pool));
+    let router = app(state_with_pool(pool).with_setup_gate(WIZARD_ACTIVE));
 
     let res = router
         .clone()
@@ -182,7 +166,7 @@ async fn get_setup_renders_step_1_when_no_admin(pool: DbPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn step_1_creates_admin_and_resolver_advances(pool: DbPool) {
     ensure_no_admin(&pool).await;
-    let router = app(state_with_pool(pool.clone()));
+    let router = app(state_with_pool(pool.clone()).with_setup_gate(WIZARD_ACTIVE));
 
     let (cookie, csrf) = anonymous_session(&router, &pool).await;
     let body = format!(
@@ -226,7 +210,7 @@ async fn step_1_creates_admin_and_resolver_advances(pool: DbPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn step_1_rejects_short_password(pool: DbPool) {
     ensure_no_admin(&pool).await;
-    let router = app(state_with_pool(pool.clone()));
+    let router = app(state_with_pool(pool.clone()).with_setup_gate(WIZARD_ACTIVE));
 
     let (cookie, csrf) = anonymous_session(&router, &pool).await;
     let body = format!("_csrf_token={csrf}&username=wizard_admin&password=short&_back=0");
@@ -276,7 +260,7 @@ async fn step_1_rejects_short_password(pool: DbPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn step_1_concurrent_same_username_produces_one_admin(pool: DbPool) {
     ensure_no_admin(&pool).await;
-    let router = app(state_with_pool(pool.clone()));
+    let router = app(state_with_pool(pool.clone()).with_setup_gate(WIZARD_ACTIVE));
 
     // Each "browser" needs its own anonymous session + CSRF — the
     // sessions are minted sequentially because session-resolve
@@ -373,7 +357,7 @@ async fn setup_returns_404_after_completion(pool: DbPool) {
     // State carries `active=true`, but the gate refresh would flip it to
     // false. Force-flip via the test helper to mirror what the wizard
     // would have done.
-    let state = state_with_pool(pool);
+    let state = state_with_pool(pool).with_setup_gate(WIZARD_ACTIVE);
     force_set_active(&state.setup_gate, false);
 
     let router = app(state);
@@ -401,7 +385,7 @@ async fn setup_returns_404_after_completion(pool: DbPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn full_happy_path_step_1_through_login(pool: DbPool) {
     ensure_no_admin(&pool).await;
-    let router = app(state_with_pool(pool.clone()));
+    let router = app(state_with_pool(pool.clone()).with_setup_gate(WIZARD_ACTIVE));
 
     // ── Step 1 ────────────────────────────────────────────────────
     let (anon_cookie, anon_csrf) = anonymous_session(&router, &pool).await;
@@ -621,7 +605,7 @@ async fn full_happy_path_step_1_through_login(pool: DbPool) {
 /// requests (regression for the in-test cache flip).
 #[sqlx::test(migrations = "./migrations")]
 async fn force_set_active_false_lets_routes_through(pool: DbPool) {
-    let state = state_with_pool(pool);
+    let state = state_with_pool(pool).with_setup_gate(WIZARD_ACTIVE);
     force_set_active(&state.setup_gate, false);
     let router = app(state);
 

@@ -7,31 +7,11 @@
 //! the modal POST endpoints; role gating (librarian allowed, anonymous
 //! bounced to /login).
 
+use crate::common::state::state_with_pool;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use mybibli::db::DbPool;
-use std::sync::{Arc, RwLock};
 use tower::ServiceExt;
-
-fn state_with_pool(pool: DbPool) -> mybibli::AppState {
-    mybibli::AppState {
-        pool,
-        settings: Arc::new(RwLock::new(mybibli::config::AppSettings::default())),
-        http_client: reqwest::Client::new(),
-        registry: Arc::new(mybibli::metadata::registry::ProviderRegistry::new()),
-        covers_dir: std::path::PathBuf::from("/tmp"),
-        provider_health: mybibli::tasks::provider_health::new_provider_health_map(),
-        mariadb_version_cache: mybibli::services::admin_health::new_mariadb_version_cache(),
-        setup_gate: Arc::new(RwLock::new(
-            mybibli::middleware::setup_gate::SetupGateState::default(),
-        )),
-        bulk_cover_fetch: Arc::new(RwLock::new(
-            mybibli::services::bulk_cover_fetch::BulkCoverFetchStatus::default(),
-        )),
-        log_level_reloader: mybibli::noop_log_level_reloader(),
-        backup: Default::default(),
-    }
-}
 
 fn app(state: mybibli::AppState) -> axum::Router {
     mybibli::routes::build_router(state)

@@ -174,7 +174,8 @@ async fn a_deadlocked_revocation_is_retried_and_succeeds(pool: DbPool) {
             // The revocation's locking read is still running only while it
             // waits for the blocker's row lock.
             "SELECT COUNT(*) FROM information_schema.PROCESSLIST \
-             WHERE ID <> CONNECTION_ID() AND INFO LIKE '%FORCE INDEX (idx_proposals_api_key)%'",
+             WHERE DB = DATABASE() AND ID <> CONNECTION_ID() \
+               AND INFO LIKE '%FORCE INDEX (idx_proposals_api_key)%'",
         )
         .fetch_one(&pool)
         .await

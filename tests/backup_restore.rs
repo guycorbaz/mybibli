@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use axum::http::StatusCode;
+use futures::FutureExt;
 use common::backup::{Folders, library_state, name_of, names_in, read_members, rebuild};
 use common::web::{Browser, body_string, get_anonymous, seed_admin, seed_librarian};
 use mybibli::AppState;
@@ -181,32 +182,96 @@ async fn a_restore_puts_back_every_table_the_covers_and_the_caches(pool: DbPool)
 
 // ─── AC4 — an older backup ───────────────────────────────────────
 
+/// The schema of the test's database, one line per column, index entry
+/// and foreign key, sorted: what the migrations built, compared as text.
+async fn schema_of(pool: &DbPool) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for query in [
+        "SELECT CAST(CONCAT_WS(' | ', 'column', TABLE_NAME, ORDINAL_POSITION, COLUMN_NAME, \
+                COLUMN_TYPE, IS_NULLABLE, IFNULL(COLUMN_DEFAULT, '(none)'), EXTRA, \
+                IFNULL(COLLATION_NAME, '-'), IFNULL(GENERATION_EXPRESSION, '-')) AS CHAR) \
+           FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()",
+        "SELECT CAST(CONCAT_WS(' | ', 'index', TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX, \
+                COLUMN_NAME, NON_UNIQUE, INDEX_TYPE) AS CHAR) \
+           FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE()",
+        "SELECT CAST(CONCAT_WS(' | ', 'foreign key', TABLE_NAME, CONSTRAINT_NAME, \
+                REFERENCED_TABLE_NAME, UPDATE_RULE, DELETE_RULE) AS CHAR) \
+           FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE()",
+    ] {
+        let rows: Vec<(String,)> = sqlx::query_as(query).fetch_all(pool).await.unwrap();
+        lines.extend(rows.into_iter().map(|(l,)| l));
+    }
+    lines.sort();
+    lines
+}
+
+/// #758 — the older database is built, not undone: a second database on
+/// the same server gets every migration of this binary but the newest
+/// (read from `mybibli::db::MIGRATOR`, never written here), as a release
+/// before it left its database. A new migration only moves the level; the
+/// test has nothing to update.
 #[sqlx::test(migrations = "./migrations")]
 async fn an_older_backup_is_brought_up_to_date_by_the_migrations(pool: DbPool) {
-    // The newest migration, whose effect this test knows how to undo. A new
-    // migration fails the guard below: point NEWEST and the undo/check at it
-    // (or at another newest one whose effect can be removed by hand).
-    const NEWEST: i64 = 20261126120000;
-    assert_eq!(
-        mybibli::db::newest_known_migration(),
-        Some(NEWEST),
-        "a new migration was added: update this test to remove its effect"
-    );
-    let fx = fixture(&pool, "restore_admin_old").await;
-    // A database as an older release left it: the newest migration's row
-    // and its effect removed.
-    sqlx::query("DELETE FROM _sqlx_migrations WHERE version = ?")
-        .bind(NEWEST)
+    let older = format!("mybibli_old_{}", mybibli::services::instance_id::generate());
+    sqlx::query(&format!("CREATE DATABASE `{older}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"))
         .execute(&pool)
         .await
         .unwrap();
-    sqlx::query("ALTER TABLE storage_locations DROP COLUMN description")
+    let outcome = std::panic::AssertUnwindSafe(older_backup_restored(&pool, &older))
+        .catch_unwind()
+        .await;
+    sqlx::query(&format!("DROP DATABASE IF EXISTS `{older}`"))
         .execute(&pool)
         .await
         .unwrap();
-    let backup = write_backup(&pool, &fx.state.backup).await.unwrap();
+    if let Err(panic) = outcome {
+        std::panic::resume_unwind(panic);
+    }
+}
+
+async fn older_backup_restored(pool: &DbPool, older: &str) {
+    let fx = fixture(pool, "restore_admin_old").await;
+    // The schema every migration builds: this database, migrated by
+    // `#[sqlx::test]` and prepared as a started instance.
+    let current = schema_of(pool).await;
+    let known: Vec<i64> = mybibli::db::MIGRATOR
+        .iter()
+        .filter(|m| !m.migration_type.is_down_migration())
+        .map(|m| m.version)
+        .collect();
+    let newest = mybibli::db::newest_known_migration().unwrap();
+    let older_level = known.iter().copied().filter(|v| *v < newest).max().expect("two migrations at least");
+
+    // A database as the release before the newest migration left it: the
+    // migrations up to `older_level`, this instance's id, a title.
+    let older_pool = sqlx::MySqlPool::connect_with((*pool.connect_options()).clone().database(older))
+        .await
+        .unwrap();
+    let up_to_older_level = sqlx::migrate::Migrator {
+        migrations: std::borrow::Cow::Owned(
+            mybibli::db::MIGRATOR.iter().filter(|m| m.version <= older_level).cloned().collect(),
+        ),
+        ..sqlx::migrate::Migrator::DEFAULT
+    };
+    up_to_older_level.run(&older_pool).await.unwrap();
+    sqlx::query("INSERT INTO settings (setting_key, setting_value) VALUES (?, ?)")
+        .bind(mybibli::services::instance_id::SETTING_KEY)
+        .bind(&fx.local_id)
+        .execute(&older_pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO titles (title, media_type, genre_id) \
+         VALUES ('Restore — older level', 'book', (SELECT MIN(id) FROM genres))",
+    )
+    .execute(&older_pool)
+    .await
+    .unwrap();
+    let backup = write_backup(&older_pool, &fx.state.backup).await.unwrap();
+    older_pool.close().await;
     let manifest = common::backup::manifest_of(&read_members(&fx.f.backups().join(&backup.file_name)));
-    assert!(manifest.last_migration.unwrap() < NEWEST);
+    assert_eq!(manifest.last_migration, Some(older_level));
+    assert_eq!(manifest.instance_id, fx.local_id, "a backup of this instance");
 
     // The modal says it is brought up to date.
     let res = fx
@@ -218,21 +283,16 @@ async fn an_older_backup_is_brought_up_to_date_by_the_migrations(pool: DbPool) {
 
     let (status, body) = post_restore(&fx, &backup.file_name).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let row: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations WHERE version = ? AND success = 1")
-        .bind(NEWEST)
-        .fetch_one(&pool)
+    // Every migration of this binary is recorded as run, the newer ones
+    // included, and the schema is the one they build.
+    let ran: Vec<i64> = sqlx::query_scalar("SELECT version FROM _sqlx_migrations WHERE success = 1 ORDER BY version")
+        .fetch_all(pool)
         .await
         .unwrap();
-    assert_eq!(row, 1, "the migration ran again");
-    let column: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM information_schema.COLUMNS \
-          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'storage_locations' \
-            AND COLUMN_NAME = 'description'",
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(column, 1, "its effect is there");
+    assert_eq!(ran, known, "the migrations after the backup's level ran");
+    assert_eq!(schema_of(pool).await, current, "their effect is there");
+    // The backup's rows were loaded, not a fresh database.
+    assert!(title_exists(pool, "Restore — older level").await);
 }
 
 // ─── AC5 — another instance ──────────────────────────────────────

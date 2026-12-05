@@ -24,11 +24,11 @@
 //!     DATABASE_URL='mysql://root:root_test@localhost:3307/mybibli_rust_test' \
 //!         cargo test --test scan_title_context
 
+use crate::common::state::state_with_pool;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use mybibli::db::DbPool;
 use mybibli::models::session::SessionModel;
-use std::sync::{Arc, RwLock};
 use tower::ServiceExt;
 
 // Two genuinely valid UPC-A codes — the #384 mod-10 guard rejects anything
@@ -40,28 +40,6 @@ const UPC_SECOND: &str = "036000291452";
 // Valid ISBN-13 check digits — used for the non-regression pass.
 const ISBN_FIRST: &str = "9782070360246";
 const ISBN_SECOND: &str = "9780134685991";
-
-fn state_with_pool(pool: DbPool) -> mybibli::AppState {
-    mybibli::AppState {
-        pool,
-        settings: Arc::new(RwLock::new(mybibli::config::AppSettings::default())),
-        http_client: reqwest::Client::new(),
-        // Empty registry: the spawned metadata fetch finds no provider and
-        // exits immediately, so these tests never touch the network.
-        registry: Arc::new(mybibli::metadata::registry::ProviderRegistry::new()),
-        covers_dir: std::path::PathBuf::from("/tmp"),
-        provider_health: mybibli::tasks::provider_health::new_provider_health_map(),
-        mariadb_version_cache: mybibli::services::admin_health::new_mariadb_version_cache(),
-        setup_gate: Arc::new(RwLock::new(
-            mybibli::middleware::setup_gate::SetupGateState::default(),
-        )),
-        bulk_cover_fetch: Arc::new(RwLock::new(
-            mybibli::services::bulk_cover_fetch::BulkCoverFetchStatus::default(),
-        )),
-        log_level_reloader: mybibli::noop_log_level_reloader(),
-        backup: Default::default(),
-    }
-}
 
 fn app(state: mybibli::AppState) -> axum::Router {
     mybibli::routes::build_router(state)

@@ -1,0 +1,227 @@
+//! Story 21-5 — checks on the test sources themselves, in the spirit of
+//! `every_test_file_is_declared`: no test reads another test's database
+//! (#757), no test names the newest migration by hand (#758).
+//!
+//! Both read every `.rs` file under `tests/` as text; no database.
+
+use std::path::{Path, PathBuf};
+
+/// #757 — the database filters an `information_schema` query may carry
+/// (compared lowercased, blanks collapsed). Each keeps the query on the
+/// test's own database (`DATABASE()`) or on a schema the test names (`?`).
+const ACCEPTED_SCHEMA_FILTERS: &[&str] = &[
+    "table_schema = database()",
+    "table_schema = ?",
+    "constraint_schema = database()",
+    "db = database()",
+];
+
+/// #757 — deliberate exceptions: `(file under tests/, a fragment of the
+/// literal, the reason)`. Empty: every query is filtered.
+const INFORMATION_SCHEMA_EXCEPTIONS: &[(&str, &str, &str)] = &[];
+
+/// The `.rs` files under `tests/`, sorted, as paths relative to it.
+fn test_sources() -> Vec<(String, String)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let mut files = Vec::new();
+    let mut dirs: Vec<PathBuf> = vec![root.clone()];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(&dir).expect("a tests/ directory") {
+            let path = entry.expect("a tests/ entry").path();
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if path.is_dir() {
+                if name != "node_modules" && name != "target" {
+                    dirs.push(path);
+                }
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                let rel = path.strip_prefix(&root).unwrap().to_string_lossy().to_string();
+                let text = std::fs::read_to_string(&path).expect("a UTF-8 test file");
+                files.push((rel, text));
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
+/// A Rust source split into its code with the comments blanked and its
+/// string literals (normal, byte and raw), each with its line number.
+fn lex(src: &str) -> (String, Vec<(usize, String)>) {
+    let c: Vec<char> = src.chars().collect();
+    let mut code = String::with_capacity(src.len());
+    let mut literals = Vec::new();
+    let mut line = 1;
+    let mut i = 0;
+    let ident = |ch: char| ch.is_alphanumeric() || ch == '_';
+    while i < c.len() {
+        let ch = c[i];
+        if ch == '/' && c.get(i + 1) == Some(&'/') {
+            while i < c.len() && c[i] != '\n' {
+                i += 1;
+            }
+        } else if ch == '/' && c.get(i + 1) == Some(&'*') {
+            i += 2;
+            while i < c.len() && !(c[i] == '*' && c.get(i + 1) == Some(&'/')) {
+                if c[i] == '\n' {
+                    line += 1;
+                    code.push('\n');
+                }
+                i += 1;
+            }
+            i += 2;
+        } else if ch == 'r'
+            && (i == 0 || !ident(c[i - 1]) || (c[i - 1] == 'b' && (i < 2 || !ident(c[i - 2]))))
+            && matches!(c.get(i + 1), Some('"') | Some('#'))
+        {
+            // A raw string `r"…"` / `r#"…"#` (or the `r` of `br"…"`).
+            let mut j = i + 1;
+            let mut hashes = 0;
+            while c.get(j) == Some(&'#') {
+                hashes += 1;
+                j += 1;
+            }
+            if c.get(j) != Some(&'"') {
+                code.push(ch);
+                i += 1;
+                continue;
+            }
+            let start_line = line;
+            let mut text = String::new();
+            j += 1;
+            loop {
+                if j >= c.len() {
+                    break;
+                }
+                if c[j] == '"' && (1..=hashes).all(|k| c.get(j + k) == Some(&'#')) {
+                    j += 1 + hashes;
+                    break;
+                }
+                if c[j] == '\n' {
+                    line += 1;
+                    code.push('\n');
+                }
+                text.push(c[j]);
+                j += 1;
+            }
+            code.push_str("\"\"");
+            literals.push((start_line, text));
+            i = j;
+        } else if ch == '"' {
+            let start_line = line;
+            let mut text = String::new();
+            let mut j = i + 1;
+            while j < c.len() && c[j] != '"' {
+                if c[j] == '\\' && j + 1 < c.len() {
+                    text.push(c[j]);
+                    j += 1;
+                }
+                if c[j] == '\n' {
+                    line += 1;
+                    code.push('\n');
+                }
+                text.push(c[j]);
+                j += 1;
+            }
+            code.push_str("\"\"");
+            literals.push((start_line, text));
+            i = j + 1;
+        } else if ch == '\'' {
+            // A char literal (`'"'`, `'\''`) or a lifetime (`'a`).
+            if c.get(i + 1) == Some(&'\\') {
+                let mut j = i + 2;
+                while j < c.len() && c[j] != '\'' {
+                    j += 1;
+                }
+                i = j + 1;
+                code.push(' ');
+            } else if c.get(i + 2) == Some(&'\'') {
+                i += 3;
+                code.push(' ');
+            } else {
+                code.push(ch);
+                i += 1;
+            }
+        } else {
+            if ch == '\n' {
+                line += 1;
+            }
+            code.push(ch);
+            i += 1;
+        }
+    }
+    (code, literals)
+}
+
+/// Lowercased, blanks (and `\` line continuations) collapsed to one space.
+fn normalized(text: &str) -> String {
+    text.replace("\\\n", " ")
+        .to_lowercase()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[test]
+fn the_lexer_reads_literals_and_skips_comments() {
+    let src = "// \"not a literal\"\nlet a = '\"'; let b: &'static str = \"x\\\"y\";\n/* \"no\" */ let r = r#\"a \"q\" b\"#; let s = \"one \\\n  two\";";
+    let (code, literals) = lex(src);
+    let texts: Vec<&str> = literals.iter().map(|(_, t)| t.as_str()).collect();
+    assert_eq!(texts, ["x\\\"y", "a \"q\" b", "one \\\n  two"]);
+    assert_eq!(literals[1].0, 3);
+    assert!(!code.contains("not a literal") && !code.contains("no"), "{code}");
+    assert!(code.contains("&'static str"), "{code}");
+    assert_eq!(normalized(&literals[2].1), "one two");
+}
+
+/// #757 — an `information_schema` query reads every database of the
+/// server: without a filter it counts other tests' tables, processes or
+/// locks. The query text (one string literal) must carry a filter.
+#[test]
+fn every_information_schema_query_names_its_database() {
+    let needle = concat!("information", "_schema.");
+    let mut offenders = Vec::new();
+    for (file, text) in test_sources() {
+        for (line, literal) in lex(&text).1 {
+            let query = normalized(&literal);
+            if !query.contains(needle) || ACCEPTED_SCHEMA_FILTERS.iter().any(|f| query.contains(f)) {
+                continue;
+            }
+            let excepted = INFORMATION_SCHEMA_EXCEPTIONS
+                .iter()
+                .any(|(f, fragment, _reason)| *f == file && literal.contains(fragment));
+            if !excepted {
+                offenders.push(format!("tests/{file}:{line}"));
+            }
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "information_schema queries without a database filter (add one of {ACCEPTED_SCHEMA_FILTERS:?}, \
+         or a named entry with its reason in INFORMATION_SCHEMA_EXCEPTIONS): {offenders:?}"
+    );
+}
+
+/// #758 — a test naming the newest migration by its number breaks as soon
+/// as another story adds one. Read the level from `mybibli::db::MIGRATOR`
+/// (`newest_known_migration`) instead. Comments are not read.
+#[test]
+fn no_test_names_the_newest_migration_by_hand() {
+    let newest = mybibli::db::newest_known_migration().expect("migrations are embedded").to_string();
+    let mut offenders = Vec::new();
+    for (file, text) in test_sources() {
+        let (code, literals) = lex(&text);
+        let in_code = code
+            .split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_')
+            .any(|token| token.trim_end_matches("_i64") == newest);
+        let in_literal = literals.iter().any(|(_, t)| {
+            t.split(|ch: char| !ch.is_ascii_digit()).any(|token| token == newest)
+        });
+        if in_code || in_literal {
+            offenders.push(format!("tests/{file}"));
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "these test files name the newest migration ({newest}) by hand: {offenders:?}"
+    );
+}

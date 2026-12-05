@@ -1,6 +1,6 @@
 # Story 21.5: One test state, and no test reading another test's database (closes #757, #758, #697)
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -44,8 +44,44 @@ What exists (read on `main` at `5eb8ace`):
 
 ### Agent Model Used
 
+Claude Opus 5.5 (`claude-opus-5-5`), Claude Code dev agent.
+
 ### Debug Log References
+
+- `cargo clippy --all-targets -- -D warnings` (`SQLX_OFFLINE=true`): clean (after `cargo fix` removed the imports the deleted copies left unused — import lines only, no reformatting).
+- Full test build `--no-run` (line-tables-only, 1 job), then `cargo test --no-fail-fast` against `mybibli-rust-test-db` on port 3317:
+  - `src/lib.rs` unit tests: **2053 passed, 0 failed, 1 ignored** (2054 test attributes under `src/`, same as on `main`).
+  - `src/main.rs`: 0 tests.
+  - `tests/integration.rs`: **1087 passed, 0 failed** — `main` has 1084 test attributes under `tests/`; the +3 are the new `test_hygiene` tests. No count differs otherwise, so no comparison run on the unchanged code was needed.
+- Negative check (then reverted): with the old `PROCESSLIST` query put back and a `20261126120000` literal added, `every_information_schema_query_names_its_database` failed naming `tests/api_key_revocation_lock_scope.rs:176` and `no_test_names_the_newest_migration_by_hand` failed naming the file.
 
 ### Completion Notes List
 
+**AC1 — #697, one test state.**
+- `tests/common/state.rs`: `state_with_pool(pool)` (the one literal for the integration tests; default settings, empty provider registry, covers `/tmp`, wizard inactive without bypass, no-op log reloader, default backup config) and the `StateExt` trait with `with_covers_dir(dir)` and `with_setup_gate(gate)`. `tests/common/mcp.rs` re-exports `state_with_pool` (its callers — `common::mcp::state_with_pool`, `use common::mcp::*` — are unchanged) and `router_with_covers` now uses `with_covers_dir`.
+- `src/lib.rs`: `#[cfg(test)] pub(crate) fn test_state(pool)` next to `AppState`; `src/middleware/csrf.rs` and `src/routes/title_lifecycle.rs` call `crate::test_state` (their copies were identical to it).
+- 27 copies removed under `tests/`. `grep -rE "fn (state_with_pool|build_state)\b" tests src` shows only `tests/common/state.rs`.
+- Per-call-site differences turned into a `with_*`:
+  - covers dir `/tmp/mybibli-test-covers` instead of `/tmp` → `.with_covers_dir(WEB_TEST_COVERS_DIR)` (constant in `common/state.rs`) at every call site of the 16 web-fragment files: `admin_api_keys_delete`, `admin_refdata_hx_trigger`, `admin_trash_modal_lifecycle`, `admin_trash_restore`, `admin_user_deactivate_modal`, `audit_list_non_empty`, `borrower_delete_modal`, `connection_lost_overlay`, `contextual_help_tooltips`, `contributor_delete_modal`, `keyboard_shortcuts_cheat_sheet`, `navbar_hamburger`, `navbar_role_visibility`, `return_loan_modal`, `role_gating`, `series_delete_modal`;
+  - `setup_wizard`: gate `{ active: true, bypass_via_env: false }` → `.with_setup_gate(WIZARD_ACTIVE)` at its 9 call sites;
+  - `home_scan_redirect`: gate `{ active: false, bypass_via_env: true }` → `.with_setup_gate(ENV_BYPASS)`;
+  - the 9 other files (`admin_system_integration`, `api_key_propose_scope`, `api_v1_auth`, `api_v1_patch_titles`, `csrf_integration`, `saved_searches_integration`, `scan_title_context`, `scan_undo_integration`, `session_cookie_collision`) were identical to the shared builder: no `with_*`.
+- Not changed (guardrail "no change under `src/` except the builder and the two modules"): four more `AppState` literals identical to `test_state` remain in `src/` test modules under other names — `src/routes/auth.rs` (`build_app`, twice: lines ~548 and ~796), `src/middleware/locale.rs::test_state`, `src/middleware/auth.rs::build_test_state`. They are one-line conversions to `crate::test_state`; left for the lead to assign (21-7 touches `auth.rs` tests).
+
+**AC2 — #757.** `tests/test_hygiene.rs::every_information_schema_query_names_its_database` lexes every `.rs` file under `tests/` (comments skipped; normal, byte and raw string literals read) and requires each literal containing `information_schema.` to carry one of `TABLE_SCHEMA = DATABASE()`, `TABLE_SCHEMA = ?`, `CONSTRAINT_SCHEMA = DATABASE()`, `DB = DATABASE()` (lowercased, blanks collapsed). The exception list `INFORMATION_SCHEMA_EXCEPTIONS` (file, fragment, reason) is empty. The one offender was `tests/api_key_revocation_lock_scope.rs:176` (`AND DB = DATABASE()` added); the other places listed in the story already had a filter. A unit test pins the lexer.
+
+**AC3 — #758, design.** The older database is **built, not undone**. `an_older_backup_is_brought_up_to_date_by_the_migrations` creates a second database on the same server (random name, dropped afterwards even on panic, as `backup_round_trip` does), runs on it every migration of `mybibli::db::MIGRATOR` up to the one before the newest (a `sqlx::migrate::Migrator` over the filtered list), adds this instance's id and a title, and writes the backup from it. The restore then runs through the admin modal and POST as before. It asserts: manifest level = that older level, the modal says "mise à jour", the restore answers 200, `_sqlx_migrations` holds exactly every migration of the binary, the schema (columns, index entries, foreign keys read from `information_schema`, filtered on `DATABASE()`) equals the schema of the freshly migrated database captured before the restore, and the older database's title is there.
+Why: no version and no undo step is written in the test, so a new migration only moves the level (the proof then covers that migration); the effect check is generic (schema equality instead of one known column), so it also proves a data-less migration ran (its row) and every DDL one built the current schema. Rejected: a table of undo steps (hand maintenance at each migration) and pinning `20261126120000` while deleting the later rows (non-idempotent later migrations would fail on re-run). Cost: the older database's DDL comes from the current migration files, which is what an older release ran.
+`no_test_names_the_newest_migration_by_hand` (grep check) fails when any `tests/**/*.rs` names the newest version (read from `MIGRATOR`) in code or a string literal; comments are not read.
+
+**AC4.** Clippy clean; unit 2053 passed / 1 ignored; integration 1087 passed (see Debug Log).
+
 ### File List
+
+- `src/lib.rs` (`#[cfg(test)] test_state`)
+- `src/middleware/csrf.rs`, `src/routes/title_lifecycle.rs` (test modules use `crate::test_state`)
+- `tests/common/state.rs` (new), `tests/common/mod.rs`, `tests/common/mcp.rs`
+- `tests/test_hygiene.rs` (new), `tests/integration.rs`
+- `tests/backup_restore.rs` (#758), `tests/api_key_revocation_lock_scope.rs` (#757)
+- `tests/{admin_api_keys_delete,admin_refdata_hx_trigger,admin_system_integration,admin_trash_modal_lifecycle,admin_trash_restore,admin_user_deactivate_modal,api_key_propose_scope,api_v1_auth,api_v1_patch_titles,audit_list_non_empty,borrower_delete_modal,connection_lost_overlay,contextual_help_tooltips,contributor_delete_modal,csrf_integration,home_scan_redirect,keyboard_shortcuts_cheat_sheet,navbar_hamburger,navbar_role_visibility,return_loan_modal,role_gating,saved_searches_integration,scan_title_context,scan_undo_integration,series_delete_modal,session_cookie_collision,setup_wizard}.rs`
+- `_bmad-output/implementation-artifacts/sprint-status.yaml`, this story file

@@ -10,40 +10,14 @@
 //!     SQLX_OFFLINE=true DATABASE_URL='mysql://root:root_test@localhost:3307/mybibli_rust_test' \
 //!         cargo test --test return_loan_modal
 
-use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use crate::common::state::{StateExt, WEB_TEST_COVERS_DIR, state_with_pool};
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use sqlx::MySqlPool;
 use tower::ServiceExt;
 
-use mybibli::AppState;
-use mybibli::config::AppSettings;
-use mybibli::metadata::registry::ProviderRegistry;
 use mybibli::routes::build_router;
-use mybibli::services::admin_health::new_mariadb_version_cache;
-use mybibli::tasks::provider_health::new_provider_health_map;
-
-fn build_state(pool: MySqlPool) -> AppState {
-    AppState {
-        pool,
-        settings: Arc::new(RwLock::new(AppSettings::default())),
-        http_client: reqwest::Client::new(),
-        registry: Arc::new(ProviderRegistry::new()),
-        covers_dir: PathBuf::from("/tmp/mybibli-test-covers"),
-        provider_health: new_provider_health_map(),
-        mariadb_version_cache: new_mariadb_version_cache(),
-        setup_gate: Arc::new(RwLock::new(
-            mybibli::middleware::setup_gate::SetupGateState::default(),
-        )),
-        bulk_cover_fetch: Arc::new(RwLock::new(
-            mybibli::services::bulk_cover_fetch::BulkCoverFetchStatus::default(),
-        )),
-        log_level_reloader: mybibli::noop_log_level_reloader(),
-        backup: Default::default(),
-    }
-}
 
 const TEST_CSRF_TOKEN: &str = "return_loan_modal_test_csrf_token_abcdef1234";
 
@@ -198,7 +172,7 @@ async fn body_text(resp: axum::response::Response) -> String {
 async fn get_return_modal_returns_200_with_dialog_for_librarian_request(pool: MySqlPool) {
     let loan_id = make_active_loan(&pool, 1).await;
     let lib_cookie = seed_session(&pool, "librarian").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -245,7 +219,7 @@ async fn get_return_modal_returns_200_for_admin_request(pool: MySqlPool) {
     // gate must accept admin sessions too.
     let loan_id = make_active_loan(&pool, 2).await;
     let admin_cookie = seed_session(&pool, "admin").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -265,7 +239,7 @@ async fn get_return_modal_returns_200_for_admin_request(pool: MySqlPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn get_return_modal_returns_303_for_anonymous_request(pool: MySqlPool) {
     let loan_id = make_active_loan(&pool, 3).await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -299,7 +273,7 @@ async fn get_return_modal_returns_303_for_anonymous_request(pool: MySqlPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn get_return_modal_already_gone_returns_inline_feedback(pool: MySqlPool) {
     let lib_cookie = seed_session(&pool, "librarian").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -327,7 +301,7 @@ async fn get_return_modal_already_gone_returns_inline_feedback(pool: MySqlPool) 
 #[sqlx::test(migrations = "./migrations")]
 async fn get_return_modal_already_gone_retargets_to_borrower_feedback(pool: MySqlPool) {
     let lib_cookie = seed_session(&pool, "librarian").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -354,7 +328,7 @@ async fn get_return_modal_returns_409_for_already_returned_loan(pool: MySqlPool)
     let loan_id = make_active_loan(&pool, 4).await;
     mark_loan_returned(&pool, loan_id).await;
     let lib_cookie = seed_session(&pool, "librarian").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -377,7 +351,7 @@ async fn get_return_modal_returns_409_for_already_returned_loan(pool: MySqlPool)
 async fn get_return_modal_returns_405_for_non_htmx_request(pool: MySqlPool) {
     let loan_id = make_active_loan(&pool, 5).await;
     let lib_cookie = seed_session(&pool, "librarian").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_plain(
@@ -399,7 +373,7 @@ async fn get_return_modal_returns_405_for_non_htmx_request(pool: MySqlPool) {
 async fn get_return_modal_target_loan_feedback_renders_correct_hx_target(pool: MySqlPool) {
     let loan_id = make_active_loan(&pool, 6).await;
     let lib_cookie = seed_session(&pool, "librarian").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -423,7 +397,7 @@ async fn get_return_modal_target_loan_feedback_renders_correct_hx_target(pool: M
 async fn get_return_modal_target_borrower_feedback_renders_correct_hx_target(pool: MySqlPool) {
     let loan_id = make_active_loan(&pool, 7).await;
     let lib_cookie = seed_session(&pool, "librarian").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -450,7 +424,7 @@ async fn get_return_modal_target_scan_result_renders_correct_hx_target(pool: MyS
     // FEEDBACK_TARGETS allowlist.
     let loan_id = make_active_loan(&pool, 8).await;
     let lib_cookie = seed_session(&pool, "librarian").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -477,7 +451,7 @@ async fn get_return_modal_target_invalid_falls_back_to_loan_feedback(pool: MySql
     // loan-feedback rather than echoing untrusted input.
     let loan_id = make_active_loan(&pool, 9).await;
     let lib_cookie = seed_session(&pool, "librarian").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -504,7 +478,7 @@ async fn get_return_modal_target_invalid_falls_back_to_loan_feedback(pool: MySql
 async fn get_return_modal_target_missing_falls_back_to_loan_feedback(pool: MySqlPool) {
     let loan_id = make_active_loan(&pool, 10).await;
     let lib_cookie = seed_session(&pool, "librarian").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -530,7 +504,7 @@ async fn post_return_loan_via_existing_handler_still_works(pool: MySqlPool) {
     // inline feedback HTML + loan transitioned to returned state.
     let loan_id = make_active_loan(&pool, 11).await;
     let lib_cookie = seed_session(&pool, "librarian").await;
-    let app = build_router(build_state(pool.clone()));
+    let app = build_router(state_with_pool(pool.clone()).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(

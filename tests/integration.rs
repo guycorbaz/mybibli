@@ -115,6 +115,7 @@ mod session_cookie_collision;
 mod setup_wizard;
 mod system_user;
 mod tailwind_sources;
+mod test_hygiene;
 mod title_default_genre;
 mod title_id_search;
 mod title_volume_add;

@@ -164,6 +164,30 @@ pub struct AppState {
     pub backup: services::backup::BackupConfig,
 }
 
+/// Story 21-5 (#697) — the one `AppState` the `src/` test modules build:
+/// default settings, an empty provider registry (a spawned metadata fetch
+/// finds no provider and never touches the network), covers in `/tmp`,
+/// the setup wizard inactive, a no-op log-level reloader and the default
+/// backup configuration. Its twin for the integration tests is
+/// `tests/common/state.rs::state_with_pool` (the library is not compiled
+/// with `cfg(test)` for them).
+#[cfg(test)]
+pub(crate) fn test_state(pool: DbPool) -> AppState {
+    AppState {
+        pool,
+        settings: Arc::new(RwLock::new(AppSettings::default())),
+        http_client: reqwest::Client::new(),
+        registry: Arc::new(ProviderRegistry::new()),
+        covers_dir: PathBuf::from("/tmp"),
+        provider_health: tasks::provider_health::new_provider_health_map(),
+        mariadb_version_cache: services::admin_health::new_mariadb_version_cache(),
+        setup_gate: Arc::new(RwLock::new(SetupGateState::default())),
+        bulk_cover_fetch: Arc::new(RwLock::new(BulkCoverFetchStatus::default())),
+        log_level_reloader: noop_log_level_reloader(),
+        backup: Default::default(),
+    }
+}
+
 impl AppState {
     /// Stories 11-9 / 11-14: the cover staging directory,
     /// `<covers_dir>/.staging`, never served by `/covers` (see

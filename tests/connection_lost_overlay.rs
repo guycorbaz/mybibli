@@ -13,8 +13,7 @@
 //!     SQLX_OFFLINE=true DATABASE_URL='mysql://root:root_test@localhost:3307/mybibli_rust_test' \
 //!         cargo test --test connection_lost_overlay
 
-use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use crate::common::state::{StateExt, WEB_TEST_COVERS_DIR, state_with_pool};
 use std::time::Duration;
 
 use axum::body::Body;
@@ -23,32 +22,7 @@ use chrono::NaiveDateTime;
 use sqlx::MySqlPool;
 use tower::ServiceExt;
 
-use mybibli::AppState;
-use mybibli::config::AppSettings;
-use mybibli::metadata::registry::ProviderRegistry;
 use mybibli::routes::build_router;
-use mybibli::services::admin_health::new_mariadb_version_cache;
-use mybibli::tasks::provider_health::new_provider_health_map;
-
-fn build_state(pool: MySqlPool) -> AppState {
-    AppState {
-        pool,
-        settings: Arc::new(RwLock::new(AppSettings::default())),
-        http_client: reqwest::Client::new(),
-        registry: Arc::new(ProviderRegistry::new()),
-        covers_dir: PathBuf::from("/tmp/mybibli-test-covers"),
-        provider_health: new_provider_health_map(),
-        mariadb_version_cache: new_mariadb_version_cache(),
-        setup_gate: Arc::new(RwLock::new(
-            mybibli::middleware::setup_gate::SetupGateState::default(),
-        )),
-        bulk_cover_fetch: Arc::new(RwLock::new(
-            mybibli::services::bulk_cover_fetch::BulkCoverFetchStatus::default(),
-        )),
-        log_level_reloader: mybibli::noop_log_level_reloader(),
-        backup: Default::default(),
-    }
-}
 
 fn req_get(uri: &str, lang_cookie: Option<&str>) -> Request<Body> {
     let mut b = Request::builder().method(Method::GET).uri(uri);
@@ -67,7 +41,7 @@ async fn body_text(resp: axum::response::Response) -> String {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn base_layout_renders_overlay_markup_in_english(pool: MySqlPool) {
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_get("/login", Some("en")))
@@ -122,7 +96,7 @@ async fn base_layout_renders_overlay_markup_in_english(pool: MySqlPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn base_layout_renders_overlay_markup_in_french(pool: MySqlPool) {
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_get("/login", Some("fr")))
@@ -152,7 +126,7 @@ async fn base_layout_renders_overlay_markup_in_french(pool: MySqlPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn base_layout_registers_connection_monitor_script(pool: MySqlPool) {
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_get("/login", None))
@@ -201,7 +175,7 @@ async fn health_endpoint_does_not_extend_session(pool: MySqlPool) {
             .await
             .unwrap();
 
-    let app = build_router(build_state(pool.clone()));
+    let app = build_router(state_with_pool(pool.clone()).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     // 3 polls with the auth cookie — should be no-ops on session state.
     for _ in 0..3 {

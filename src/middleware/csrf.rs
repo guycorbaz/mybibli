@@ -452,28 +452,7 @@ mod tests {
     use axum::body::Body as AxumBody;
     use axum::http::Request as HttpRequest;
     use axum::routing::post;
-    use std::sync::{Arc, RwLock};
     use tower::ServiceExt;
-
-    fn state_with_pool(pool: crate::db::DbPool) -> AppState {
-        AppState {
-            pool,
-            settings: Arc::new(RwLock::new(crate::config::AppSettings::default())),
-            http_client: reqwest::Client::new(),
-            registry: Arc::new(crate::metadata::registry::ProviderRegistry::new()),
-            covers_dir: std::path::PathBuf::from("/tmp"),
-            provider_health: crate::tasks::provider_health::new_provider_health_map(),
-            mariadb_version_cache: crate::services::admin_health::new_mariadb_version_cache(),
-            setup_gate: Arc::new(RwLock::new(
-                crate::middleware::setup_gate::SetupGateState::default(),
-            )),
-            bulk_cover_fetch: Arc::new(RwLock::new(
-                crate::services::bulk_cover_fetch::BulkCoverFetchStatus::default(),
-            )),
-        log_level_reloader: crate::noop_log_level_reloader(),
-        backup: Default::default(),
-        }
-    }
 
     async fn probe(body: String) -> String {
         body
@@ -593,7 +572,7 @@ mod tests {
 
     #[sqlx::test(migrations = "./migrations")]
     async fn get_requests_bypass_csrf(pool: crate::db::DbPool) {
-        let state = state_with_pool(pool);
+        let state = crate::test_state(pool);
         let session = Session::anonymous_with_token("stored-token".to_string());
         let app = Router::new()
             .route("/echo", axum::routing::get(probe_ok))
@@ -615,7 +594,7 @@ mod tests {
     async fn head_and_options_bypass_csrf(pool: crate::db::DbPool) {
         // Spec §Ships 16: HEAD and OPTIONS, like GET, are non-state-changing
         // and must skip CSRF validation even with no token present.
-        let state = state_with_pool(pool);
+        let state = crate::test_state(pool);
         let session = Session::anonymous_with_token("stored-token".to_string());
         let app = Router::new()
             .route(
@@ -659,7 +638,7 @@ mod tests {
 
     #[sqlx::test(migrations = "./migrations")]
     async fn matching_header_token_passes_through(pool: crate::db::DbPool) {
-        let state = state_with_pool(pool);
+        let state = crate::test_state(pool);
         let token = "my-test-token-42";
         let session = Session::anonymous_with_token(token.to_string());
         let app = build_app(state, session);
@@ -676,7 +655,7 @@ mod tests {
 
     #[sqlx::test(migrations = "./migrations")]
     async fn form_field_token_passes_when_header_absent(pool: crate::db::DbPool) {
-        let state = state_with_pool(pool);
+        let state = crate::test_state(pool);
         let token = "form-token-99";
         let session = Session::anonymous_with_token(token.to_string());
         let app = build_app(state, session);
@@ -692,7 +671,7 @@ mod tests {
 
     #[sqlx::test(migrations = "./migrations")]
     async fn missing_token_returns_403(pool: crate::db::DbPool) {
-        let state = state_with_pool(pool);
+        let state = crate::test_state(pool);
         let session = Session::anonymous_with_token("stored-xxx".to_string());
         let app = build_app(state, session);
 
@@ -718,7 +697,7 @@ mod tests {
 
     #[sqlx::test(migrations = "./migrations")]
     async fn mismatched_header_returns_403(pool: crate::db::DbPool) {
-        let state = state_with_pool(pool);
+        let state = crate::test_state(pool);
         let session = Session::anonymous_with_token("stored-xxx".to_string());
         let app = build_app(state, session);
 
@@ -746,7 +725,7 @@ mod tests {
         // tracing event with `reason = "csrf_token_mismatch"` and the
         // request method+path — the security audit trail the story
         // commits to for anomaly detection / incident review.
-        let state = state_with_pool(pool);
+        let state = crate::test_state(pool);
         let session = Session::anonymous_with_token("stored-xxx".to_string());
         let app = build_app(state, session);
 
@@ -770,7 +749,7 @@ mod tests {
 
     #[sqlx::test(migrations = "./migrations")]
     async fn header_wins_over_form_field(pool: crate::db::DbPool) {
-        let state = state_with_pool(pool);
+        let state = crate::test_state(pool);
         let token = "real-token";
         let session = Session::anonymous_with_token(token.to_string());
         let app = build_app(state, session);
@@ -793,7 +772,7 @@ mod tests {
     async fn json_post_requires_header(pool: crate::db::DbPool) {
         // JSON body carrying `_csrf_token` is NOT a form — the form-field
         // fallback must not engage. Header is required.
-        let state = state_with_pool(pool);
+        let state = crate::test_state(pool);
         let token = "real-token";
         let session = Session::anonymous_with_token(token.to_string());
         let app = build_app(state, session);
@@ -808,7 +787,7 @@ mod tests {
 
     #[sqlx::test(migrations = "./migrations")]
     async fn json_post_with_header_passes(pool: crate::db::DbPool) {
-        let state = state_with_pool(pool);
+        let state = crate::test_state(pool);
         let token = "real-token";
         let session = Session::anonymous_with_token(token.to_string());
         let app = build_app(state, session);
@@ -826,7 +805,7 @@ mod tests {
     async fn empty_session_token_returns_500_not_accept_empty_client(pool: crate::db::DbPool) {
         // Defense-in-depth: even if somehow the stored token is "" and
         // the client sends `X-CSRF-Token: ""`, we must NOT accept.
-        let state = state_with_pool(pool);
+        let state = crate::test_state(pool);
         let session = Session::anonymous_with_token(String::new());
         let app = build_app(state, session);
 
@@ -842,7 +821,7 @@ mod tests {
     async fn login_route_is_exempt(pool: crate::db::DbPool) {
         // POST /login is allow-listed — handler is reached even with
         // NO token present.
-        let state = state_with_pool(pool);
+        let state = crate::test_state(pool);
         let session = Session::anonymous_with_token("doesnt-matter".to_string());
         let app = Router::new()
             .route("/login", post(probe))
@@ -868,7 +847,7 @@ mod tests {
         // would let an attacker who can smuggle a second header bypass
         // a legitimate rejection path. Attack vectors: HTTP/2 header
         // folding abuse, proxy misconfiguration, header-injection.
-        let state = state_with_pool(pool);
+        let state = crate::test_state(pool);
         let token = "real-token";
         let session = Session::anonymous_with_token(token.to_string());
         let app = build_app(state, session);
@@ -895,7 +874,7 @@ mod tests {
     async fn authenticated_plain_form_drift_returns_403_full_chrome(
         pool: crate::db::DbPool,
     ) {
-        let state = state_with_pool(pool);
+        let state = crate::test_state(pool);
         let token = "real-token";
         let authenticated = Session {
             token: Some("sess-xyz".to_string()),
@@ -944,7 +923,7 @@ mod tests {
     async fn anonymous_plain_form_drift_keeps_303_to_login(
         pool: crate::db::DbPool,
     ) {
-        let state = state_with_pool(pool);
+        let state = crate::test_state(pool);
         let session = Session::anonymous_with_token("real-token".to_string());
         let app = build_app(state, session);
 
