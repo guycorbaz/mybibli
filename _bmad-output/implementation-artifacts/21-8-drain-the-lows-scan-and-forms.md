@@ -132,3 +132,7 @@ No new or reworded locale string.
 - `templates/pages/wishlist_new.html` — `hx-sync="this:replace"`
 - `tests/scan_and_forms_lows.rs` (new), `tests/integration.rs`, `tests/upc_checksum_guard.rs`, `tests/search_isbn10.rs`
 - `tests/e2e/specs/journeys/scan-and-forms-lows.spec.ts` (new), `tests/e2e/vcode-literals.sh`
+
+### Review pass 2
+
+No Medium+. Two Lows fixed: the M1 E2E now waits for the submit button to be enabled (request ended, any swap done) before asserting no stale card; the 17-4 doc comment moved back onto `upc_creation_error_message`.

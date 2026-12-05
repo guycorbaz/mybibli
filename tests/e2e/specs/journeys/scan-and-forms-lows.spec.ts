@@ -180,11 +180,13 @@ test.describe("Story 21-8 — scan and forms Lows", () => {
     await field.fill(second);
     await held.release();
     await Promise.race([settled, failed]);
+    // `hx-disabled-elt` frees the button only once the request has ended —
+    // after any swap — so the check below cannot run before a stale card lands.
+    await expect(form.locator('button[type="submit"]')).toBeEnabled();
     await expect(preview).not.toContainText(first);
     await page.unroute(PREVIEW_URL);
 
     // The form still works: the new ISBN previews.
-    await expect(form.locator('button[type="submit"]')).toBeEnabled();
     await field.press("Enter");
     await expect(preview).toContainText(second, { timeout: 15000 });
     await expect(preview).not.toContainText(first);

@@ -1439,9 +1439,6 @@ pub async fn handle_scan_with_type(
     }
 }
 
-/// Story 17-4 (#643 item 2, Rule #9) — the message of a failed UPC
-/// creation: the #384 refusal for a 12-digit code with a wrong check
-/// digit, the generic creation failure otherwise.
 /// Story 21-8 review (L6) — a refused UPC (the #384 check digit) is logged
 /// at `info` like the other refusals; any other failure at `error`.
 fn log_upc_creation_error(e: &AppError, code: &str) {
@@ -1451,6 +1448,9 @@ fn log_upc_creation_error(e: &AppError, code: &str) {
     }
 }
 
+/// Story 17-4 (#643 item 2, Rule #9) — the message of a failed UPC
+/// creation: the #384 refusal for a 12-digit code with a wrong check
+/// digit, the generic creation failure otherwise.
 fn upc_creation_error_message(code: &str, loc: &str) -> String {
     TitleService::upc_checksum_refusal(code, loc)
         .unwrap_or_else(|| rust_i18n::t!("error.title.creation_failed", locale = loc).to_string())
