@@ -84,7 +84,13 @@ pub async fn non_htmx_error_wrapper(req: Request, next: Next) -> Response {
         .get::<crate::middleware::locale::Locale>()
         .map_or("en", |l| l.0);
     let response = next.run(req).await;
+    wrap_error_response(request_was_htmx, response).await
+}
 
+/// The wrapping itself, for a layer outside this one that answers an error
+/// of its own (story 21-7: the session resolver, when it cannot store the
+/// anonymous session a page carries).
+pub(crate) async fn wrap_error_response(request_was_htmx: bool, response: Response) -> Response {
     if request_was_htmx {
         return response;
     }

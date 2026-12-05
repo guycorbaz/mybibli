@@ -70,7 +70,8 @@
 
         // #37 — long-lived tabs detect a server-side session-row mint
         // (anonymous-session purge, soft-delete cleanup, expired-auth
-        // cleanup post-#41) via `HX-Trigger: csrf-rotated` paired with
+        // cleanup post-#41; since story 21-7 only an answer carrying the
+        // new token stores a row) via `HX-Trigger: csrf-rotated` paired with
         // `X-CSRF-Token-Rotated: <new-token>`. Re-sync the new token
         // into `<meta name="csrf-token">` and every `_csrf_token`
         // hidden input so the NEXT mutation carries the fresh token

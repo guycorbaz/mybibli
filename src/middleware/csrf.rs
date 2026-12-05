@@ -56,7 +56,9 @@ struct CsrfDriftedTemplate<'a> {
 /// SameSite=Lax on the session cookie is the login-CSRF mitigation (see
 /// `src/routes/auth.rs::login`). All other POST / PUT / PATCH / DELETE
 /// routes — including `POST /language` from an anonymous visitor — carry
-/// the token because the session resolver middleware minted one.
+/// the token of the stored session the page they came from created
+/// (story 21-7: a page view stores its anonymous row when it embeds the
+/// token).
 ///
 /// Policed by `src/templates_audit.rs::csrf_exempt_routes_frozen`.
 pub const CSRF_EXEMPT_ROUTES: &[(&str, &str)] = &[("POST", "/login")];
@@ -181,16 +183,16 @@ pub async fn csrf_middleware(
         })
         .unwrap_or(false);
 
-    // #696 — no session cookie at all: the resolver stored nothing, so no
-    // token can match. Checked before any other refusal, so the log names
-    // the real cause. Same refusal as before #696 (HTMX: the 403 "session
-    // expired, reload" entry, the page and any typed text stay; plain
-    // anonymous form: 303 to /login), with its own reason in the log. A
-    // browser gets here when its cookie reached its Max-Age (#418). Unlike
-    // before #696, no row, cookie or rotated token comes with it (#37 does
-    // not apply): every action keeps getting this refusal until the page is
-    // reloaded, which is what the message asks for.
-    if parts.extensions.get::<crate::middleware::auth::CookielessRequest>().is_some() {
+    // #696 / #699 (D8) — no stored session: the request carried no
+    // `session` cookie, or one naming no live row (bogus, purged, replayed,
+    // expired). The resolver stored nothing, so no token can match. Checked
+    // before any other refusal, so the log names the real cause. Same
+    // refusal for both (HTMX: the 403 "session expired, reload" entry, the
+    // page and any typed text stay; plain anonymous form: 303 to /login),
+    // with reason `no_session_cookie`. No row, cookie or rotated token
+    // comes with it: the reload (or the /login page) the refusal leads to
+    // is a page view, which stores a row and sets the cookie (D9).
+    if parts.extensions.get::<crate::middleware::auth::UnstoredSession>().is_some() {
         return reject(&parts, &method, &path, "no_session_cookie", is_form, &session);
     }
 
@@ -864,6 +866,50 @@ mod tests {
             logs_contain("csrf_multiple_headers"),
             "expected tracing::warn! with reason=csrf_multiple_headers"
         );
+    }
+
+    /// #696 / #699 (D8) — an unstored session (no cookie, or a cookie
+    /// naming no live row) is refused with reason `no_session_cookie` even
+    /// when the client echoes the in-memory token, and `POST /login` stays
+    /// exempt for it.
+    #[tracing_test::traced_test]
+    #[sqlx::test(migrations = "./migrations")]
+    async fn an_unstored_session_is_refused_except_on_login(pool: crate::db::DbPool) {
+        let state = crate::test_state(pool);
+        let token = "in-memory-token";
+        let session = Session::anonymous_with_token(token.to_string());
+        let app = Router::new()
+            .route("/echo", post(probe))
+            .route("/login", post(probe))
+            .layer(axum::middleware::from_fn_with_state(
+                state.clone(),
+                csrf_middleware,
+            ))
+            .layer(axum::Extension(crate::middleware::auth::UnstoredSession))
+            .layer(axum::Extension(session))
+            .with_state(state);
+
+        let req = HttpRequest::post("/echo")
+            .header("x-csrf-token", token)
+            .header("hx-request", "true")
+            .body(AxumBody::from(""))
+            .unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::FORBIDDEN);
+        assert_eq!(res.headers().get("HX-Trigger").unwrap(), "csrf-rejected");
+        assert!(logs_contain("no_session_cookie"));
+
+        let req = HttpRequest::post("/echo")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(AxumBody::from(format!("_csrf_token={token}")))
+            .unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::SEE_OTHER);
+        assert_eq!(res.headers().get(header::LOCATION).unwrap(), "/login");
+
+        let req = HttpRequest::post("/login").body(AxumBody::from("hello")).unwrap();
+        let res = app.oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
     }
 
     /// Story 10-2 (issue #45 H4): an *authenticated* user whose plain

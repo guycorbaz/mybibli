@@ -106,17 +106,6 @@ impl Session {
     }
 }
 
-/// Session resolver middleware. Runs on every request. Reads the
-/// `session` cookie, resolves the session row (authenticated OR
-/// anonymous) via `SessionModel::find_resolved`, and mints a fresh
-/// anonymous session row (with a new CSRF token) when the browser has
-/// no cookie or an invalid one. The resolved `Session` is stored in
-/// request extensions so the `Session` extractor reads it without a
-/// second DB round-trip, and so the CSRF middleware can find it via
-/// `FromRequestParts::from_request_parts`.
-///
-/// When a new anonymous session is minted, the cookie is set on the
-/// response on the way out.
 /// Paths the session resolver must NOT walk:
 ///
 /// - `/health` — passive liveness probe (story 9-16). 5s polling during
@@ -148,22 +137,13 @@ pub(crate) fn should_skip_session_resolve(uri_path: &str) -> bool {
         || path.starts_with("/logo/")
 }
 
-/// #696 — marks a state-changing request that carried no session cookie
-/// (the resolver gave it an unstored session): the CSRF layer refuses it
-/// with reason `no_session_cookie`.
+/// Marks a request whose `Session` is not stored (#696, #699, #702): it
+/// carried no `session` cookie, or one that resolves to no live row (bogus,
+/// purged, replayed, expired). Its CSRF token lives in memory only, so the
+/// CSRF layer refuses every state-changing request carrying this marker
+/// (reason `no_session_cookie`) — except the exempt `POST /login`.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct CookielessRequest;
-
-/// #696 — a request that mints no anonymous row when it carries no session
-/// cookie: every method but GET (a page view, whose cookie the browser
-/// keeps). HEAD and OPTIONS (probes, CORS preflights) never store a cookie;
-/// a cookieless `POST /login` (a script, a credential-stuffing bot — a
-/// browser has the cookie of the login page) signs in with a row of its own
-/// and, on failure, renders with the unstored token: the next `POST /login`
-/// is CSRF-exempt anyway.
-pub(crate) fn persists_nothing_without_cookie(method: &axum::http::Method) -> bool {
-    *method != axum::http::Method::GET
-}
+pub(crate) struct UnstoredSession;
 
 /// Story 11-21 (AC7) — whether this request renders a page, so the nav
 /// badge needs the pending-proposals count. Librarian+ only (anonymous
@@ -240,6 +220,14 @@ fn handler_set_session_cookie(response: &Response) -> bool {
         })
 }
 
+/// Session resolver middleware. Reads the `session` cookie and resolves
+/// its live row (authenticated or anonymous) through
+/// `SessionModel::find_resolved`; the resolved `Session` goes into the
+/// request extensions, where the `Session` extractor and the CSRF layer
+/// read it without a second DB round-trip. A request with no cookie, or
+/// with one that names no live row, runs with an unstored session (see
+/// [`serve_unstored`]: the row is written only if the response carries its
+/// CSRF token).
 pub async fn session_resolve_middleware(
     State(state): State<AppState>,
     mut request: Request,
@@ -252,45 +240,30 @@ pub async fn session_resolve_middleware(
         return next.run(request).await;
     }
 
-    let cookie_values = session_cookie_values(request.headers());
-
-    // #696 — a request other than GET without any session cookie gets an
-    // in-memory anonymous session, no row and no cookie; a state-changing
-    // one is then refused by the CSRF layer (`no_session_cookie`), except
-    // the exempt `POST /login`. A browser holding a cookie whose row is gone
-    // still gets a minted row and the rotated token (#37).
-    if cookie_values.is_empty() && persists_nothing_without_cookie(request.method()) {
-        let ext = request.extensions_mut();
-        ext.insert(Session::anonymous_with_token(crate::utils::generate_csrf_token()));
-        ext.insert(CookielessRequest);
-        return next.run(request).await;
-    }
-    let cookie_token = single_session_cookie(cookie_values);
+    let cookie_token = single_session_cookie(session_cookie_values(request.headers()));
     let timeout_secs = state.session_timeout_secs();
 
-    let (session, new_cookie_token) =
-        resolve_or_mint(&state, cookie_token.as_deref(), timeout_secs).await;
-
-    // #37 — Capture the rotated CSRF token BEFORE moving the session into
-    // the extension so long-lived tabs can re-sync after a resolver mint
-    // (purge, soft-delete, expired auth). Headers go out alongside the
-    // Set-Cookie below so the client receives token + cookie together.
-    let rotated_csrf_token = new_cookie_token
-        .as_ref()
-        .map(|_| session.csrf_token.clone());
+    let stored = match cookie_token.as_deref() {
+        Some(token) => resolve_stored(&state, token, timeout_secs).await,
+        None => None,
+    };
+    // D8 / D9 (story 21-7) — no cookie, or a cookie that resolves to no
+    // live row: an unstored session, written only if the response uses it.
+    let Some(mut session) = stored else {
+        return serve_unstored(&state, request, next).await;
+    };
 
     // Issue #418 — rolling cookie refresh: when the request resolved to
-    // an existing AUTHENTICATED session (no mint), re-issue the session
-    // cookie with a fresh `Max-Age` so the browser-side lifetime slides
-    // alongside the server-side `last_activity` window. Captured before
-    // the session moves into request extensions.
-    let refresh_cookie_token = if new_cookie_token.is_none() && session.user_id.is_some() {
+    // an existing AUTHENTICATED session, re-issue the session cookie with
+    // a fresh `Max-Age` so the browser-side lifetime slides alongside the
+    // server-side `last_activity` window. Captured before the session
+    // moves into request extensions.
+    let refresh_cookie_token = if session.user_id.is_some() {
         session.token.clone()
     } else {
         None
     };
 
-    let mut session = session;
     if wants_pending_count(&session.role, request.headers()) {
         session.pending_proposals =
             match crate::models::proposal::ProposalModel::count_pending(&state.pool).await {
@@ -306,71 +279,16 @@ pub async fn session_resolve_middleware(
     request.extensions_mut().insert(session);
     let mut response = next.run(request).await;
 
-    if let Some(new_token) = new_cookie_token {
-        // Issue #81 fix: skip the anonymous cookie append if the handler
-        // already emitted a `session=` Set-Cookie via its own CookieJar
-        // (login, logout, etc.) — see `handler_set_session_cookie`. The
-        // anon cookie would otherwise point at a session row the login
-        // handler just soft-deleted, so every subsequent request would
-        // resolve as anonymous and authentication would silently fail.
-        if !handler_set_session_cookie(&response) {
-            // Match cookie lifetime to the 7-day anonymous-purge window so
-            // the browser discards a cookie whose DB row the purge task
-            // will have deleted. Without Max-Age the cookie persists until
-            // browser close and a week-old tab can submit a form against a
-            // purged session row — a 403 the user has no signal to recover
-            // from.
-            let cookie = Cookie::build(("session", new_token))
-                .http_only(true)
-                .path("/")
-                .same_site(SameSite::Lax)
-                .max_age(time::Duration::days(7))
-                .secure(crate::config::cookie_secure())
-                .build();
-            if let Ok(value) = cookie.to_string().parse() {
-                response
-                    .headers_mut()
-                    .append(axum::http::header::SET_COOKIE, value);
-            }
-        }
-
-        // #37 — emit the `csrf-rotated` trigger + the new token on a
-        // sibling header so long-lived tabs can re-sync their in-memory
-        // `<meta name="csrf-token">` + every `_csrf_token` hidden input
-        // without a hard reload. Without this, the very next mutation
-        // after a session-row mint (anonymous-session purge, soft-delete
-        // race, expired-auth cleanup post-#41) would 403 against the
-        // stale token still embedded in the page.
-        //
-        // Two-header shape (rather than a JSON HX-Trigger payload):
-        //   - `HX-Trigger: csrf-rotated` is comma-mergeable with any
-        //     trigger a downstream handler already emitted (modal-close,
-        //     validation-error, …) — append works without JSON-parse
-        //     conflict.
-        //   - `X-CSRF-Token-Rotated: <new-token>` carries the token
-        //     itself; `static/js/csrf.js`'s `htmx:beforeSwap` listener
-        //     reads it off the XHR and propagates to the DOM.
-        if let Some(new_csrf) = rotated_csrf_token {
-            response.headers_mut().append(
-                axum::http::HeaderName::from_static("hx-trigger"),
-                axum::http::HeaderValue::from_static("csrf-rotated"),
-            );
-            if let Ok(token_header) = axum::http::HeaderValue::from_str(&new_csrf) {
-                response.headers_mut().insert(
-                    axum::http::HeaderName::from_static("x-csrf-token-rotated"),
-                    token_header,
-                );
-            }
-        }
-    } else if let Some(token) = refresh_cookie_token
+    if let Some(token) = refresh_cookie_token
         && !handler_set_session_cookie(&response)
     {
         // Issue #418 — rolling refresh of the authenticated cookie.
-        // Same #81 guard as the mint branch: login/logout/setup already
-        // emit their own `session=` cookie and must win. `.encoded()`
-        // (not `.to_string()`) so the value is byte-identical to what
-        // the login handler's CookieJar emitted — base64 tokens carry
-        // `/` and `=`, which the jar percent-encodes.
+        // Issue #81 guard: login/logout/setup already emit their own
+        // `session=` cookie and must win (RFC 6265: the later cookie of
+        // the same name wins). `.encoded()` (not `.to_string()`) so the
+        // value is byte-identical to what the login handler's CookieJar
+        // emitted — base64 tokens carry `/` and `=`, which the jar
+        // percent-encodes.
         let cookie = authenticated_session_cookie(token, timeout_secs);
         if let Ok(value) = cookie.encoded().to_string().parse() {
             response
@@ -382,122 +300,196 @@ pub async fn session_resolve_middleware(
     response
 }
 
-/// Core resolver logic. Returns the `Session` to store in request
-/// extensions and, if we minted a new anonymous session, the cookie
-/// token to set on the response.
-async fn resolve_or_mint(
-    state: &AppState,
-    cookie_token: Option<&str>,
-    timeout_secs: u64,
-) -> (Session, Option<String>) {
-    if let Some(token) = cookie_token
-        && let Ok(Some(row)) = SessionModel::find_resolved(&state.pool, token).await
-    {
-        let now = chrono::Utc::now();
-        let expired = SessionModel::is_expired(row.last_activity, now, timeout_secs);
+/// Story 21-7 (D9, #702 / #703) — lazy minting. The request runs with an
+/// anonymous session whose session token and CSRF token are drawn now but
+/// stored nowhere; the row is written after the handler, and only when the
+/// response **carries that CSRF token** (a page, a fragment with a form, a
+/// failed login page — anywhere in its body or headers). A redirect, a 304,
+/// a JSON answer, an error fragment or a CSRF refusal does not carry it, so
+/// it writes nothing and sets no cookie.
+///
+/// The decision reads the bytes that leave, not what a handler or template
+/// says it did: no page can embed an unstored token. If the row cannot be
+/// written, the response is replaced by the internal-error answer rather
+/// than handing out a token no request could ever use.
+///
+/// Kept special cases (each not covered by the body check):
+/// - `HEAD`: the body is never delivered, so a token in it is used by
+///   no-one — a probe would otherwise store a row per request.
+/// - a response whose body size is not known up front (a stream — none
+///   today): it is passed through unread and stores nothing. A future
+///   streamed page embedding the token would then meet the CSRF refusal
+///   (fail closed), never accept an unstored token.
+/// - a handler that set its own `session=` cookie (a successful login,
+///   issue #81) keeps it: nothing is stored over it.
+async fn serve_unstored(state: &AppState, mut request: Request, next: Next) -> Response {
+    let is_head = request.method() == axum::http::Method::HEAD;
+    let request_was_htmx = crate::middleware::htmx::is_htmx(request.headers());
+    let session_token = crate::utils::generate_session_token();
+    let csrf_token = crate::utils::generate_csrf_token();
+    let ext = request.extensions_mut();
+    ext.insert(Session::anonymous_with_token(csrf_token.clone()));
+    ext.insert(UnstoredSession);
 
-        match (row.user_id, row.role.as_deref(), expired) {
-            // Happy path — authenticated, user still active, session fresh.
-            // Refresh last_activity fire-and-forget.
-            (Some(_), Some(role_str), false) => {
-                let token_clone = row.token.clone();
-                let pool_clone = state.pool.clone();
-                tokio::spawn(async move {
-                    let _ = SessionModel::update_last_activity(&pool_clone, &token_clone).await;
-                });
-                return (
-                    Session {
-                        token: Some(row.token),
-                        user_id: row.user_id,
-                        role: Role::from_db(role_str),
-                        csrf_token: row.csrf_token,
-                        preferred_language: row.preferred_language,
-                        pending_proposals: None,
-                    },
-                    None,
-                );
-            }
-
-            // #41 — inconsistent state. Two shapes share one cleanup:
-            //   - `user_id = Some(N)` + `role = None`: the LEFT JOIN
-            //     excluded the user because `u.deleted_at IS NOT NULL`,
-            //     i.e. the user was soft-deleted while the browser kept
-            //     using its old cookie. Pre-fix, the resolver kept
-            //     `user_id = Some(N)` on the Session while flipping
-            //     `role` to Anonymous via `unwrap_or` — leaving downstream
-            //     code that gates on `user_id.is_some()` looking at a
-            //     stale identity.
-            //   - `user_id = Some(N)` + `expired = true`: the
-            //     authenticated session timed out but the live DB row
-            //     still references the user. Pre-fix, the resolver
-            //     returned `user_id = None, token = Some(row.token)` —
-            //     a token still pointing at a LIVE authenticated row
-            //     while the Session denied authentication.
-            //
-            // Single cleanup for both: soft-delete the orphan row, fall
-            // through to mint a fresh anonymous session. After this
-            // change `session.user_id.is_some() ⟺ row references a live
-            // authenticated user` holds as a clean invariant.
-            (Some(_), _, _) => {
-                if let Err(e) = SessionModel::soft_delete(&state.pool, &row.token).await {
-                    // Best-effort cleanup. If the delete fails (DB hiccup,
-                    // FK trouble), the next request will retry — meanwhile
-                    // we still mint a fresh anonymous row below so the
-                    // current request doesn't end up returning the
-                    // inconsistent Session.
-                    tracing::warn!(
-                        error = %e,
-                        token = %row.token,
-                        "failed to soft-delete inconsistent session row (#41) — falling through to anonymous mint",
-                    );
-                }
-                // intentionally fall through to anonymous mint
-            }
-
-            // Genuinely anonymous row (user_id = None) — reuse it. The
-            // row's CSRF token stays stable across requests so the
-            // synchronizer-pattern keeps working without rotation.
-            // No `last_activity` refresh: anonymous rows decay via the
-            // 7-day daily purge.
-            (None, _, _) => {
-                return (
-                    Session {
-                        token: Some(row.token),
-                        user_id: None,
-                        role: Role::Anonymous,
-                        csrf_token: row.csrf_token,
-                        preferred_language: None,
-                        pending_proposals: None,
-                    },
-                    None,
-                );
-            }
+    let response = next.run(request).await;
+    if is_head || handler_set_session_cookie(&response) {
+        return response;
+    }
+    let (parts, body) = response.into_parts();
+    if axum::body::HttpBody::size_hint(&body).exact().is_none() {
+        return Response::from_parts(parts, body);
+    }
+    let bytes = match axum::body::to_bytes(body, usize::MAX).await {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            tracing::warn!(error = %e, "could not read a response body to decide on an anonymous session");
+            return error_answer(
+                request_was_htmx,
+                AppError::Internal("unreadable response body".to_string()),
+            )
+            .await;
         }
+    };
+    if !response_carries_token(&parts.headers, &bytes, &csrf_token) {
+        return Response::from_parts(parts, axum::body::Body::from(bytes));
+    }
+    if let Err(e) = SessionModel::insert_anonymous(&state.pool, &session_token, &csrf_token).await {
+        tracing::warn!(error = %e, "failed to store the anonymous session a response carries");
+        return error_answer(request_was_htmx, e).await;
     }
 
-    // No cookie, unparseable cookie, or cookie points to a soft-deleted
-    // row — mint a fresh anonymous session. If the INSERT fails (DB
-    // down, unique-collision, etc.) fall back to an in-memory session
-    // so the request still completes; the client gets a fresh token on
-    // the next request.
-    let new_session_token = crate::utils::generate_session_token();
-    let new_csrf_token = crate::utils::generate_csrf_token();
-    match SessionModel::insert_anonymous(&state.pool, &new_session_token, &new_csrf_token).await {
-        Ok(()) => (
-            Session {
-                token: Some(new_session_token.clone()),
-                user_id: None,
-                role: Role::Anonymous,
-                csrf_token: new_csrf_token,
-                preferred_language: None,
-                pending_proposals: None,
-            },
-            Some(new_session_token),
-        ),
+    let mut response = Response::from_parts(parts, axum::body::Body::from(bytes));
+    let headers = response.headers_mut();
+    // Match cookie lifetime to the 7-day anonymous-purge window so the
+    // browser discards a cookie whose DB row the purge task will have
+    // deleted.
+    let cookie = Cookie::build(("session", session_token))
+        .http_only(true)
+        .path("/")
+        .same_site(SameSite::Lax)
+        .max_age(time::Duration::days(7))
+        .secure(crate::config::cookie_secure())
+        .build();
+    if let Ok(value) = cookie.to_string().parse() {
+        headers.append(axum::http::header::SET_COOKIE, value);
+    }
+    // #37 — `HX-Trigger: csrf-rotated` + `X-CSRF-Token-Rotated` let a
+    // long-lived tab whose row was purged re-sync the token of every form
+    // it holds (`static/js/csrf.js`) when an HTMX answer stores a new row.
+    // Two headers rather than a JSON HX-Trigger payload: `csrf-rotated`
+    // stays comma-mergeable with any trigger the handler emitted.
+    headers.append(
+        axum::http::HeaderName::from_static("hx-trigger"),
+        axum::http::HeaderValue::from_static("csrf-rotated"),
+    );
+    if let Ok(token_header) = axum::http::HeaderValue::from_str(&csrf_token) {
+        headers.insert(
+            axum::http::HeaderName::from_static("x-csrf-token-rotated"),
+            token_header,
+        );
+    }
+    response
+}
+
+/// Whether a response hands out `csrf_token`: anywhere in its body or in a
+/// header value. The token is URL-safe base64 (`[A-Za-z0-9_-]`), which HTML
+/// escaping, JSON and URL encoding all leave as is, so a byte search finds
+/// every embedding.
+fn response_carries_token(
+    headers: &axum::http::HeaderMap,
+    body: &[u8],
+    csrf_token: &str,
+) -> bool {
+    let needle = csrf_token.as_bytes();
+    if needle.is_empty() {
+        return false;
+    }
+    let contains = |hay: &[u8]| hay.windows(needle.len()).any(|w| w == needle);
+    contains(body) || headers.values().any(|v| contains(v.as_bytes()))
+}
+
+/// An error answer from the session layer, shaped as the inner layers shape
+/// theirs (the HTMX fragment, or the minimal page for a direct navigation).
+async fn error_answer(request_was_htmx: bool, error: AppError) -> Response {
+    use axum::response::IntoResponse;
+    crate::middleware::non_htmx_error_wrapper::wrap_error_response(
+        request_was_htmx,
+        error.into_response(),
+    )
+    .await
+}
+
+/// The live session row a cookie names, as a `Session`; `None` when the
+/// cookie names no live row (bogus, purged, soft-deleted, replayed), an
+/// expired authenticated row, or a row of a soft-deleted user — the
+/// resolver then serves the request with an unstored session (D8 / D9,
+/// story 21-7). Before 21-7 this function also minted the replacement
+/// anonymous row; minting is now [`serve_unstored`]'s, and only when the
+/// response carries the token.
+async fn resolve_stored(state: &AppState, token: &str, timeout_secs: u64) -> Option<Session> {
+    let row = match SessionModel::find_resolved(&state.pool, token).await {
+        Ok(Some(row)) => row,
+        Ok(None) => return None,
         Err(e) => {
-            tracing::warn!(error = %e, "failed to insert anonymous session row — falling back to in-memory anonymous");
-            (Session::anonymous_with_token(new_csrf_token), None)
+            tracing::warn!(error = %e, "session lookup failed — serving the request with an unstored session");
+            return None;
         }
+    };
+    let now = chrono::Utc::now();
+    let expired = SessionModel::is_expired(row.last_activity, now, timeout_secs);
+
+    match (row.user_id, row.role.as_deref(), expired) {
+        // Happy path — authenticated, user still active, session fresh.
+        // Refresh last_activity fire-and-forget.
+        (Some(_), Some(role_str), false) => {
+            let token_clone = row.token.clone();
+            let pool_clone = state.pool.clone();
+            tokio::spawn(async move {
+                let _ = SessionModel::update_last_activity(&pool_clone, &token_clone).await;
+            });
+            Some(Session {
+                token: Some(row.token),
+                user_id: row.user_id,
+                role: Role::from_db(role_str),
+                csrf_token: row.csrf_token,
+                preferred_language: row.preferred_language,
+                pending_proposals: None,
+            })
+        }
+
+        // #41 — inconsistent state. Two shapes share one cleanup:
+        //   - `user_id = Some(N)` + `role = None`: the LEFT JOIN excluded
+        //     the user because `u.deleted_at IS NOT NULL` (the user was
+        //     soft-deleted while the browser kept its cookie);
+        //   - `user_id = Some(N)` + `expired = true`: the authenticated
+        //     session timed out but the live row still references the user.
+        //
+        // Soft-delete the orphan row; the request is then served as an
+        // unstored anonymous one, so `session.user_id.is_some() ⟺ row
+        // references a live authenticated user` holds.
+        (Some(_), _, _) => {
+            if let Err(e) = SessionModel::soft_delete(&state.pool, &row.token).await {
+                // Best-effort cleanup: the next request retries.
+                tracing::warn!(
+                    error = %e,
+                    token = %row.token,
+                    "failed to soft-delete inconsistent session row (#41)",
+                );
+            }
+            None
+        }
+
+        // Genuinely anonymous row (user_id = None) — reuse it. The row's
+        // CSRF token stays stable across requests. No `last_activity`
+        // refresh: anonymous rows decay via the 7-day daily purge.
+        (None, _, _) => Some(Session {
+            token: Some(row.token),
+            user_id: None,
+            role: Role::Anonymous,
+            csrf_token: row.csrf_token,
+            preferred_language: None,
+            pending_proposals: None,
+        }),
     }
 }
 
@@ -517,7 +509,7 @@ fn session_cookie_values(headers: &axum::http::HeaderMap) -> Vec<String> {
     // etc.) can set a shadow `session=evil; Domain=example.com` that
     // rides alongside the legitimate app-scoped cookie. If more than
     // one `session=` is present we cannot safely pick either — reject
-    // outright so the resolver mints a fresh anonymous row instead of
+    // outright so the request runs with an unstored session instead of
     // promoting the attacker's value. Also unquotes RFC6265 quoted
     // values (`session="abc"`) and trims inner whitespace.
     //
@@ -556,7 +548,8 @@ fn session_cookie_values(headers: &axum::http::HeaderMap) -> Vec<String> {
 }
 
 /// The one session cookie, or `None` when there is none or more than one
-/// (anti-shadowing: neither can safely be picked, the resolver mints).
+/// (anti-shadowing: neither can safely be picked, the request runs with an
+/// unstored session).
 fn single_session_cookie(mut matches: Vec<String>) -> Option<String> {
     if matches.len() > 1 {
         tracing::warn!(
@@ -737,21 +730,23 @@ mod tests {
         assert!(!should_skip_session_resolve("/apidocs"));
     }
 
-    /// #696 — a cookieless request mints a row only when it can use it.
+    /// Story 21-7 (D9) — the token search finds the token in the body or
+    /// a header, and nothing else.
     #[test]
-    fn persists_nothing_without_cookie_for_state_changing_requests() {
-        use axum::http::Method;
-        for m in [
-            Method::POST,
-            Method::PUT,
-            Method::PATCH,
-            Method::DELETE,
-            Method::HEAD,
-            Method::OPTIONS,
-        ] {
-            assert!(persists_nothing_without_cookie(&m), "{m}");
-        }
-        assert!(!persists_nothing_without_cookie(&Method::GET));
+    fn response_carries_token_reads_body_and_headers() {
+        let token = "AbC-_0123456789abcdefghijklmnopqrstuvwxyzAB";
+        let none = axum::http::HeaderMap::new();
+        let page = format!(r#"<meta name="csrf-token" content="{token}">"#);
+        assert!(response_carries_token(&none, page.as_bytes(), token));
+        assert!(!response_carries_token(&none, b"<p>no form here</p>", token));
+        assert!(!response_carries_token(&none, b"", token));
+        // A prefix is not the token.
+        assert!(!response_carries_token(&none, &token.as_bytes()[..42], token));
+        let mut h = axum::http::HeaderMap::new();
+        h.insert("x-something", axum::http::HeaderValue::from_str(token).unwrap());
+        assert!(response_carries_token(&h, b"", token));
+        // An empty token never matches (defence in depth).
+        assert!(!response_carries_token(&none, b"anything", ""));
     }
 
     #[test]
@@ -1002,7 +997,7 @@ mod tests {
 
     // ─── #41 — resolver-invariant tests ────────────────────────────
     //
-    // After #41, `resolve_or_mint` upholds the invariant
+    // After #41, `resolve_stored` upholds the invariant
     //   `session.user_id.is_some() ⟺ row references a live, fresh
     //    authenticated user`.
     // The two inconsistency shapes the issue called out are:
@@ -1010,13 +1005,10 @@ mod tests {
     //      (admin soft-deleted the user while the user was browsing),
     //   2. session row is authenticated but `last_activity` is older
     //      than the configured timeout.
-    // Both must produce a fresh anonymous session AND soft-delete the
-    // stale row so the next request can't pick it up again.
-    //
-    // #37 adds two middleware-level tests on top that exercise the
-    // `csrf-rotated` HX-Trigger + `X-CSRF-Token-Rotated` sibling header
-    // pair through the full `session_resolve_middleware` (rather than
-    // calling `resolve_or_mint` directly).
+    // Both soft-delete the stale row so the next request can't pick it
+    // up again. Story 21-7: neither mints a replacement row any more — the
+    // request runs unstored, and a row is written only if the response
+    // carries its token (middleware tests below).
 
     /// Returns true iff the row exists and `deleted_at IS NULL`.
     async fn session_row_is_live(pool: &crate::db::DbPool, token: &str) -> bool {
@@ -1027,6 +1019,17 @@ mod tests {
                 .await
                 .expect("query ok");
         row.is_some()
+    }
+
+    /// Live anonymous rows (the migrations seed one authenticated dev row,
+    /// which these tests leave out).
+    async fn live_session_rows(pool: &crate::db::DbPool) -> i64 {
+        sqlx::query_scalar(
+            "SELECT COUNT(*) FROM sessions WHERE deleted_at IS NULL AND user_id IS NULL",
+        )
+            .fetch_one(pool)
+            .await
+            .expect("count")
     }
 
     #[sqlx::test(migrations = "./migrations")]
@@ -1062,33 +1065,21 @@ mod tests {
             .await
             .expect("soft-delete user");
 
-        // Sanity: the stale row is live before the resolver runs.
         assert!(
             session_row_is_live(&pool, stale_token).await,
             "precondition: the stale session row should still be live",
         );
 
         let state = crate::test_state(pool.clone());
-        let (session, new_cookie) =
-            resolve_or_mint(&state, Some(stale_token), 7200).await;
+        let session = resolve_stored(&state, stale_token, 7200).await;
 
-        // The Session is Anonymous and carries a fresh token (NOT the
-        // stale one). The new cookie is set on the response so the
-        // browser swaps the stale value out.
-        assert_eq!(session.role, Role::Anonymous);
-        assert!(session.user_id.is_none());
-        let new_tok = new_cookie.expect("resolver should mint a new anonymous row");
-        assert_ne!(session.token.as_deref(), Some(stale_token));
-        assert_eq!(session.token.as_deref(), Some(new_tok.as_str()));
-
-        // Invariant verification: the stale row is now soft-deleted, and
-        // the fresh row is live. The next request cannot resurrect the
-        // soft-deleted-user identity.
+        // No stored session: the request runs unstored (D8 / D9).
+        assert!(session.is_none());
         assert!(
             !session_row_is_live(&pool, stale_token).await,
             "the stale session row must be soft-deleted after the resolver runs",
         );
-        assert!(session_row_is_live(&pool, &new_tok).await);
+        assert_eq!(live_session_rows(&pool).await, 0, "no replacement anonymous row is minted");
     }
 
     #[sqlx::test(migrations = "./migrations")]
@@ -1116,29 +1107,19 @@ mod tests {
         .expect("insert session");
 
         let state = crate::test_state(pool.clone());
-        let (session, new_cookie) = resolve_or_mint(&state, Some(stale_token), 7200).await;
+        let session = resolve_stored(&state, stale_token, 7200).await;
 
-        // Same shape as the soft-deleted-user case: anonymous + fresh
-        // row + stale row soft-deleted. The previous (pre-#41) behavior
-        // returned `token: Some(row.token)` with `user_id: None`,
-        // leaving a live authenticated DB row that the Session denied.
-        assert_eq!(session.role, Role::Anonymous);
-        assert!(session.user_id.is_none());
-        let new_tok = new_cookie.expect("resolver should mint a new anonymous row");
-        assert_ne!(session.token.as_deref(), Some(stale_token));
-        assert_eq!(session.token.as_deref(), Some(new_tok.as_str()));
-
+        assert!(session.is_none());
         assert!(
             !session_row_is_live(&pool, stale_token).await,
             "the expired authenticated row must be soft-deleted",
         );
-        assert!(session_row_is_live(&pool, &new_tok).await);
+        assert_eq!(live_session_rows(&pool).await, 0, "no replacement anonymous row is minted");
     }
 
-    /// Genuine anonymous row — the resolver MUST reuse it (no fresh
-    /// mint, no soft-delete). Locks the third match arm against a
-    /// future refactor that "simplifies" the inconsistency cleanup and
-    /// accidentally captures anonymous rows too.
+    /// Genuine anonymous row — the resolver MUST reuse it (no soft-delete).
+    /// Locks the third match arm against a future refactor that
+    /// "simplifies" the inconsistency cleanup and captures anonymous rows.
     #[sqlx::test(migrations = "./migrations")]
     async fn resolver_reuses_genuine_anonymous_row(pool: crate::db::DbPool) {
         let anon_token = "anon-tok-reuse-41";
@@ -1152,25 +1133,19 @@ mod tests {
         .expect("insert anonymous session");
 
         let state = crate::test_state(pool.clone());
-        let (session, new_cookie) = resolve_or_mint(&state, Some(anon_token), 7200).await;
+        let session = resolve_stored(&state, anon_token, 7200)
+            .await
+            .expect("the anonymous row is reused");
 
         assert_eq!(session.role, Role::Anonymous);
         assert!(session.user_id.is_none());
-        assert_eq!(
-            session.token.as_deref(),
-            Some(anon_token),
-            "anonymous row must be reused, not regenerated",
-        );
+        assert_eq!(session.token.as_deref(), Some(anon_token));
         assert_eq!(session.csrf_token, "csrf-anon-41");
-        assert!(
-            new_cookie.is_none(),
-            "no new cookie should be set on the response for an existing anonymous row",
-        );
         assert!(session_row_is_live(&pool, anon_token).await);
+        assert_eq!(live_session_rows(&pool).await, 1);
     }
 
     /// Happy path regression: authenticated + fresh stays authenticated.
-    /// Locks the first match arm.
     #[sqlx::test(migrations = "./migrations")]
     async fn resolver_returns_fresh_authenticated_session(pool: crate::db::DbPool) {
         let user_id: u64 = sqlx::query(
@@ -1195,21 +1170,62 @@ mod tests {
         .expect("insert session");
 
         let state = crate::test_state(pool.clone());
-        let (session, new_cookie) = resolve_or_mint(&state, Some(token), 7200).await;
+        let session = resolve_stored(&state, token, 7200)
+            .await
+            .expect("fresh authenticated session");
 
         assert_eq!(session.role, Role::Admin);
         assert_eq!(session.user_id, Some(user_id));
         assert_eq!(session.token.as_deref(), Some(token));
         assert_eq!(session.csrf_token, "csrf-fresh-41");
-        assert!(new_cookie.is_none(), "fresh auth path must not mint a new row");
     }
 
-    // ─── #37 — `csrf-rotated` HX-Trigger + X-CSRF-Token-Rotated ─────
+    /// A cookie naming no row at all (bogus, purged) resolves to nothing
+    /// and writes nothing (#699).
+    #[sqlx::test(migrations = "./migrations")]
+    async fn resolver_returns_nothing_for_an_unknown_token(pool: crate::db::DbPool) {
+        let state = crate::test_state(pool.clone());
+        assert!(resolve_stored(&state, "no-such-token", 7200).await.is_none());
+        assert_eq!(live_session_rows(&pool).await, 0);
+    }
+
+    // ─── Story 21-7 — lazy minting through the middleware ──────────
+    //
+    // The resolver alone, in front of handlers that answer each shape
+    // the AC names: a page embedding the token, a plain body, a redirect,
+    // a 304, JSON and a 404. Each test counts the `sessions` rows.
+
+    async fn page_with_token(session: Session) -> axum::response::Html<String> {
+        axum::response::Html(format!(
+            r#"<!DOCTYPE html><meta name="csrf-token" content="{}">"#,
+            session.csrf_token
+        ))
+    }
 
     fn build_resolver_test_app(pool: crate::db::DbPool) -> axum::Router {
+        use axum::http::StatusCode;
+        use axum::response::IntoResponse;
+        use axum::routing::get;
         let state = crate::test_state(pool);
         axum::Router::new()
-            .route("/", axum::routing::get(|| async { "ok" }))
+            .route("/", get(page_with_token))
+            .route("/plain", get(|| async { "ok" }))
+            .route(
+                "/redirect",
+                get(|| async { axum::response::Redirect::to("/login") }),
+            )
+            .route(
+                "/not-modified",
+                get(|| async { StatusCode::NOT_MODIFIED.into_response() }),
+            )
+            .route(
+                "/json",
+                get(|| async { axum::Json(serde_json::json!({"ok": true})) }),
+            )
+            .route(
+                "/missing",
+                get(|| async { AppError::NotFound("nothing here".to_string()) }),
+            )
             .layer(axum::middleware::from_fn_with_state(
                 state.clone(),
                 session_resolve_middleware,
@@ -1217,21 +1233,49 @@ mod tests {
             .with_state(state)
     }
 
-    /// First-hit visitor (no cookie) — the resolver mints a fresh
-    /// anonymous row and emits both `HX-Trigger: csrf-rotated` and
-    /// `X-CSRF-Token-Rotated: <new-token>`. The two headers together let
-    /// `static/js/csrf.js` re-sync the in-memory token without a reload.
+    async fn send(
+        app: axum::Router,
+        method: &str,
+        uri: &str,
+        cookie: Option<&str>,
+    ) -> axum::response::Response {
+        use tower::ServiceExt;
+        let mut req = axum::http::Request::builder().method(method).uri(uri);
+        if let Some(c) = cookie {
+            req = req.header("cookie", format!("session={c}"));
+        }
+        app.oneshot(req.body(axum::body::Body::empty()).unwrap())
+            .await
+            .expect("response")
+    }
+
+    fn session_set_cookie(res: &axum::response::Response) -> Option<String> {
+        res.headers()
+            .get_all(axum::http::header::SET_COOKIE)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .find(|v| v.starts_with("session="))
+            .map(str::to_string)
+    }
+
+    async fn body_text(res: axum::response::Response) -> String {
+        let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .expect("body");
+        String::from_utf8(bytes.to_vec()).expect("utf-8")
+    }
+
+    /// First-hit visitor on a page — the page embeds the token, so the
+    /// row is stored with that very token, the cookie names it, and the
+    /// #37 pair `HX-Trigger: csrf-rotated` + `X-CSRF-Token-Rotated` goes
+    /// out with it. (Before 21-7 the test route answered a bare "ok" and
+    /// still minted; a bare body now stores nothing — see the next test.)
     #[sqlx::test(migrations = "./migrations")]
     async fn middleware_emits_csrf_rotated_on_first_visit(pool: crate::db::DbPool) {
-        use axum::body::Body;
-        use axum::http::{Request, StatusCode};
-        use tower::ServiceExt;
+        use axum::http::StatusCode;
 
-        let app = build_resolver_test_app(pool);
-        let response = app
-            .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
-            .await
-            .expect("response");
+        let app = build_resolver_test_app(pool.clone());
+        let response = send(app, "GET", "/", None).await;
         assert_eq!(response.status(), StatusCode::OK);
 
         let headers = response.headers();
@@ -1240,22 +1284,76 @@ mod tests {
             .and_then(|v| v.to_str().ok())
             .unwrap_or("");
         assert!(
-            trigger
-                .split(',')
-                .map(str::trim)
-                .any(|t| t == "csrf-rotated"),
-            "HX-Trigger must contain `csrf-rotated` when the resolver mints a new row; got {trigger:?}",
+            trigger.split(',').map(str::trim).any(|t| t == "csrf-rotated"),
+            "HX-Trigger must contain `csrf-rotated` when a row is stored; got {trigger:?}",
         );
-
         let rotated = headers
             .get("x-csrf-token-rotated")
             .and_then(|v| v.to_str().ok())
-            .unwrap_or("");
-        assert_eq!(
-            rotated.len(),
-            43,
-            "X-CSRF-Token-Rotated must carry the canonical 43-char URL-safe-no-pad CSRF token; got {rotated:?}",
-        );
+            .unwrap_or("")
+            .to_string();
+        assert_eq!(rotated.len(), 43, "canonical 43-char CSRF token; got {rotated:?}");
+        let cookie = session_set_cookie(&response).expect("session cookie");
+        assert!(cookie.contains("Max-Age=604800"), "{cookie}");
+        assert!(cookie.contains("HttpOnly"), "{cookie}");
+        assert!(cookie.contains("SameSite=Lax"), "{cookie}");
+        let token = cookie["session=".len()..].split(';').next().unwrap().to_string();
+
+        let html = body_text(response).await;
+        assert!(html.contains(&rotated), "the page embeds the stored token");
+        let stored: String =
+            sqlx::query_scalar("SELECT csrf_token FROM sessions WHERE token = ? AND user_id IS NULL AND deleted_at IS NULL")
+                .bind(&token)
+                .fetch_one(&pool)
+                .await
+                .expect("the anonymous row is stored");
+        assert_eq!(stored, rotated);
+        assert_eq!(live_session_rows(&pool).await, 1);
+    }
+
+    /// A cookieless GET whose answer does not carry the token writes no
+    /// row and sets no cookie: a plain body, a redirect, a 304, JSON, a
+    /// 404 (#702).
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_cookieless_get_without_the_token_stores_nothing(pool: crate::db::DbPool) {
+        use axum::http::StatusCode;
+        for (path, status) in [
+            ("/plain", StatusCode::OK),
+            ("/redirect", StatusCode::SEE_OTHER),
+            ("/not-modified", StatusCode::NOT_MODIFIED),
+            ("/json", StatusCode::OK),
+            ("/missing", StatusCode::NOT_FOUND),
+        ] {
+            let res = send(build_resolver_test_app(pool.clone()), "GET", path, None).await;
+            assert_eq!(res.status(), status, "{path}");
+            assert!(session_set_cookie(&res).is_none(), "{path} set a session cookie");
+            assert!(res.headers().get("x-csrf-token-rotated").is_none(), "{path}");
+        }
+        assert_eq!(live_session_rows(&pool).await, 0);
+    }
+
+    /// Kept special case: a HEAD never stores (its body is never read).
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_cookieless_head_stores_nothing(pool: crate::db::DbPool) {
+        let res = send(build_resolver_test_app(pool.clone()), "HEAD", "/", None).await;
+        assert!(session_set_cookie(&res).is_none());
+        assert_eq!(live_session_rows(&pool).await, 0);
+    }
+
+    /// A dead cookie (no row) on a page view: the page stores a fresh row
+    /// and replaces the cookie, with the #37 rotation pair — a long-lived
+    /// tab whose row was purged re-syncs on its next page or fragment.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_dead_cookie_on_a_page_view_stores_a_fresh_row(pool: crate::db::DbPool) {
+        let res = send(build_resolver_test_app(pool.clone()), "GET", "/", Some("purged-row-token")).await;
+        let cookie = session_set_cookie(&res).expect("a fresh cookie");
+        assert!(!cookie.starts_with("session=purged-row-token"));
+        assert!(res.headers().get("x-csrf-token-rotated").is_some());
+        assert_eq!(live_session_rows(&pool).await, 1);
+
+        let res = send(build_resolver_test_app(pool.clone()), "GET", "/plain", Some("purged-row-token")).await;
+        assert!(session_set_cookie(&res).is_none());
+        assert_eq!(live_session_rows(&pool).await, 1);
     }
 
     /// Reusable anonymous row — when the cookie still resolves to a
@@ -1263,9 +1361,7 @@ mod tests {
     /// row, no HX-Trigger, no X-CSRF-Token-Rotated.
     #[sqlx::test(migrations = "./migrations")]
     async fn middleware_does_not_rotate_when_session_is_reused(pool: crate::db::DbPool) {
-        use axum::body::Body;
-        use axum::http::{Request, StatusCode};
-        use tower::ServiceExt;
+        use axum::http::StatusCode;
 
         let token = "reuse-tok-37";
         sqlx::query(
@@ -1277,17 +1373,7 @@ mod tests {
         .await
         .expect("insert session");
 
-        let app = build_resolver_test_app(pool);
-        let response = app
-            .oneshot(
-                Request::builder()
-                    .uri("/")
-                    .header("cookie", format!("session={token}"))
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .expect("response");
+        let response = send(build_resolver_test_app(pool.clone()), "GET", "/", Some(token)).await;
         assert_eq!(response.status(), StatusCode::OK);
 
         let headers = response.headers();
@@ -1296,16 +1382,32 @@ mod tests {
             .and_then(|v| v.to_str().ok())
             .unwrap_or("");
         assert!(
-            !trigger
-                .split(',')
-                .map(str::trim)
-                .any(|t| t == "csrf-rotated"),
+            !trigger.split(',').map(str::trim).any(|t| t == "csrf-rotated"),
             "HX-Trigger must NOT contain `csrf-rotated` when the resolver reuses an existing row; got {trigger:?}",
         );
         assert!(
             headers.get("x-csrf-token-rotated").is_none(),
             "X-CSRF-Token-Rotated must be absent on a reused row",
         );
+        assert!(session_set_cookie(&response).is_none());
+        assert!(body_text(response).await.contains("csrf-reuse-37"));
+        assert_eq!(live_session_rows(&pool).await, 1);
+    }
+
+    /// The row cannot be written (database gone): the page that would
+    /// hand out an unstored token is replaced by the internal-error answer,
+    /// with no cookie — an embedded token is always a stored one.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_page_whose_row_cannot_be_stored_is_not_served(pool: crate::db::DbPool) {
+        use axum::http::StatusCode;
+        let app = build_resolver_test_app(pool.clone());
+        pool.close().await;
+        let res = send(app, "GET", "/", None).await;
+        assert_eq!(res.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert!(session_set_cookie(&res).is_none());
+        let html = body_text(res).await;
+        assert!(!html.contains("csrf-token"), "{html}");
+        assert!(html.contains("<!DOCTYPE html>"), "direct navigation gets the minimal page: {html}");
     }
 
     #[test]
