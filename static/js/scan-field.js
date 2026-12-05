@@ -126,9 +126,13 @@
     var DUPLICATE_SCAN_WINDOW_MS = 1000;
 
     // Pure decision, exposed for tests: is `code` at time `now` a repeat of
-    // the last posted scan `last` ({code, at} or null)?
+    // the last posted scan `last` ({code, at} or null)? Story 21-8 (#661
+    // item 2, D12): compared case-blind — `v0042` then `V0042` is one code
+    // read twice, as the server reads both as V0042.
     function isDuplicateScan(last, code, now) {
-        return !!last && last.code === code && now - last.at < DUPLICATE_SCAN_WINDOW_MS;
+        return !!last
+            && String(last.code).toUpperCase() === String(code).toUpperCase()
+            && now - last.at < DUPLICATE_SCAN_WINDOW_MS;
     }
 
     function initScanFields() {

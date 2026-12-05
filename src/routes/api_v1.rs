@@ -112,6 +112,15 @@ pub async fn list_titles(
         }
     };
 
+    // Story 21-8 (#667, D13): a `#<id>` hit is one title on page 1; a later
+    // page is empty (the totals still say one title on one page), as for
+    // any query asked past its last page.
+    let results = if page > 1 && crate::services::title_id_search::parse_title_id(q.trim()).is_some() {
+        crate::models::PaginatedList::new(Vec::new(), page, results.total_items, None, None, None)
+    } else {
+        results
+    };
+
     // Optional client-side filter by Dewey prefix. The search-service
     // path doesn't carry this filter; we apply it here so a small AI
     // classifier can ground its suggestions on the existing Dewey

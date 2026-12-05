@@ -147,13 +147,16 @@ pub async fn create_title(
     match TitleService::create_manual(pool, &form, loc).await {
         // Story 19-4 (#679 item 7) — the refusal names the title holding
         // the ISBN, as a link (#679 item 8, the field slot, is out of scope).
-        Ok(ManualCreate::IsbnTaken { id, title }) => Ok(Html(crate::utils::feedback_html_with_inline_link(
+        Ok(ManualCreate::IsbnTaken { id, title }) => {
+            tracing::info!(holder_id = id, "Manual title creation refused: ISBN already used");
+            Ok(Html(crate::utils::feedback_html_with_inline_link(
             "error",
             &rust_i18n::t!("error.isbn.already_used", locale = loc, title = crate::utils::LINK_PLACEHOLDER),
             &format!("/title/{id}"),
             &title,
         ))
-        .into_response()),
+        .into_response())
+        }
         Ok(ManualCreate::Created(title)) => {
             tracing::info!(title_id = title.id, title = %title.title, "Manual title created");
 
@@ -182,7 +185,7 @@ pub async fn create_title(
                     oob: vec![
                         OobUpdate { swap_mode: Default::default(),
                             target: "context-banner".to_string(),
-                            content: context_banner_html(&title.title, &title.media_type, 0, None),
+                            content: context_banner_html(&title.title, &title.media_type, 0, None, loc),
                         },
                         OobUpdate { swap_mode: Default::default(),
                             target: "title-form-container".to_string(),
@@ -195,13 +198,22 @@ pub async fn create_title(
                 Ok(axum::response::Redirect::to("/catalog").into_response())
             }
         }
-        Err(e) => {
+        Err(e) => Ok(Html(feedback_html("error", &creation_error_message(&e, loc), "")).into_response()),
+    }
+}
+
+/// The message of a manual creation that did not save, logged. Story 21-8
+/// (#669 item 11): a refusal (validation, duplicate) is the form working,
+/// logged below `error`; only a failure is an error.
+fn creation_error_message(e: &AppError, loc: &str) -> String {
+    match e {
+        AppError::BadRequest(msg) | AppError::Conflict(msg) => {
+            tracing::info!(refusal = %msg, "Manual title creation refused");
+            msg.clone()
+        }
+        _ => {
             tracing::error!(error = %e, "Manual title creation failed");
-            let message = match &e {
-                AppError::BadRequest(msg) | AppError::Conflict(msg) => msg.clone(),
-                _ => rust_i18n::t!("error.title.creation_failed", locale = loc).to_string(),
-            };
-            Ok(Html(feedback_html("error", &message, "")).into_response())
+            rust_i18n::t!("error.title.creation_failed", locale = loc).to_string()
         }
     }
 }
@@ -265,4 +277,35 @@ async fn load_genres(pool: &crate::db::DbPool) -> Result<Vec<GenreOption>, AppEr
         .into_iter()
         .map(|(id, name)| GenreOption { id, name })
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Story 21-8 (#669 item 11) — a refusal is shown as is and logged at
+    /// `info`; a failure gets the generic message and is logged at `error`.
+    #[test]
+    #[tracing_test::traced_test]
+    fn a_refusal_is_logged_below_error() {
+        let refusal = AppError::BadRequest("Title is required".to_string());
+        assert_eq!(creation_error_message(&refusal, "en"), "Title is required");
+        assert!(logs_contain("Manual title creation refused"));
+        logs_assert(|lines: &[&str]| {
+            match lines.iter().filter(|l| l.contains("Manual title creation")).all(|l| l.contains(" INFO ")) {
+                true => Ok(()),
+                false => Err(format!("a refusal must be logged at info: {lines:?}")),
+            }
+        });
+    }
+
+    #[test]
+    #[tracing_test::traced_test]
+    fn a_failure_is_logged_as_an_error() {
+        let failure = AppError::Internal("db down".to_string());
+        let message = creation_error_message(&failure, "en");
+        assert_ne!(message, "db down", "the internal text is not shown");
+        assert!(logs_contain("Manual title creation failed"));
+        assert!(logs_contain("ERROR"));
+    }
 }

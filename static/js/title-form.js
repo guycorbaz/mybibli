@@ -91,6 +91,72 @@
         });
     });
 
+    // Story 21-8 (#679 item 1) — a field whose refusal slot holds a hint
+    // is marked `aria-invalid="true"`; the mark goes when the slot empties
+    // (the field changed, a new request started, the media type changed).
+    // Watched with a MutationObserver, so every way a slot fills or empties
+    // (HTMX retarget, the handlers below) is covered. Only fields naming a
+    // `[data-field-slot]` in their `aria-describedby` are touched.
+    function slotHasContent(slot) {
+        return slot.children.length > 0 || slot.textContent.trim() !== "";
+    }
+
+    function syncInvalid(slot) {
+        if (!slot.id) return;
+        var invalid = slotHasContent(slot);
+        document.querySelectorAll("[aria-describedby]").forEach(function (field) {
+            var ids = field.getAttribute("aria-describedby").split(/\s+/);
+            if (ids.indexOf(slot.id) === -1) return;
+            if (invalid) field.setAttribute("aria-invalid", "true");
+            else field.removeAttribute("aria-invalid");
+        });
+    }
+
+    if (typeof MutationObserver !== "undefined") {
+        new MutationObserver(function (records) {
+            var seen = [];
+            records.forEach(function (r) {
+                var node = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+                var slot = node && node.closest ? node.closest("[data-field-slot]") : null;
+                if (slot && seen.indexOf(slot) === -1) seen.push(slot);
+            });
+            seen.forEach(syncInvalid);
+        }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    }
+
+    function emptySlot(slot) {
+        if (slot && slot.hasAttribute("data-field-slot") && slot.firstChild) slot.innerHTML = "";
+    }
+
+    // Story 21-8 (#679 item 2) — a form's refusal hints are emptied when its
+    // request starts, so the same refusal twice in a row is announced again
+    // (identical text swapped into a live region can stay silent). A slot
+    // holding a control — the UPC warning's "keep as entered" box, which is
+    // part of what the form submits — is kept. Focus is not touched.
+    // `htmx:beforeSend`: the request is really leaving (no listener of
+    // `htmx:beforeRequest` cancelled it), its values already collected.
+    document.addEventListener("htmx:beforeSend", function (e) {
+        var elt = e.detail && e.detail.elt;
+        if (!elt || elt.tagName !== "FORM") return;
+        elt.querySelectorAll("[data-field-slot]").forEach(function (slot) {
+            if (!slot.querySelector("input, select, textarea, button")) emptySlot(slot);
+        });
+    });
+
+    // Story 21-8 (#679 item 3) — a UPC refusal or warning depends on the
+    // medium (an ISBN-10 is refused on a book, not on a CD): a change of
+    // the form's media type empties the UPC field's slot. Focus stays.
+    document.addEventListener("change", function (e) {
+        var sel = e.target;
+        if (!sel || sel.name !== "media_type" || !sel.form) return;
+        var upc = sel.form.querySelector('[name="upc"]');
+        var ids = upc ? upc.getAttribute("aria-describedby") : null;
+        if (!ids) return;
+        ids.split(/\s+/).forEach(function (id) {
+            emptySlot(id ? document.getElementById(id) : null);
+        });
+    });
+
     function wireCancelButton(form) {
         var btn = form.querySelector("#title-form-cancel");
         if (!btn || btn.dataset.wired === "true") return;

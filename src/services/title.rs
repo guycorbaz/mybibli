@@ -107,14 +107,18 @@ impl TitleService {
     /// Note: There is a theoretical TOCTOU race between find_by_isbn and create,
     /// but isbn is deliberately not unique in the schema (re-scan is allowed),
     /// and this is a single-user Synology NAS app, so the risk is accepted.
+    ///
+    /// Story 21-8 (#669 item 9, #672 item 2): refusals are worded in `loc`,
+    /// the request locale.
     pub async fn create_from_isbn(
         pool: &DbPool,
         isbn: &str,
         session_token: Option<&str>,
+        loc: &str,
     ) -> Result<(TitleModel, bool), AppError> {
         if !Self::validate_isbn13_checksum(isbn) {
             return Err(AppError::BadRequest(
-                rust_i18n::t!("error.isbn.invalid_checksum").to_string(),
+                rust_i18n::t!("error.isbn.invalid_checksum", locale = loc).to_string(),
             ));
         }
 
@@ -162,13 +166,15 @@ impl TitleService {
 
     /// Create a new title from any scanned code (ISBN, UPC, or ISSN).
     /// Stores the code in the correct column based on code_type.
-    /// Returns (title, is_new).
+    /// Returns (title, is_new). Refusals are worded in `loc`, the request
+    /// locale (story 21-8, #672 item 2).
     pub async fn create_from_code(
         pool: &DbPool,
         code: &str,
         media_type: MediaType,
         code_type: CodeType,
         session_token: Option<&str>,
+        loc: &str,
     ) -> Result<(TitleModel, bool), AppError> {
         // Check if code already exists
         let existing = match code_type {
@@ -185,7 +191,7 @@ impl TitleService {
         // Validate ISBN checksum for ISBN codes
         if code_type == CodeType::Isbn && !Self::validate_isbn13_checksum(code) {
             return Err(AppError::BadRequest(
-                rust_i18n::t!("error.isbn.invalid_checksum").to_string(),
+                rust_i18n::t!("error.isbn.invalid_checksum", locale = loc).to_string(),
             ));
         }
 
@@ -196,7 +202,7 @@ impl TitleService {
         // a 13-digit EAN would reject valid product codes; those lengths keep
         // their pre-#384 (unvalidated) behaviour.
         if code_type == CodeType::Upc
-            && let Some(refusal) = Self::upc_checksum_refusal(code, &rust_i18n::locale())
+            && let Some(refusal) = Self::upc_checksum_refusal(code, loc)
         {
             return Err(AppError::BadRequest(refusal));
         }

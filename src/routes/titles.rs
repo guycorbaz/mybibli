@@ -458,16 +458,22 @@ pub(crate) fn metadata_display_html(
             )
         })
         .unwrap_or_default();
-    let isbn_html = title
-        .isbn
-        .as_ref()
-        .map(|i| {
-            format!(
-                r#"<p class="mt-1 text-xs text-stone-500 dark:text-stone-400">ISBN: {}</p>"#,
-                html_escape(i)
-            )
+    // Story 21-8 (#672 item 3): the ISBN, ISSN and UPC lines of the full
+    // page (`title_detail.html`), so a saved code shows without a reload.
+    // The code types' names are written the same in the four locales (as
+    // in the template), passed as arguments: no literal word in the format
+    // string (the 21-4 allowlist entry for "ISBN: {}" went with it).
+    let isbn_html: String = [("ISBN", &title.isbn), ("ISSN", &title.issn), ("UPC", &title.upc)]
+        .into_iter()
+        .filter_map(|(label, value)| {
+            value.as_ref().map(|v| {
+                format!(
+                    r#"<p class="mt-1 text-xs text-stone-500 dark:text-stone-400">{label}: {}</p>"#,
+                    html_escape(v)
+                )
+            })
         })
-        .unwrap_or_default();
+        .collect();
     // Story 13-4 (#578): one escaped paragraph per line, as the full page.
     let desc_paragraphs = title.description_paragraphs();
     let desc_html = if desc_paragraphs.is_empty() {
@@ -1066,6 +1072,56 @@ mod tests {
             !html.contains("Dewey code: 741.5"),
             "Legacy standalone Dewey paragraph should have been removed."
         );
+    }
+
+    /// Story 21-8 (#672 item 3) — the post-save display shows every code
+    /// the full page shows: ISBN, ISSN and UPC.
+    #[test]
+    fn metadata_display_html_shows_isbn_issn_and_upc() {
+        let title = TitleModel {
+            id: 1,
+            title: "Codes".to_string(),
+            subtitle: None,
+            description: None,
+            language: "fr".to_string(),
+            media_type: "cd".to_string(),
+            publication_date: None,
+            publisher: None,
+            isbn: Some("9782070360246".to_string()),
+            issn: Some("1234-5679".to_string()),
+            upc: Some("036000291452".to_string()),
+            cover_image_url: None,
+            genre_id: 1,
+            dewey_code: None,
+            page_count: None,
+            track_count: None,
+            total_duration: None,
+            age_rating: None,
+            issue_number: None,
+            manually_edited_fields: None,
+            statement_of_responsibility: None,
+            edition_statement: None,
+            collection_title: None,
+            collection_number: None,
+            general_note: None,
+            original_title: None,
+            version: 0,
+        };
+        let session = crate::middleware::auth::Session {
+            token: None,
+            user_id: None,
+            role: crate::middleware::auth::Role::Anonymous,
+            csrf_token: String::new(),
+            preferred_language: None,
+            pending_proposals: None,
+        };
+        let html = metadata_display_html(&title, "Musique", &session, false, "en");
+        for line in ["ISBN: 9782070360246", "ISSN: 1234-5679", "UPC: 036000291452"] {
+            assert!(html.contains(line), "{line} missing:\n{html}");
+        }
+        let bare = TitleModel { isbn: None, issn: None, upc: None, ..title };
+        let html = metadata_display_html(&bare, "Musique", &session, false, "en");
+        assert!(!html.contains("ISSN:") && !html.contains("UPC:") && !html.contains("ISBN:"), "{html}");
     }
 
     /// When `dewey_code` is `None`, no chip and no leftover spacing

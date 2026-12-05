@@ -37,10 +37,12 @@ pub(crate) fn context_banner_html(
     media_type: &str,
     volume_count: u64,
     author: Option<&str>,
+    loc: &str,
 ) -> String {
     let label = match author {
         Some(a) => rust_i18n::t!(
             "title.current_banner_with_author",
+            locale = loc,
             title = title_name,
             author = a,
             count = volume_count
@@ -48,6 +50,7 @@ pub(crate) fn context_banner_html(
         .to_string(),
         None => rust_i18n::t!(
             "title.current_banner_with_volumes",
+            locale = loc,
             title = title_name,
             count = volume_count
         )
@@ -95,8 +98,8 @@ fn scan_error_feedback_html(message: &str, scan_code: &str, loc: &str) -> String
     html
 }
 
-fn skeleton_feedback_html(title_id: u64, isbn: &str) -> String {
-    let message = rust_i18n::t!("feedback.metadata_fetching", isbn = isbn).to_string();
+fn skeleton_feedback_html(title_id: u64, isbn: &str, loc: &str) -> String {
+    let message = rust_i18n::t!("feedback.metadata_fetching", locale = loc, isbn = isbn).to_string();
     // The shimmer keyframes + class moved to static/css/browse.css under
     // `.shimmer-bar` (and the `@keyframes shimmer` rule). Inlining a
     // `<style>` block here was blocked by strict `style-src 'self'`.
@@ -137,6 +140,7 @@ async fn activate_scanned_title(
     token: Option<&str>,
     title: &TitleModel,
     is_new: bool,
+    loc: &str,
 ) -> Vec<OobUpdate> {
     if let Some(token) = token {
         if let Err(e) = SessionModel::set_current_title(pool, token, title.id).await {
@@ -166,6 +170,7 @@ async fn activate_scanned_title(
             &title.media_type,
             vol_count,
             author.as_deref(),
+            loc,
         ),
     }];
 
@@ -176,7 +181,7 @@ async fn activate_scanned_title(
         oob.push(OobUpdate {
             swap_mode: Default::default(),
             target: "session-counter".to_string(),
-            content: session_counter_html(counter),
+            content: session_counter_html(counter, loc),
         });
     }
 
@@ -197,9 +202,9 @@ pub(crate) fn guide_strip_html(message: &str) -> String {
     )
 }
 
-fn session_counter_html(count: u64) -> String {
-    let text = rust_i18n::t!("catalog.session_counter", count = count).to_string();
-    let aria = rust_i18n::t!("catalog.session_counter_aria", count = count).to_string();
+fn session_counter_html(count: u64, loc: &str) -> String {
+    let text = rust_i18n::t!("catalog.session_counter", locale = loc, count = count).to_string();
+    let aria = rust_i18n::t!("catalog.session_counter_aria", locale = loc, count = count).to_string();
     format!(
         r#"<span class="text-xs text-stone-500 dark:text-stone-400" aria-label="{}">{}</span>"#,
         html_escape(&aria),
@@ -428,7 +433,7 @@ pub async fn handle_scan(
 
         match detection.code_type {
             "isbn" => {
-                match TitleService::create_from_isbn(pool, &code, session.token.as_deref()).await {
+                match TitleService::create_from_isbn(pool, &code, session.token.as_deref(), loc).await {
                     Ok((title, is_new)) => {
                         // #440 — one shared context activation for every
                         // scan arm; see `activate_scanned_title`.
@@ -437,6 +442,7 @@ pub async fn handle_scan(
                             session.token.as_deref(),
                             &title,
                             is_new,
+                            loc,
                         )
                         .await;
 
@@ -453,12 +459,12 @@ pub async fn handle_scan(
 
                         if !is_new {
                             // Existing title — return info feedback
-                            let guide = rust_i18n::t!("guide.title_active", title = &title.title)
+                            let guide = rust_i18n::t!("guide.title_active", locale = loc, title = &title.title)
                                 .to_string();
                             push_guide_oob(&mut oob, &guide);
-                            let message = rust_i18n::t!("feedback.title_exists").to_string();
+                            let message = rust_i18n::t!("feedback.title_exists", locale = loc).to_string();
                             let suggestion =
-                                rust_i18n::t!("feedback.title_exists_suggestion").to_string();
+                                rust_i18n::t!("feedback.title_exists_suggestion", locale = loc).to_string();
                             let resp = HtmxResponse {
                                 main: feedback_html("info", &message, &suggestion) + &autolink,
                                 oob,
@@ -504,14 +510,20 @@ pub async fn handle_scan(
                         );
 
                         let guide =
-                            rust_i18n::t!("guide.title_active", title = &title.title).to_string();
+                            rust_i18n::t!("guide.title_active", locale = loc, title = &title.title).to_string();
                         push_guide_oob(&mut oob, &guide);
-                        let skeleton = skeleton_feedback_html(title.id, &code);
+                        let skeleton = skeleton_feedback_html(title.id, &code, loc);
                         let resp = HtmxResponse {
                             main: skeleton + &autolink,
                             oob,
                         };
                         Ok(resp.into_response())
+                    }
+                    // Story 21-8 (#669 item 8) — a refused ISBN (wrong
+                    // check digit) shows its refusal, logged below `error`.
+                    Err(AppError::BadRequest(message)) => {
+                        tracing::info!(code = %code, "ISBN scan refused: {message}");
+                        Ok(Html(scan_error_feedback_html(&message, &code, loc)).into_response())
                     }
                     Err(e) => {
                         tracing::error!(error = %e, code = %code, "ISBN scan failed");
@@ -546,7 +558,7 @@ pub async fn handle_scan(
                         .await?;
                         if loc_row.as_ref().is_some_and(|l| !l.is_assignable()) {
                             let message = rust_i18n::t!(
-                                "feedback.location_organizational",
+                                "feedback.location_organizational", locale = loc,
                                 label = loc_row.unwrap().label.as_str()
                             )
                             .to_string();
@@ -582,14 +594,14 @@ pub async fn handle_scan(
                                     .await
                                     .unwrap_or_default();
                                     let message = rust_i18n::t!(
-                                        "feedback.volume_shelved",
+                                        "feedback.volume_shelved", locale = loc,
                                         label = &code,
                                         path = &path
                                     )
                                     .to_string();
                                     let undo_label =
-                                        rust_i18n::t!("feedback.undo_label").to_string();
-                                    let guide = rust_i18n::t!("guide.shelved").to_string();
+                                        rust_i18n::t!("feedback.undo_label", locale = loc).to_string();
+                                    let guide = rust_i18n::t!("guide.shelved", locale = loc).to_string();
                                     let resp = HtmxResponse {
                                         main: feedback_html_undoable(
                                             "success", &message, "", &undo_label,
@@ -833,12 +845,13 @@ pub async fn handle_scan(
                                         &title.1,
                                         vol_count,
                                         author.as_deref(),
+                                        loc,
                                     )
                                 },
                             },
                             OobUpdate { swap_mode: Default::default(),
                                 target: "session-counter".to_string(),
-                                content: session_counter_html(counter),
+                                content: session_counter_html(counter, loc),
                             },
                             OobUpdate { swap_mode: Default::default(),
                                 target: "guide-strip".to_string(),
@@ -871,7 +884,7 @@ pub async fn handle_scan(
 
                 if location.is_none() {
                     let message =
-                        rust_i18n::t!("feedback.lcode_not_found", label = &code).to_string();
+                        rust_i18n::t!("feedback.lcode_not_found", locale = loc, label = &code).to_string();
                     return Ok(Html(feedback_html("warning", &message, "")).into_response());
                 }
 
@@ -936,16 +949,16 @@ pub async fn handle_scan(
                                 }
                             }
                             let message = rust_i18n::t!(
-                                "feedback.volume_shelved",
+                                "feedback.volume_shelved", locale = loc,
                                 label = &vol_label,
                                 path = &path
                             )
                             .to_string();
                             let suggestion =
-                                rust_i18n::t!("feedback.scan_vcode_to_shelve").to_string();
-                            let undo_label = rust_i18n::t!("feedback.undo_label").to_string();
+                                rust_i18n::t!("feedback.scan_vcode_to_shelve", locale = loc).to_string();
+                            let undo_label = rust_i18n::t!("feedback.undo_label", locale = loc).to_string();
                             let guide =
-                                rust_i18n::t!("guide.batch_active", path = &loc_path).to_string();
+                                rust_i18n::t!("guide.batch_active", locale = loc, path = &loc_path).to_string();
                             let resp = HtmxResponse {
                                 main: feedback_html_undoable(
                                     "success", &message, &suggestion, &undo_label,
@@ -961,7 +974,7 @@ pub async fn handle_scan(
                             tracing::error!(error = %e, "L-code assignment failed");
                             let message = match &e {
                                 AppError::BadRequest(msg) => msg.clone(),
-                                _ => rust_i18n::t!("error.internal").to_string(),
+                                _ => rust_i18n::t!("error.internal", locale = loc).to_string(),
                             };
                             Ok(Html(feedback_html("error", &message, "")).into_response())
                         }
@@ -990,10 +1003,10 @@ pub async fn handle_scan(
                         }
                     }
                     let message =
-                        rust_i18n::t!("feedback.active_location", path = &loc_path).to_string();
-                    let suggestion = rust_i18n::t!("feedback.scan_vcode_to_shelve").to_string();
-                    let undo_label = rust_i18n::t!("feedback.undo_label").to_string();
-                    let guide = rust_i18n::t!("guide.batch_active", path = &loc_path).to_string();
+                        rust_i18n::t!("feedback.active_location", locale = loc, path = &loc_path).to_string();
+                    let suggestion = rust_i18n::t!("feedback.scan_vcode_to_shelve", locale = loc).to_string();
+                    let undo_label = rust_i18n::t!("feedback.undo_label", locale = loc).to_string();
+                    let guide = rust_i18n::t!("guide.batch_active", locale = loc, path = &loc_path).to_string();
                     let resp = HtmxResponse {
                         main: feedback_html_undoable("info", &message, &suggestion, &undo_label),
                         oob: vec![OobUpdate { swap_mode: Default::default(),
@@ -1013,6 +1026,7 @@ pub async fn handle_scan(
                     MediaType::Magazine,
                     CodeType::Issn,
                     session.token.as_deref(),
+                    loc,
                 )
                 .await
                 {
@@ -1023,16 +1037,17 @@ pub async fn handle_scan(
                             session.token.as_deref(),
                             &title,
                             is_new,
+                            loc,
                         )
                         .await;
 
                         if !is_new {
-                            let guide = rust_i18n::t!("guide.title_active", title = &title.title)
+                            let guide = rust_i18n::t!("guide.title_active", locale = loc, title = &title.title)
                                 .to_string();
                             push_guide_oob(&mut oob, &guide);
-                            let message = rust_i18n::t!("feedback.title_exists").to_string();
+                            let message = rust_i18n::t!("feedback.title_exists", locale = loc).to_string();
                             let suggestion =
-                                rust_i18n::t!("feedback.title_exists_suggestion").to_string();
+                                rust_i18n::t!("feedback.title_exists_suggestion", locale = loc).to_string();
                             return Ok(HtmxResponse {
                                 main: feedback_html("info", &message, &suggestion),
                                 oob,
@@ -1066,10 +1081,10 @@ pub async fn handle_scan(
                         );
 
                         let guide =
-                            rust_i18n::t!("guide.title_active", title = &title.title).to_string();
+                            rust_i18n::t!("guide.title_active", locale = loc, title = &title.title).to_string();
                         push_guide_oob(&mut oob, &guide);
                         Ok(HtmxResponse {
-                            main: skeleton_feedback_html(title.id, &code),
+                            main: skeleton_feedback_html(title.id, &code, loc),
                             oob,
                         }
                         .into_response())
@@ -1108,6 +1123,7 @@ pub async fn handle_scan(
                         media_type,
                         CodeType::Upc,
                         session.token.as_deref(),
+                        loc,
                     )
                     .await
                     {
@@ -1123,6 +1139,7 @@ pub async fn handle_scan(
                                 session.token.as_deref(),
                                 &title,
                                 is_new,
+                                loc,
                             )
                             .await;
 
@@ -1158,16 +1175,16 @@ pub async fn handle_scan(
                             }
 
                             let guide =
-                                rust_i18n::t!("guide.title_active", title = &title.title)
+                                rust_i18n::t!("guide.title_active", locale = loc, title = &title.title)
                                     .to_string();
                             push_guide_oob(&mut oob, &guide);
 
                             let main = if is_new {
-                                skeleton_feedback_html(title.id, &code)
+                                skeleton_feedback_html(title.id, &code, loc)
                             } else {
-                                let message = rust_i18n::t!("feedback.title_exists").to_string();
+                                let message = rust_i18n::t!("feedback.title_exists", locale = loc).to_string();
                                 let suggestion =
-                                    rust_i18n::t!("feedback.title_exists_suggestion").to_string();
+                                    rust_i18n::t!("feedback.title_exists_suggestion", locale = loc).to_string();
                                 feedback_html("info", &message, &suggestion)
                             };
                             Ok(HtmxResponse { main, oob }.into_response())
@@ -1317,13 +1334,15 @@ pub async fn handle_scan_with_type(
     axum::Form(form): axum::Form<ScanWithTypeForm>,
 ) -> Result<impl IntoResponse, AppError> {
     session.require_role(Role::Librarian, locale.0)?;
+    // Story 21-8 (#661 item 5): every message of the scan in the request locale.
+    let loc = locale.0;
 
     use crate::models::media_type::{CodeType, MediaType};
 
     let code = form.code.trim().to_string();
     if code.is_empty() {
         return Err(AppError::BadRequest(
-            rust_i18n::t!("error.bad_request").to_string(),
+            rust_i18n::t!("error.bad_request", locale = loc).to_string(),
         ));
     }
     let media_type: MediaType = form
@@ -1345,13 +1364,14 @@ pub async fn handle_scan_with_type(
         media_type,
         CodeType::Upc,
         session.token.as_deref(),
+        loc,
     )
     .await
     {
         Ok((title, is_new)) => {
             // #440 — shared context activation.
             let mut oob =
-                activate_scanned_title(pool, session.token.as_deref(), &title, is_new).await;
+                activate_scanned_title(pool, session.token.as_deref(), &title, is_new, loc).await;
 
             if is_new {
                 let timeout_secs = state
@@ -1380,21 +1400,21 @@ pub async fn handle_scan_with_type(
                 );
             }
 
-            let guide = rust_i18n::t!("guide.title_active", title = &title.title).to_string();
+            let guide = rust_i18n::t!("guide.title_active", locale = loc, title = &title.title).to_string();
             push_guide_oob(&mut oob, &guide);
 
             if is_new {
                 Ok((
                     updated_jar,
                     HtmxResponse {
-                        main: skeleton_feedback_html(title.id, &code),
+                        main: skeleton_feedback_html(title.id, &code, loc),
                         oob,
                     },
                 )
                     .into_response())
             } else {
-                let message = rust_i18n::t!("feedback.title_exists").to_string();
-                let suggestion = rust_i18n::t!("feedback.title_exists_suggestion").to_string();
+                let message = rust_i18n::t!("feedback.title_exists", locale = loc).to_string();
+                let suggestion = rust_i18n::t!("feedback.title_exists_suggestion", locale = loc).to_string();
                 Ok((
                     updated_jar,
                     HtmxResponse {
@@ -1438,13 +1458,13 @@ pub async fn delete_title(
     // this title cannot slip by (`TitleService::delete_without_volumes`).
     match crate::services::title::TitleService::delete_without_volumes(pool, id, locale.0).await {
         Err(AppError::Conflict(_)) => {
-            let message = rust_i18n::t!("error.delete_has_references").to_string();
+            let message = rust_i18n::t!("error.delete_has_references", locale = locale.0).to_string();
             return Ok(Html(feedback_html("warning", &message, "")));
         }
         other => other?,
     }
 
-    let message = rust_i18n::t!("feedback.deleted").to_string();
+    let message = rust_i18n::t!("feedback.deleted", locale = locale.0).to_string();
     Ok(Html(feedback_html("success", &message, "")))
 }
 
@@ -1639,7 +1659,7 @@ mod tests {
 
     #[test]
     fn test_context_banner_html() {
-        let html = context_banner_html("L'Étranger", "book", 2, Some("Albert Camus"));
+        let html = context_banner_html("L'Étranger", "book", 2, Some("Albert Camus"), "en");
         assert!(html.contains("/static/icons/book.svg"));
         // The title goes through t!() then html_escape, so the apostrophe
         // in the i18n label gets escaped
@@ -1650,7 +1670,7 @@ mod tests {
     #[test]
     fn test_skeleton_feedback_html_structure() {
         rust_i18n::set_locale("en");
-        let html = skeleton_feedback_html(42, "9782070360246");
+        let html = skeleton_feedback_html(42, "9782070360246", "en");
         assert!(html.contains(r#"id="feedback-entry-42""#));
         assert!(html.contains("feedback-skeleton"));
         assert!(html.contains("animate-spin"));
@@ -1663,7 +1683,7 @@ mod tests {
     #[test]
     fn test_skeleton_feedback_html_has_spinner() {
         rust_i18n::set_locale("en");
-        let html = skeleton_feedback_html(1, "9780306406157");
+        let html = skeleton_feedback_html(1, "9780306406157", "en");
         assert!(html.contains("animate-spin"));
         assert!(html.contains(r#"role="status""#));
         assert!(html.contains("aria-live"));
@@ -1672,7 +1692,7 @@ mod tests {
     #[test]
     fn test_session_counter_html() {
         rust_i18n::set_locale("en");
-        let html = session_counter_html(5);
+        let html = session_counter_html(5, "en");
         assert!(html.contains("5"));
         assert!(html.contains("aria-label"));
     }

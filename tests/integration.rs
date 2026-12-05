@@ -97,6 +97,7 @@ mod reset_admin;
 mod return_loan_modal;
 mod role_gating;
 mod saved_searches_integration;
+mod scan_and_forms_lows;
 mod scan_existing_label;
 mod scan_irregular_code;
 mod scan_title_context;

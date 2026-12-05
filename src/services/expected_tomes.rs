@@ -38,6 +38,9 @@ pub enum ExpectedTomeError {
     },
     InvalidIsbn {
         value: String,
+        /// Story 21-8 (#669 item 10) — ISBN-shaped, but its check digit
+        /// fails: the form names the check digit (`error.isbn.invalid_checksum`).
+        checksum: bool,
     },
     SeriesNotFound {
         series_id: u64,
@@ -84,7 +87,7 @@ impl fmt::Display for ExpectedTomeError {
                     "The title of an expected tome is limited to {max} characters."
                 )
             }
-            Self::InvalidIsbn { value } => write!(
+            Self::InvalidIsbn { value, .. } => write!(
                 f,
                 "\"{value}\" is not a valid ISBN: give a valid ISBN-13 or ISBN-10, or no ISBN."
             ),
@@ -220,6 +223,7 @@ impl ExpectedTomeError {
                 locale = loc,
                 max = max
             ),
+            Self::InvalidIsbn { checksum: true, .. } => t!("error.isbn.invalid_checksum", locale = loc),
             Self::InvalidIsbn { .. } => t!("expected_tome.error.invalid_isbn", locale = loc),
             Self::SeriesNotFound { .. } => {
                 t!("expected_tome.error.series_not_found", locale = loc)
@@ -267,8 +271,9 @@ impl ExpectedTomeError {
 /// check digit); empty → `None`; anything else is refused.
 pub fn normalize_isbn(raw: Option<&str>) -> Result<Option<String>, ExpectedTomeError> {
     let Some(raw) = raw else { return Ok(None) };
-    crate::utils::normalize_isbn_input(raw).map_err(|_| ExpectedTomeError::InvalidIsbn {
+    crate::utils::normalize_isbn_input(raw).map_err(|e| ExpectedTomeError::InvalidIsbn {
         value: raw.trim().chars().take(40).collect(),
+        checksum: e == crate::utils::IsbnError::Checksum,
     })
 }
 
@@ -929,7 +934,7 @@ mod tests {
         let cases: Vec<(E, Option<F>)> = vec![
             (E::TitleRequired, Some(F::Title)),
             (E::TitleTooLong { max: 500 }, Some(F::Title)),
-            (E::InvalidIsbn { value: "1".into() }, Some(F::Isbn)),
+            (E::InvalidIsbn { value: "1".into(), checksum: false }, Some(F::Isbn)),
             (E::DuplicateIsbn { isbn: "1".into() }, Some(F::Isbn)),
             (E::PositionOutOfRange { position: 9, total: Some(3) }, Some(F::Position)),
             (E::PositionHeld { position: 2, holder: "X".into() }, Some(F::Position)),
@@ -1026,6 +1031,22 @@ mod tests {
         }
     }
 
+    /// Story 21-8 (#669 item 10) — a wrong check digit is named as such;
+    /// any other refusal keeps the form's own hint.
+    #[test]
+    fn normalize_isbn_tells_a_check_digit_from_a_shape() {
+        for (bad, checksum) in [("9782070360247", true), ("2205001214", true), ("978-2-07-036024-7", true), ("abc", false), ("12345", false)] {
+            match normalize_isbn(Some(bad)) {
+                Err(e @ ExpectedTomeError::InvalidIsbn { checksum: c, .. }) => {
+                    assert_eq!(c, checksum, "{bad}");
+                    let en = e.localized("en");
+                    assert_eq!(en.contains("check digit"), checksum, "{bad}: {en}");
+                }
+                other => panic!("{bad}: {other:?}"),
+            }
+        }
+    }
+
     #[test]
     fn same_isbn_reads_a_stored_value_through_the_one_rule() {
         assert!(same_isbn(Some("2-07-036024-5"), "9782070360246"));
@@ -1084,7 +1105,7 @@ mod tests {
             AppError::Conflict(_)
         ));
         assert!(matches!(
-            AppError::from(ExpectedTomeError::InvalidIsbn { value: "x".into() }),
+            AppError::from(ExpectedTomeError::InvalidIsbn { value: "x".into(), checksum: false }),
             AppError::BadRequest(_)
         ));
         assert!(matches!(
@@ -1115,6 +1136,7 @@ mod tests {
         assert!(m.contains('7') && m.contains('5'));
         let m = ExpectedTomeError::InvalidIsbn {
             value: "123".into(),
+            checksum: false,
         }
         .to_string();
         assert!(m.contains("123"));
@@ -1129,7 +1151,8 @@ mod tests {
         vec![
             ExpectedTomeError::TitleRequired,
             ExpectedTomeError::TitleTooLong { max: 500 },
-            ExpectedTomeError::InvalidIsbn { value: "x".into() },
+            ExpectedTomeError::InvalidIsbn { value: "x".into(), checksum: false },
+            ExpectedTomeError::InvalidIsbn { value: "x".into(), checksum: true },
             ExpectedTomeError::SeriesNotFound { series_id: 1 },
             ExpectedTomeError::NotFound { id: 1 },
             ExpectedTomeError::PositionOutOfRange {

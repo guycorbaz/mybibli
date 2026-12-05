@@ -1,6 +1,6 @@
 # Story 21.8: Drain the Lows — scan and forms (closes #661, #665, #667, #669, #672, #679)
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -42,6 +42,58 @@ Epic 21 (`_bmad-output/planning-artifacts/epics.md`, Story 21.8), decisions D12,
 
 ### Agent Model Used
 
+Claude Opus 5.5 (claude-opus-5-5)
+
+### Issue → item → outcome
+
+| Issue | Item | Outcome |
+|---|---|---|
+| #661 | 1 lowercase L-codes | Fixed (D12): `LocationService::normalize_lcode` (`[lL]` + 4 ASCII digits → `L…`, else `None`), used by `catalog_code::detect_code_type` (catalog + home scans, `normalized_code`) and `search::detect_code`. Tests: `services::locations` `normalize_lcode_*`, `catalog_code` `a_lowercase_lcode_is_read_as_its_canonical_lcode`, `scan_and_forms_lows::a_lowercase_lcode_activates_that_location`, `…home_scan_opens_a_location_from_a_lowercase_lcode`, E2E `scan-and-forms-lows` test 1. |
+| #661 | 2 mixed-case double read | Fixed: `scan-field.js::isDuplicateScan` compares upper-cased codes. Test: E2E `scan-and-forms-lows` test 1 (`mybibliIsDuplicateScan`). |
+| #661 | 3 loan form route test | Fixed: `scan_and_forms_lows::the_loan_form_takes_a_lowercase_vcode` (`POST /loans` with `v0042`). |
+| #661 | 4 E2E V-code ranges | Already fixed by story 19-2 (`specVcode` blocks); not in this story's list. |
+| #661 | 5 scan messages in the request locale | Fixed: every `t!` of `routes/catalog.rs` (scan, scan-with-type, skeleton, context banner, session counter, delete) takes the request locale; `context_banner_html` / `session_counter_html` / `activate_scanned_title` take `loc` (callers in `catalog_title_form.rs`, `catalog_contributors.rs`). Test: `scan_and_forms_lows::the_catalog_scan_answers_in_the_request_locale`. |
+| #665 | 1–4 | Accepted (D16), no code. |
+| #667 | API `q=#<id>` page > 1 | Fixed (D13): `api_v1::list_titles` answers an empty page past page 1 (totals kept: 1 item, 1 page). Test: `scan_and_forms_lows::the_api_answers_an_empty_page_past_an_id_hit`. |
+| #667 | type-ahead per prefix, `#42` always an id, reading order, coverage, full-page filter note | Accepted (D16), no code. |
+| #669 | 1–6 | Accepted (D16). |
+| #669 | 7 | Fixed by story 19-4 (D16). |
+| #669 | 8 prefixed ISBN, wrong check digit | Fixed: `detect_code_type` classifies an input with an `ISBN` prefix whose `parse_isbn` fails on the checksum as `isbn` (kept as typed, Rule #20; without the prefix the 17-3 classification is unchanged — `2-07-036024-0` stays unknown, a bare 10-digit code stays a product code); the scan's ISBN arm shows a `BadRequest` refusal instead of the generic creation failure. Tests: `catalog_code` `a_written_isbn_with_a_wrong_check_digit_is_an_isbn`, `scan_and_forms_lows::a_prefixed_isbn_with_a_wrong_check_digit_gets_the_checksum_refusal`, E2E test 2. |
+| #669 | 9 checksum message locale | Fixed: `TitleService::create_from_isbn` / `create_from_code` take `loc`. Tests: `upc_checksum_guard::refusals_are_worded_in_the_callers_locale`, `scan_and_forms_lows::the_catalog_scan_answers_in_the_request_locale`. |
+| #669 | 10 expected-tome check-digit hint | Fixed: `ExpectedTomeError::InvalidIsbn { checksum }`; `localized` uses `error.isbn.invalid_checksum` when the check digit fails (MCP `Display` unchanged). Test: `expected_tomes::normalize_isbn_tells_a_check_digit_from_a_shape` (+ both variants in `all_errors`). |
+| #669 | 11 refusals logged below `error` | Fixed: `catalog_title_form::creation_error_message` logs refusals at `info` (duplicate ISBN too), failures at `error`. Tests: `routes::catalog_title_form::tests` (traced). |
+| #669 | 12 separator-only ISBN on the wish list | Fixed: `wishlist::carried_isbn` (blank → none, anything else through `parse_isbn`). Tests: `carried_isbn_refuses_separators_alone`, `scan_and_forms_lows::the_wish_list_refuses_a_separator_only_isbn`. |
+| #672 | 1, 4–8 | Accepted (D16). |
+| #672 | 2 `create_from_code` locale | Fixed (see #669 item 9). |
+| #672 | 3 post-save ISSN / UPC | Fixed: `titles::metadata_display_html` renders ISBN, ISSN, UPC lines. Test: `metadata_display_html_shows_isbn_issn_and_upc`. |
+| #679 | 1 `aria-invalid` | Fixed: `title-form.js` MutationObserver sets / removes `aria-invalid` on every field naming a `[data-field-slot]` as it fills / empties. Test: E2E tests 3 and 4. |
+| #679 | 2 slot emptied at request start | Fixed: `htmx:beforeSend` of a form empties its slots, except a slot holding a control (the "keep as entered" box). Covered by E2E test 3 (same refusal twice). |
+| #679 | 3 UPC slot on media-type change | Fixed: a `change` of a form's `media_type` empties the slots of its `upc` field. Test: E2E test 4. |
+| #679 | 4, 8, 9 | Accepted (D16). |
+| #679 | 5 slot ids audited | Fixed: `templates_audit` split (Rust-markup checks moved to `src/templates_audit/rust_markup.rs`, checks unchanged; both files skipped by the `src/` scans via `is_audit_source`), then `field_refusal_slot_ids_exist_in_a_template` (literals, same-file consts, forwarded parameters followed to their callers) + `refusal_slot_ids_follow_literals_consts_and_forwarded_parameters`. |
+| #679 | 6, 7 | Already fixed by story 19-4. |
+| #679 | 10 `hx-sync` | Fixed: `hx-sync="this:replace"` on `#wishlist-isbn-form`. |
+
+### Gates
+
+GATES_PLACEHOLDER
+
+### Open questions (Rule #25 — visible behaviour to approve)
+
+1. **Expected-tome form, wrong check digit:** shows the existing `error.isbn.invalid_checksum` ("Invalid ISBN: the check digit does not match — check for a typo", FR/DE/IT existing) instead of `expected_tome.error.invalid_isbn`. No new key.
+2. **Scan of an ISBN with a wrong check digit reaching the server** (`ISBN 978-2-07-036024-7`, `978-2-07-036024-7`): the checksum refusal now shows in the scan's error entry, with its "Retry" / "Edit manually" buttons (same entry as the #384 UPC refusal). Before: "code not recognized" (prefixed) or the generic creation failure (hyphenated ISBN-13). A hyphenated ISBN-10 with a wrong check digit without prefix (`2-07-036024-0`) still answers "code not recognized" (17-3 classification kept, tests `…keeps_raw_classification`).
+3. **API `q=#<id>&page=2`:** empty `items`, `page: 2`, `total_pages: 1`, `total_items: 1` (totals describe the hit, as for any query asked past its last page). A miss is unchanged (`total_pages: 0`).
+4. **`aria-invalid` on the UPC warning:** the field is marked invalid while the "keep as entered" warning is shown too (the code is not saved as is until confirmed).
+5. **Request-start emptying:** a refusal hint disappears for the time of the request, then the answer fills it again.
+
+No new or reworded locale string.
+
 ### Completion Notes List
 
+- `templates_audit.rs` 1 853 → ~1 430 lines; `templates_audit/rust_markup.rs` ~640 lines.
+- Slot-id check limitation: a wrapper parameter whose type holds a comma inside `<…>` would shift the parameter index (none today).
+- `vcode-literals.sh`: the spec's two literals (pure-function arguments, nothing created) allow-listed.
+
 ### File List
+
+FILES_PLACEHOLDER

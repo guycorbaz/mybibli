@@ -37,6 +37,9 @@ ALLOWED=(
   "specs/journeys/vcode-any-case.spec.ts:V0042"
   # A keystroke burst the open drawer must swallow (nothing is created).
   "specs/journeys/navbar-hamburger.spec.ts:V0001"
+  # Arguments of the duplicate-scan guard's pure function (nothing is posted).
+  "specs/journeys/scan-and-forms-lows.spec.ts:V0042"
+  "specs/journeys/scan-and-forms-lows.spec.ts:V0043"
 )
 
 status=0

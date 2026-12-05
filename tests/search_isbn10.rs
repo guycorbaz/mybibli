@@ -30,7 +30,7 @@ async fn search_ids(pool: &MySqlPool, query: &str) -> Vec<u64> {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn search_by_isbn10_finds_title_stored_under_isbn13(pool: MySqlPool) {
-    let (title, is_new) = TitleService::create_from_isbn(&pool, "9782205001211", None)
+    let (title, is_new) = TitleService::create_from_isbn(&pool, "9782205001211", None, "en")
         .await
         .expect("create title");
     assert!(is_new);
@@ -41,7 +41,7 @@ async fn search_by_isbn10_finds_title_stored_under_isbn13(pool: MySqlPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn search_by_isbn10_with_x_check_digit_finds_title(pool: MySqlPool) {
-    let (title, _) = TitleService::create_from_isbn(&pool, "9780804429573", None)
+    let (title, _) = TitleService::create_from_isbn(&pool, "9780804429573", None, "en")
         .await
         .expect("create title");
 
@@ -51,7 +51,7 @@ async fn search_by_isbn10_with_x_check_digit_finds_title(pool: MySqlPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn search_by_bad_checksum_isbn10_does_not_match(pool: MySqlPool) {
-    TitleService::create_from_isbn(&pool, "9782205001211", None)
+    TitleService::create_from_isbn(&pool, "9782205001211", None, "en")
         .await
         .expect("create title");
 
@@ -61,7 +61,7 @@ async fn search_by_bad_checksum_isbn10_does_not_match(pool: MySqlPool) {
 // Story 12-1 (#502) — separators are dropped before the ISBN lookup.
 #[sqlx::test(migrations = "./migrations")]
 async fn search_by_isbn_with_separators_finds_title(pool: MySqlPool) {
-    let (title, _) = TitleService::create_from_isbn(&pool, "9782205001211", None)
+    let (title, _) = TitleService::create_from_isbn(&pool, "9782205001211", None, "en")
         .await
         .expect("create title");
 
@@ -78,7 +78,7 @@ async fn search_by_isbn_with_separators_finds_title(pool: MySqlPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn search_with_separated_text_stays_fulltext(pool: MySqlPool) {
-    let (title, _) = TitleService::create_from_isbn(&pool, "9782205001211", None)
+    let (title, _) = TitleService::create_from_isbn(&pool, "9782205001211", None, "en")
         .await
         .expect("create title");
     sqlx::query("UPDATE titles SET title = 'Chihuahua Pearl' WHERE id = ?")
