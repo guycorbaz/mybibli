@@ -1,6 +1,6 @@
 # Story 21.11: Documentation (epic 21)
 
-Status: review
+Status: done
 
 ## Story
 
