@@ -12,7 +12,9 @@ use crate::middleware::auth::{Role, Session};
 use crate::middleware::htmx::HxRequest;
 use crate::middleware::locale::Locale;
 use crate::models::location::LocationModel;
-use crate::services::locations::{DESCRIPTION_MAX_CHARS, DescriptionTooLong, LocationService};
+use crate::services::locations::{
+    DESCRIPTION_MAX_CHARS, DescriptionTooLong, LocationEditError, LocationField, LocationService,
+};
 use crate::utils::base_context;
 
 use crate::models::PaginatedList;
@@ -571,12 +573,19 @@ pub async fn create_location(
 pub struct LocationEditTemplate {
     pub base: crate::utils::BaseContextFields,
     pub edit_title: String,
+    /// Story 21-3 (D5) — the stored name, for the heading and the tab
+    /// title (a refused form keeps the typed name in its field only).
+    pub stored_name: String,
     /// The location as the form shows it: the stored row, or — after a
     /// refusal — the row with the typed name, type, parent and
     /// organizational flag (id and L-code stay the stored ones).
     pub location: LocationModel,
     pub version: i32,
     pub node_types: Vec<(u64, String)>,
+    /// Story 21-3 review — the typed type is no listed one (refused as
+    /// invalid): the select shows it as a disabled, selected first option,
+    /// so the required select cannot be submitted until a type is chosen.
+    pub node_type_unlisted: bool,
     pub all_locations: Vec<LocationModel>,
     pub name_label: String,
     pub type_label: String,
@@ -589,13 +598,22 @@ pub struct LocationEditTemplate {
     // Story 20-4 (#716) — description field.
     pub description_value: String,
     pub description_error: Option<String>,
+    /// Story 21-3 (D5, #732) — the refusals under their fields and the
+    /// version conflict above the form; plain text, escaped by Askama.
+    pub name_error: Option<String>,
+    pub node_type_error: Option<String>,
+    pub parent_error: Option<String>,
+    pub organizational_error: Option<String>,
+    pub form_error: Option<String>,
     pub description_label: String,
     pub description_help: String,
     pub back_label: String,
 }
 
 /// Story 20-4 — what the edit form shows: the stored values, or the typed
-/// ones after a refusal, with an optional message under the description.
+/// ones after a refusal, with at most one message — under its field, or
+/// (story 21-3, a version conflict) above the form.
+#[derive(Debug, Default)]
 struct EditFormState {
     name: String,
     node_type: String,
@@ -604,6 +622,11 @@ struct EditFormState {
     description: String,
     version: i32,
     description_error: Option<String>,
+    name_error: Option<String>,
+    node_type_error: Option<String>,
+    parent_error: Option<String>,
+    organizational_error: Option<String>,
+    form_error: Option<String>,
 }
 
 impl EditFormState {
@@ -615,9 +638,59 @@ impl EditFormState {
             is_organizational: location.is_organizational,
             description: location.description.clone().unwrap_or_default(),
             version,
-            description_error: None,
+            ..Self::default()
         }
     }
+
+    /// The values as submitted, no message yet.
+    fn typed(form: &UpdateLocationForm) -> Self {
+        Self {
+            name: form.name.clone(),
+            node_type: form.node_type.clone(),
+            parent_id: form.parent_id,
+            is_organizational: form.is_organizational.is_some(),
+            description: form.description.clone(),
+            version: form.version,
+            ..Self::default()
+        }
+    }
+
+    /// Story 21-3 — the refusal `err` placed under its field, in `loc`;
+    /// `false` when it belongs to no field (`LocationEditError::App`).
+    fn place(&mut self, err: &LocationEditError, loc: &str) -> bool {
+        let (Some(field), Some(message)) = (err.field(), err.localized(loc)) else {
+            return false;
+        };
+        let slot = match field {
+            LocationField::Name => &mut self.name_error,
+            LocationField::NodeType => &mut self.node_type_error,
+            LocationField::Parent => &mut self.parent_error,
+            LocationField::Organizational => &mut self.organizational_error,
+        };
+        *slot = Some(message);
+        true
+    }
+}
+
+/// The GET address of the edit form of location `id`: a re-render after a
+/// submit is rendered there, so the layout's return links (language
+/// toggle, login `next`) never point at the POST route.
+fn edit_page_uri(id: u64) -> Result<axum::http::Uri, AppError> {
+    format!("/locations/{id}/edit")
+        .parse()
+        .map_err(|e| AppError::Internal(format!("location edit uri: {e}")))
+}
+
+/// The location `id` as stored, or the not-found page in `loc` (a location
+/// deleted meanwhile).
+async fn stored_or_not_found(
+    state: &AppState,
+    loc: &'static str,
+    id: u64,
+) -> Result<LocationModel, AppError> {
+    LocationModel::find_by_id(&state.pool, id)
+        .await?
+        .ok_or_else(|| AppError::NotFound(rust_i18n::t!("error.not_found", locale = loc).to_string()))
 }
 
 /// Render the edit page — the GET and the refusal of a POST share it
@@ -635,6 +708,28 @@ async fn render_edit_page(
     let pool = &state.pool;
     let node_types = LocationModel::find_node_types(pool).await?;
     let all_locations = LocationModel::find_all_tree(pool).await?;
+    let base = base_context(session, loc, "locations", uri, state.page_settings());
+    let template = edit_template(base, loc, stored, form, node_types, all_locations);
+    match template.render() {
+        Ok(html) => Ok((status, Html(html)).into_response()),
+        Err(e) => {
+            tracing::error!(error = %e, "Failed to render location edit template");
+            Err(AppError::TemplateRenderFailed { template: "locations" })
+        }
+    }
+}
+
+/// The edit template for `form` over the `stored` row (pure, unit tested):
+/// the fields show `form`, the heading the stored name.
+fn edit_template(
+    base: crate::utils::BaseContextFields,
+    loc: &str,
+    stored: LocationModel,
+    form: EditFormState,
+    node_types: Vec<(u64, String)>,
+    all_locations: Vec<LocationModel>,
+) -> LocationEditTemplate {
+    let stored_name = stored.name.clone();
     let location = LocationModel {
         name: form.name,
         node_type: form.node_type,
@@ -642,14 +737,15 @@ async fn render_edit_page(
         is_organizational: form.is_organizational,
         ..stored
     };
-
-    let base = base_context(session, loc, "locations", uri, state.page_settings());
-    let template = LocationEditTemplate {
+    let node_type_unlisted = !node_types.iter().any(|nt| nt.1 == location.node_type);
+    LocationEditTemplate {
         base,
         edit_title: rust_i18n::t!("location.edit", locale = loc).to_string(),
+        stored_name,
         location,
         version: form.version,
         node_types,
+        node_type_unlisted,
         all_locations,
         name_label: rust_i18n::t!("location.name_label", locale = loc).to_string(),
         type_label: rust_i18n::t!("location.type_label", locale = loc).to_string(),
@@ -662,16 +758,14 @@ async fn render_edit_page(
             .to_string(),
         description_value: form.description,
         description_error: form.description_error,
+        name_error: form.name_error,
+        node_type_error: form.node_type_error,
+        parent_error: form.parent_error,
+        organizational_error: form.organizational_error,
+        form_error: form.form_error,
         description_label: rust_i18n::t!("location.description_label", locale = loc).to_string(),
         description_help: rust_i18n::t!("location.description_help", locale = loc).to_string(),
         back_label: rust_i18n::t!("location.back_to_tree", locale = loc).to_string(),
-    };
-    match template.render() {
-        Ok(html) => Ok((status, Html(html)).into_response()),
-        Err(e) => {
-            tracing::error!(error = %e, "Failed to render location edit template");
-            Err(AppError::TemplateRenderFailed { template: "locations" })
-        }
     }
 }
 
@@ -686,12 +780,9 @@ pub async fn edit_location_page(
     // Story 7-1 decision 1a: Admin → Librarian.
     session.require_role_with_return(Role::Librarian, uri.path(), locale.0)?;
 
-    let pool = &state.pool;
     let loc = locale.0;
-    let location = LocationModel::find_by_id(pool, id)
-        .await?
-        .ok_or_else(|| AppError::NotFound(rust_i18n::t!("error.not_found", locale = loc).to_string()))?;
-    let version = LocationModel::get_version(pool, id).await?;
+    let location = stored_or_not_found(&state, loc, id).await?;
+    let version = LocationModel::get_version(&state.pool, id).await?;
     let form = EditFormState::stored(&location, version);
     render_edit_page(&state, &session, loc, &uri, location, form, axum::http::StatusCode::OK).await
 }
@@ -724,49 +815,27 @@ pub async fn update_location(
     session.require_role(Role::Librarian, locale.0)?;
     let loc = locale.0;
 
-    // Story 20-4 — a description over the limit is refused next to its
-    // field (422, typed values kept, nothing written). The service's other
-    // refusals keep their behaviour (issue #732).
+    // Story 20-4 / 21-3 (#732) — every refusal re-renders the form at its
+    // GET address (422): the typed values kept, the message under its field
+    // in the request locale, the heading on the stored name, nothing
+    // written. A version conflict re-renders the stored values (409).
+    let mut typed = EditFormState::typed(&form);
     let description = match LocationService::normalize_description(&form.description) {
         Ok(description) => description,
         Err(DescriptionTooLong) => {
-            let stored = LocationModel::find_by_id(&state.pool, id).await?.ok_or_else(|| {
-                AppError::NotFound(rust_i18n::t!("error.not_found", locale = loc).to_string())
-            })?;
-            let page = format!("/locations/{id}/edit");
-            let uri: axum::http::Uri = page
-                .parse()
-                .map_err(|e| AppError::Internal(format!("location edit uri: {e}")))?;
-            let typed = EditFormState {
-                name: form.name,
-                node_type: form.node_type,
-                parent_id: form.parent_id,
-                is_organizational: form.is_organizational.is_some(),
-                description: form.description,
-                version: form.version,
-                description_error: Some(
-                    rust_i18n::t!(
-                        "location.description_too_long",
-                        locale = loc,
-                        max = DESCRIPTION_MAX_CHARS
-                    )
-                    .to_string(),
-                ),
-            };
-            return render_edit_page(
-                &state,
-                &session,
-                loc,
-                &uri,
-                stored,
-                typed,
-                axum::http::StatusCode::UNPROCESSABLE_ENTITY,
-            )
-            .await;
+            typed.description_error = Some(
+                rust_i18n::t!(
+                    "location.description_too_long",
+                    locale = loc,
+                    max = DESCRIPTION_MAX_CHARS
+                )
+                .to_string(),
+            );
+            return location_form_refused(&state, &session, loc, id, typed).await;
         }
     };
 
-    LocationService::update_location(
+    match LocationService::update_location(
         &state.pool,
         id,
         form.version,
@@ -776,9 +845,75 @@ pub async fn update_location(
         form.is_organizational.is_some(),
         description.as_deref(),
     )
-    .await?;
+    .await
+    {
+        Ok(_) => Ok(axum::response::Redirect::to("/locations").into_response()),
+        Err(LocationEditError::App(AppError::VersionMismatch { .. })) => {
+            location_version_conflict(&state, &session, loc, id).await
+        }
+        Err(err) => {
+            if typed.place(&err, loc) {
+                return location_form_refused(&state, &session, loc, id, typed).await;
+            }
+            Err(match err {
+                // A location (or the chosen parent) deleted meanwhile.
+                LocationEditError::App(AppError::NotFound(_)) => {
+                    AppError::NotFound(rust_i18n::t!("error.not_found", locale = loc).to_string())
+                }
+                LocationEditError::App(e) => e,
+                _ => AppError::Internal("location refusal without a field".to_string()),
+            })
+        }
+    }
+}
 
-    Ok(axum::response::Redirect::to("/locations").into_response())
+/// Story 21-3 (D5) — the refused form: 422, `typed` values and message,
+/// the heading on the stored row.
+async fn location_form_refused(
+    state: &AppState,
+    session: &Session,
+    loc: &'static str,
+    id: u64,
+    typed: EditFormState,
+) -> Result<axum::response::Response, AppError> {
+    let stored = stored_or_not_found(state, loc, id).await?;
+    let uri = edit_page_uri(id)?;
+    render_edit_page(
+        state,
+        session,
+        loc,
+        &uri,
+        stored,
+        typed,
+        axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+    )
+    .await
+}
+
+/// Story 21-3 (D5, #732) — a stale edit: the form again with the location
+/// as it is now stored and its new version, `location.version_conflict`
+/// above the form, 409. A location deleted meanwhile answers the not-found
+/// page.
+async fn location_version_conflict(
+    state: &AppState,
+    session: &Session,
+    loc: &'static str,
+    id: u64,
+) -> Result<axum::response::Response, AppError> {
+    // The version is read before the row: a save landing between the two
+    // reads then meets a new conflict on the next submit, never a silent
+    // overwrite of values the form did not show.
+    let version = LocationModel::get_version(&state.pool, id).await.map_err(|e| match e {
+        AppError::NotFound(_) => {
+            AppError::NotFound(rust_i18n::t!("error.not_found", locale = loc).to_string())
+        }
+        e => e,
+    })?;
+    let stored = stored_or_not_found(state, loc, id).await?;
+    let mut form = EditFormState::stored(&stored, version);
+    form.form_error = Some(rust_i18n::t!("location.version_conflict", locale = loc).to_string());
+    let uri = edit_page_uri(id)?;
+    render_edit_page(state, session, loc, &uri, stored, form, axum::http::StatusCode::CONFLICT).await
 }
 
 // ─── Delete location ─────────────────────────────────────────────
@@ -1538,36 +1673,35 @@ mod tests {
         assert!(!rendered.contains("<b>bookcase"));
     }
 
-    fn edit_template(description_value: &str, description_error: Option<&str>) -> String {
-        LocationEditTemplate {
-            base: crate::utils::test_base_context("librarian", "locations", crate::config::AppSettings::default().session_timeout_secs),
-            edit_title: "Edit location".to_string(),
-            location: loc(7, None, "Salon", "room", "L0007"),
+    fn edit_html(form: EditFormState) -> String {
+        let base = crate::utils::test_base_context(
+            "librarian",
+            "locations",
+            crate::config::AppSettings::default().session_timeout_secs,
+        );
+        let stored = loc(7, None, "Salon", "room", "L0007");
+        let others = vec![loc(8, Some(7), "Shelf", "room", "L0008")];
+        edit_template(base, "en", stored, form, vec![(1, "room".to_string())], others)
+            .render()
+            .unwrap()
+    }
+
+    fn edit_template_html(description_value: &str, description_error: Option<&str>) -> String {
+        edit_html(EditFormState {
+            name: "Salon".to_string(),
+            node_type: "room".to_string(),
+            description: description_value.to_string(),
             version: 3,
-            node_types: vec![(1, "room".to_string())],
-            all_locations: vec![],
-            name_label: "Name".to_string(),
-            type_label: "Type".to_string(),
-            parent_label: "Parent".to_string(),
-            submit_label: "Save".to_string(),
-            none_label: "None".to_string(),
-            organizational_label: "Organizational".to_string(),
-            organizational_help: "Holds locations only".to_string(),
-            description_value: description_value.to_string(),
             description_error: description_error.map(str::to_string),
-            description_label: "Description".to_string(),
-            description_help: "Optional. Where to find it.".to_string(),
-            back_label: "Back to locations".to_string(),
-        }
-        .render()
-        .unwrap()
+            ..EditFormState::default()
+        })
     }
 
     /// Story 20-4 — normal state: the textarea carries the stored text and
     /// points at the help line only; no error slot.
     #[test]
     fn location_edit_shows_the_description_field() {
-        let html = edit_template("Top <shelf>", None);
+        let html = edit_template_html("Top <shelf>", None);
         assert!(html.contains(r#"<label for="edit-description""#), "{html}");
         assert!(html.contains(r#"aria-describedby="edit-description-help""#), "{html}");
         assert!(html.contains(">Top &#60;shelf&#62;</textarea>"), "{html}");
@@ -1583,7 +1717,7 @@ mod tests {
     #[test]
     fn location_edit_shows_the_refusal_next_to_the_field() {
         let typed = "x".repeat(501);
-        let html = edit_template(&typed, Some("Description must be at most 500 characters."));
+        let html = edit_template_html(&typed, Some("Description must be at most 500 characters."));
         assert!(html.contains(r#"aria-invalid="true""#), "{html}");
         assert!(
             html.contains(r#"aria-describedby="edit-description-help edit-description-error""#),
@@ -1595,5 +1729,88 @@ mod tests {
         let textarea = html.find(r#"id="edit-description""#).unwrap();
         let error = html.find(r#"id="edit-description-error""#).unwrap();
         assert!(textarea < error, "the error comes right after the field");
+    }
+
+    /// Story 21-3 review — an unlisted typed type is shown selected and
+    /// disabled: the required select cannot be sent with a type the user
+    /// did not choose.
+    #[test]
+    fn an_unlisted_typed_type_must_be_chosen_again() {
+        let html = edit_html(EditFormState {
+            name: "Salon".to_string(),
+            node_type: "gone <type>".to_string(),
+            version: 3,
+            ..EditFormState::default()
+        });
+        assert!(html.contains(r#"<option value="" selected disabled>gone &#60;type&#62;</option>"#), "{html}");
+        let select = &html[html.find(r#"<select id="edit-type""#).unwrap()..];
+        let select = &select[..select.find("</select>").unwrap()];
+        assert_eq!(select.matches(" selected").count(), 1, "{select}");
+        let listed = edit_template_html("", None);
+        assert!(!listed.contains("disabled>"), "{listed}");
+    }
+
+    /// Story 21-3 (AC3, AC6) — each refusal sits under its own field, which
+    /// is `aria-invalid` and names it; the typed values stay, the heading
+    /// and the tab title keep the stored name; nothing autofocused.
+    #[test]
+    fn each_edit_refusal_sits_under_its_field() {
+        let cases = [
+            (LocationEditError::NameRequired, "edit-name"),
+            (LocationEditError::InvalidNodeType, "edit-type"),
+            (LocationEditError::Cycle, "edit-parent"),
+            (LocationEditError::OrganizationalHasVolumes { count: 2 }, "edit-organizational"),
+        ];
+        for (err, field) in cases {
+            let mut form = EditFormState {
+                name: "Typed <name>".to_string(),
+                node_type: "room".to_string(),
+                parent_id: Some(8),
+                is_organizational: true,
+                version: 3,
+                ..EditFormState::default()
+            };
+            assert!(form.place(&err, "en"), "{err:?}");
+            let html = edit_html(form);
+            let message = err.localized("en").unwrap();
+            assert!(html.contains(&format!(r#"<p id="{field}-error""#)), "{html}");
+            assert!(html.contains(&message), "{field}: {html}");
+            assert_eq!(html.matches("-error\"").count(), 2, "one message, one reference: {html}");
+            let control = html.find(&format!(r#"id="{field}""#)).unwrap();
+            let error = html.find(&format!(r#"id="{field}-error""#)).unwrap();
+            assert!(control < error, "{field}: the message comes after its field");
+            assert!(html[control..error].contains(&format!(r#"aria-describedby="{field}-error""#)), "{field}");
+            assert!(html[control..error].contains(r#"aria-invalid="true""#), "{field}");
+            assert!(!html.contains("autofocus"), "{html}");
+            assert!(html.contains(r#"value="Typed &#60;name&#62;""#), "typed name kept");
+            assert!(html.contains("<h1") && html.contains("Edit location: Salon</h1>"), "{html}");
+            assert!(html.contains("<title>Edit location: Salon — mybibli</title>"), "{html}");
+            assert!(!html.contains("edit-location-error"), "no form-level message");
+        }
+    }
+
+    /// Story 21-3 (AC2) — the version conflict sits above the form, as an
+    /// alert; no field is marked.
+    #[test]
+    fn the_version_conflict_sits_above_the_form() {
+        let html = edit_html(EditFormState {
+            name: "Salon".to_string(),
+            node_type: "room".to_string(),
+            version: 4,
+            form_error: Some("Your changes were not saved.".to_string()),
+            ..EditFormState::default()
+        });
+        let alert = html.find(r#"<div id="edit-location-error" role="alert""#).expect("alert");
+        assert!(alert < html.find(r#"action="/locations/7""#).unwrap(), "above the form");
+        assert!(html.contains("Your changes were not saved."));
+        assert!(html.contains(r#"name="version" value="4""#));
+        assert!(!html.contains("aria-invalid"), "{html}");
+    }
+
+    #[test]
+    fn a_refusal_without_a_field_is_not_placed() {
+        let mut form = EditFormState::default();
+        assert!(!form.place(&LocationEditError::App(AppError::Internal("x".into())), "en"));
+        assert!(form.name_error.is_none() && form.parent_error.is_none());
     }
 }

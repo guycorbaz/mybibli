@@ -18,6 +18,16 @@
 
     <div id="series-form-feedback" class="mb-4" aria-live="polite"></div>
 
+    {#- Story 21-3 (D5): a version conflict re-renders this page (409) with
+        the stored values and the message above the form, as the 20-2
+        expected-tome form does. -#}
+    {% if let Some(message) = form_error %}
+    <div id="series-form-error" role="alert"
+         class="mb-4 border-l-4 border-red-500 bg-red-50 dark:bg-red-900/20 px-4 py-3 rounded-r-lg text-sm text-red-700 dark:text-red-300">
+        {{ message }}
+    </div>
+    {% endif %}
+
     <form method="POST" action="{% if is_edit %}/series/{{ series_id }}{% else %}/series{% endif %}" class="space-y-4">
         <input type="hidden" name="_csrf_token" value="{{ base.csrf_token|e }}">
         {% if is_edit %}

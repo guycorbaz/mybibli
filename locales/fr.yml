@@ -383,6 +383,7 @@ series:
   total_required_for_closed: Le nombre total de volumes est obligatoire pour une série fermée.
   total_below_owned: "Le total (%{total}) ne peut pas être inférieur au nombre possédé (%{owned})."
   total_below_expected: "Le total doit être d’au moins %{position} : un tome attendu est enregistré à la position %{position}."
+  version_conflict: "Vos modifications n’ont pas été enregistrées : quelqu’un a modifié cette série après l’ouverture du formulaire. Le formulaire affiche maintenant la dernière version ; refaites votre modification."
   detail_title: Détails de la série
   save: Enregistrer
   cancel: Annuler
@@ -626,6 +627,7 @@ location:
   delete_modal_body: "L'emplacement part dans la Corbeille, d'où il peut être restauré pendant 30 jours."
   delete_modal_confirm: "Supprimer l'emplacement"
   cycle_detected: "Déplacement impossible : créerait une hiérarchie circulaire."
+  version_conflict: "Vos modifications n’ont pas été enregistrées : quelqu’un a modifié cet emplacement après l’ouverture du formulaire. Le formulaire affiche maintenant la dernière version ; refaites votre modification."
   lcode_invalid: "Format de code L invalide. Attendu : L suivi de 4 chiffres (ex. L0042)."
   lcode_duplicate: "Ce code L est déjà utilisé."
   lcode_in_trash: "Ce code L appartient à un emplacement placé dans la corbeille. Restaurez cet emplacement, ou supprimez-le définitivement depuis la corbeille pour libérer le code."

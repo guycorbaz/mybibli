@@ -69,18 +69,7 @@ impl LocationModel {
         .fetch_optional(pool)
         .await?;
 
-        match row {
-            Some(r) => Ok(Some(LocationModel {
-                id: r.try_get("id")?,
-                parent_id: r.try_get::<Option<i64>, _>("parent_id")?.map(|v| v as u64),
-                name: r.try_get("name")?,
-                node_type: r.try_get("node_type")?,
-                label: r.try_get("label")?,
-                is_organizational: r.try_get::<i8, _>("is_organizational").unwrap_or(0) != 0,
-                description: r.try_get::<Option<String>, _>("description")?,
-            })),
-            None => Ok(None),
-        }
+        Ok(row.as_ref().map(location_from_row).transpose()?)
     }
 
     /// Story 20-5 (#700) — the parent id of a location **in any state**
@@ -180,18 +169,7 @@ impl LocationModel {
         .fetch_optional(pool)
         .await?;
 
-        match row {
-            Some(r) => Ok(Some(LocationModel {
-                id: r.try_get("id")?,
-                parent_id: r.try_get::<Option<i64>, _>("parent_id")?.map(|v| v as u64),
-                name: r.try_get("name")?,
-                node_type: r.try_get("node_type")?,
-                label: r.try_get("label")?,
-                is_organizational: r.try_get::<i8, _>("is_organizational").unwrap_or(0) != 0,
-                description: r.try_get::<Option<String>, _>("description")?,
-            })),
-            None => Ok(None),
-        }
+        Ok(row.as_ref().map(location_from_row).transpose()?)
     }
 
     /// Walk the parent chain to build a breadcrumb path like "Salon → Bibliothèque 1 → Étagère 3".
@@ -240,24 +218,7 @@ impl LocationModel {
         .fetch_all(pool)
         .await?;
 
-        Ok(rows
-            .iter()
-            .map(|r| LocationModel {
-                id: r.try_get("id").unwrap_or(0),
-                parent_id: r
-                    .try_get::<Option<i64>, _>("parent_id")
-                    .unwrap_or(None)
-                    .map(|v| v as u64),
-                name: r.try_get("name").unwrap_or_default(),
-                node_type: r.try_get("node_type").unwrap_or_default(),
-                label: r.try_get("label").unwrap_or_default(),
-                is_organizational: r
-                    .try_get::<i8, _>("is_organizational")
-                    .unwrap_or(0)
-                    != 0,
-                description: r.try_get::<Option<String>, _>("description").unwrap_or(None),
-            })
-            .collect())
+        Ok(rows.iter().map(location_from_row).collect::<Result<_, _>>()?)
     }
 
     /// Find direct children of a location.
@@ -274,24 +235,7 @@ impl LocationModel {
         .fetch_all(pool)
         .await?;
 
-        Ok(rows
-            .iter()
-            .map(|r| LocationModel {
-                id: r.try_get("id").unwrap_or(0),
-                parent_id: r
-                    .try_get::<Option<i64>, _>("parent_id")
-                    .unwrap_or(None)
-                    .map(|v| v as u64),
-                name: r.try_get("name").unwrap_or_default(),
-                node_type: r.try_get("node_type").unwrap_or_default(),
-                label: r.try_get("label").unwrap_or_default(),
-                is_organizational: r
-                    .try_get::<i8, _>("is_organizational")
-                    .unwrap_or(0)
-                    != 0,
-                description: r.try_get::<Option<String>, _>("description").unwrap_or(None),
-            })
-            .collect())
+        Ok(rows.iter().map(location_from_row).collect::<Result<_, _>>()?)
     }
 
     /// Load all active node types from the reference table. Story 8-4
@@ -410,6 +354,23 @@ impl LocationModel {
         row.map(|r| r.0)
             .ok_or_else(|| AppError::NotFound(rust_i18n::t!("error.not_found").to_string()))
     }
+}
+
+/// One `storage_locations` row (`id, parent_id AS SIGNED, name, node_type,
+/// label, is_organizational, description`) as a [`LocationModel`]. A column
+/// that does not decode is an error — `is_organizational` keeps its `0` default
+/// (story 21-3, #732: the tree readers used
+/// to read a bad `description` or `parent_id` as `NULL`).
+fn location_from_row(r: &sqlx::mysql::MySqlRow) -> Result<LocationModel, sqlx::Error> {
+    Ok(LocationModel {
+        id: r.try_get("id")?,
+        parent_id: r.try_get::<Option<i64>, _>("parent_id")?.map(|v| v as u64),
+        name: r.try_get("name")?,
+        node_type: r.try_get("node_type")?,
+        label: r.try_get("label")?,
+        is_organizational: r.try_get::<i8, _>("is_organizational").unwrap_or(0) != 0,
+        description: r.try_get::<Option<String>, _>("description")?,
+    })
 }
 
 /// Live locations reduced to `id → (parent_id, name)`, the input of the

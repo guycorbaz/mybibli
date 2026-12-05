@@ -376,6 +376,7 @@ series:
   total_required_for_closed: Il numero totale di esemplari è obbligatorio per le serie chiuse.
   total_below_owned: "Il totale (%{total}) non può essere inferiore al numero posseduto (%{owned})."
   total_below_expected: "Il totale deve essere almeno %{position}: alla posizione %{position} è registrato un volume atteso."
+  version_conflict: "Le tue modifiche non sono state salvate: qualcuno ha modificato questa serie dopo che hai aperto il modulo. Il modulo mostra ora l’ultima versione; rifai la tua modifica."
   detail_title: Dettagli della serie
   save: Salva
   cancel: Annulla
@@ -614,6 +615,7 @@ location:
   delete_modal_body: "L'ubicazione va nel Cestino, da cui può essere ripristinata per 30 giorni."
   delete_modal_confirm: "Elimina l'ubicazione"
   cycle_detected: "Impossibile spostare: si creerebbe una gerarchia circolare."
+  version_conflict: "Le tue modifiche non sono state salvate: qualcuno ha modificato questa ubicazione dopo che hai aperto il modulo. Il modulo mostra ora l’ultima versione; rifai la tua modifica."
   lcode_invalid: "Formato codice L non valido. Atteso L seguito da 4 cifre (es. L0042)."
   lcode_duplicate: "Questo codice L è già in uso."
   lcode_in_trash: "Questo codice L appartiene a un'ubicazione nel cestino. Ripristina tale ubicazione, oppure eliminala definitivamente dal cestino per liberare il codice."

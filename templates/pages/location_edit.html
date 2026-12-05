@@ -1,10 +1,23 @@
 {% extends "layouts/base.html" %}
 
-{% block title %}{{ edit_title }} — mybibli{% endblock %}
+{% block title %}{{ edit_title }}: {{ stored_name }} — mybibli{% endblock %}
 
 {% block content %}
 <div class="max-w-2xl mx-auto px-4 lg:px-8 py-6">
-    <h1 class="text-2xl font-bold text-stone-900 dark:text-stone-100 mb-6">{{ edit_title }}: {{ location.name }}</h1>
+    <h1 class="text-2xl font-bold text-stone-900 dark:text-stone-100 mb-6">{{ edit_title }}: {{ stored_name }}</h1>
+
+    {#- Story 21-3 (D5, #732): a refusal re-renders this page (422) with the
+        typed values and its message under its field (`aria-invalid` +
+        `aria-describedby`, no autofocus: the browser's default, like the
+        20-4 description); a version conflict (409) shows the stored values
+        and the message above the form. The heading and the tab title keep
+        the stored name. -#}
+    {% if let Some(message) = form_error %}
+    <div id="edit-location-error" role="alert"
+         class="mb-4 border-l-4 border-red-500 bg-red-50 dark:bg-red-900/20 px-4 py-3 rounded-r-lg text-sm text-red-700 dark:text-red-300">
+        {{ message }}
+    </div>
+    {% endif %}
 
     <form method="POST" action="/locations/{{ location.id }}" class="space-y-4">
         <input type="hidden" name="_csrf_token" value="{{ base.csrf_token|e }}">
@@ -13,23 +26,35 @@
         <div>
             <label for="edit-name" class="block text-sm font-medium text-stone-700 dark:text-stone-300 mb-1">{{ name_label }}</label>
             <input type="text" id="edit-name" name="name" value="{{ location.name }}" required
-                   class="w-full px-3 py-2 border border-stone-300 dark:border-stone-600 rounded-md bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 min-h-[44px]">
+                   {% if name_error.is_some() %}aria-invalid="true" aria-describedby="edit-name-error"{% endif %}
+                   class="w-full px-3 py-2 border {% if name_error.is_some() %}border-red-500{% else %}border-stone-300 dark:border-stone-600{% endif %} rounded-md bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 min-h-[44px]">
+            {% if let Some(message) = name_error %}
+            <p id="edit-name-error" class="mt-1 text-sm text-red-700 dark:text-red-300">{{ message }}</p>
+            {% endif %}
         </div>
 
         <div>
             <label for="edit-type" class="block text-sm font-medium text-stone-700 dark:text-stone-300 mb-1">{{ type_label }}</label>
             <select id="edit-type" name="node_type" required
-                    class="w-full px-3 py-2 border border-stone-300 dark:border-stone-600 rounded-md bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 min-h-[44px]">
+                    {% if node_type_error.is_some() %}aria-invalid="true" aria-describedby="edit-type-error"{% endif %}
+                    class="w-full px-3 py-2 border {% if node_type_error.is_some() %}border-red-500{% else %}border-stone-300 dark:border-stone-600{% endif %} rounded-md bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 min-h-[44px]">
+                {% if node_type_unlisted %}
+                <option value="" selected disabled>{{ location.node_type }}</option>
+                {% endif %}
                 {% for nt in node_types %}
                 <option value="{{ nt.1 }}" {% if nt.1 == location.node_type %}selected{% endif %}>{{ nt.1 }}</option>
                 {% endfor %}
             </select>
+            {% if let Some(message) = node_type_error %}
+            <p id="edit-type-error" class="mt-1 text-sm text-red-700 dark:text-red-300">{{ message }}</p>
+            {% endif %}
         </div>
 
         <div>
             <label for="edit-parent" class="block text-sm font-medium text-stone-700 dark:text-stone-300 mb-1">{{ parent_label }}</label>
             <select id="edit-parent" name="parent_id"
-                    class="w-full px-3 py-2 border border-stone-300 dark:border-stone-600 rounded-md bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 min-h-[44px]">
+                    {% if parent_error.is_some() %}aria-invalid="true" aria-describedby="edit-parent-error"{% endif %}
+                    class="w-full px-3 py-2 border {% if parent_error.is_some() %}border-red-500{% else %}border-stone-300 dark:border-stone-600{% endif %} rounded-md bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 min-h-[44px]">
                 <option value="">{{ none_label }}</option>
                 {% for loc in all_locations %}
                 {% if loc.id != location.id %}
@@ -39,6 +64,9 @@
                 {% endif %}
                 {% endfor %}
             </select>
+            {% if let Some(message) = parent_error %}
+            <p id="edit-parent-error" class="mt-1 text-sm text-red-700 dark:text-red-300">{{ message }}</p>
+            {% endif %}
         </div>
 
         {# Story 20-4 (#716) — optional description (where to find it).
@@ -58,8 +86,9 @@
 
         {# CR #280 — organizational checkbox. Checked means the row
            can only hold child locations, not volumes. Flipping a row
-           that already has volumes attached is rejected server-side
-           with a 400 + count message (the user must re-shelve first). #}
+           that already has volumes attached is refused server-side with
+           the count, under the checkbox (story 21-3; the user must
+           re-shelve first). #}
         <div class="border border-stone-200 dark:border-stone-700 rounded-md p-3">
             <label class="inline-flex items-start gap-2">
                 <input type="checkbox"
@@ -67,12 +96,16 @@
                        name="is_organizational"
                        value="true"
                        {% if location.is_organizational %}checked{% endif %}
+                       {% if organizational_error.is_some() %}aria-invalid="true" aria-describedby="edit-organizational-error"{% endif %}
                        class="mt-1">
                 <span>
                     <span class="text-sm font-medium text-stone-700 dark:text-stone-300">{{ organizational_label }}</span>
                     <span class="block text-xs text-stone-500 dark:text-stone-400">{{ organizational_help }}</span>
                 </span>
             </label>
+            {% if let Some(message) = organizational_error %}
+            <p id="edit-organizational-error" class="mt-1 text-sm text-red-700 dark:text-red-300">{{ message }}</p>
+            {% endif %}
         </div>
 
         <div class="flex gap-3">
