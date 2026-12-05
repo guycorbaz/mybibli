@@ -982,7 +982,7 @@ admin:
     unmounted: "%{missing} delle %{total} copertine usate dalla biblioteca mancano in %{path}. Sembra una cartella delle copertine non montata, quindi mybibli non riparerà nulla. Verifica il volume delle copertine dell'installazione (vedi il manuale), poi controlla di nuovo."
     another_database: "%{count} file di copertina portano un numero che questo database non ha mai dato a un titolo. Sembra un database che non è quello di questa cartella, quindi mybibli non eliminerà nulla. Verifica il database dell'installazione (vedi il manuale), poi controlla di nuovo."
     # Story 21-2 (D4, #752): the next title id could not be read.
-    next_id_unreadable: "mybibli non è riuscito a leggere il prossimo numero di titolo del database, quindi non può sapere se questi %{count} file appartengono a questa biblioteca. Non viene proposta alcuna riparazione. Esegui di nuovo il controllo; se il problema persiste, consulta il registro dell’applicazione."
+    next_id_unreadable: "mybibli non è riuscito a leggere il prossimo numero di titolo del database, quindi non può sapere se questi %{count} file appartengono a questa biblioteca. Non viene proposta alcuna riparazione. Esegui di nuovo il controllo; se il problema persiste, consulta il registro dell'applicazione."
     repair_open: "Ripara…"
     repair:
       title: "Riparare le copertine?"

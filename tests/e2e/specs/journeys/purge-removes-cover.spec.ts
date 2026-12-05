@@ -12,9 +12,11 @@
  * specs press "Back up now": this spec runs in its own Playwright project
  * after every other test (`instance-purge-cover`, playwright.config.ts);
  * run it alone with `--no-deps`. Rule #23: it asserts only on its own title
- * and file.
+ * and file. A scheduled backup check also holds the guard for a moment:
+ * the spec turns automatic backups off for its run and puts the saved
+ * interval back afterwards (it is alone in its project).
  */
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import {
@@ -24,7 +26,38 @@ import {
   uploadCoverByHand,
 } from "../../helpers/catalog";
 
+/** Save the automatic-backup interval from Admin → System; returns the previous one. */
+async function setBackupInterval(page: Page, hours: string): Promise<string> {
+  await page.goto("/admin?tab=system", { waitUntil: "domcontentloaded" });
+  const select = page.locator("#backup-interval");
+  const before = await select.inputValue();
+  await select.selectOption(hours);
+  const saved = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === "/admin/system/backups" && r.request().method() === "POST",
+  );
+  await page.locator("#admin-system-backups-submit").click();
+  expect((await saved).status()).toBe(200);
+  return before;
+}
+
+let savedInterval: string | undefined;
+
 test.describe("Story 21-2 — the purge removes the cover file", () => {
+  test.beforeAll(async ({ browser }) => {
+    const page = await browser.newPage();
+    await loginAs(page, "admin");
+    savedInterval = await setBackupInterval(page, "0");
+    await page.close();
+  });
+
+  test.afterAll(async ({ browser }) => {
+    if (savedInterval === undefined) return;
+    const page = await browser.newPage();
+    await loginAs(page, "admin");
+    await setBackupInterval(page, savedInterval);
+    await page.close();
+  });
+
   test("a title permanently deleted from the Trash leaves no cover file", async ({ page }) => {
     // Scan, metadata, upload, delete, purge: longer than the default 30 s.
     test.setTimeout(120000);

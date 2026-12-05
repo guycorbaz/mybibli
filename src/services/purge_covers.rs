@@ -344,9 +344,11 @@ mod tests {
         let probe = std::fs::write(d.join("probe"), b"").is_err();
         let c = remove_covers(&removal(&d), &[1]).await;
         std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o755)).unwrap();
-        if probe {
-            assert_eq!(c, CoverCounts { removed: 0, skipped: 0, failed: 1 });
-            assert!(d.join("1.jpg").exists());
+        if !probe {
+            eprintln!("skipped: running as root, the directory mode does not refuse the removal");
+            return;
         }
+        assert_eq!(c, CoverCounts { removed: 0, skipped: 0, failed: 1 });
+        assert!(d.join("1.jpg").exists());
     }
 }
