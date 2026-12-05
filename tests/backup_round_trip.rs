@@ -71,6 +71,7 @@ INSERT INTO sessions (token, user_id, data, csrf_token) VALUES ('rt-session-toke
 INSERT INTO mcp_skills (name, description, body, active, updated_by) VALUES ('rt-skill', 'One line', '# Body', 1, @u);
 INSERT INTO wishlist_items (title, publication_year) VALUES ('RT wish', 1999);
 INSERT INTO admin_audit (user_id, action, entity_type, entity_id, details) VALUES (@u, 'rt_action', 'titles', @t, '{"a":[1,2,{"b":"ü"}]}');
+INSERT INTO titles (id, title, media_type, genre_id) VALUES (42, 'RT title with cover 42', 'book', @g);
 INSERT INTO cover_uploads (token, api_key_id, staged_file, media_type, original_bytes, width, height, bytes, fingerprint)
   VALUES ('0123456789abcdef0123456789abcdef', @k, '0123456789abcdef0123456789abcdef.jpg', 'image/jpeg', 10, 1, 1, 10, REPEAT('a', 64));
 "#;
@@ -136,6 +137,9 @@ async fn round_trip(pool: &DbPool, target: &str) {
     let cover_b: Vec<u8> = vec![0xFF, 0xD8, 0x00, 0x27, 0x5C, 0x0A, 0xFF, 0xD9];
     std::fs::write(f.covers().join("1.jpg"), &cover_a).unwrap();
     std::fs::write(f.covers().join("42.jpg"), &cover_b).unwrap();
+    // Story 21-2 (D3): a cover above the snapshot's highest title id (a
+    // title created during the backup) is left for the next backup.
+    std::fs::write(f.covers().join("43.jpg"), b"after the snapshot").unwrap();
     std::fs::create_dir(f.covers().join(".staging")).unwrap();
     std::fs::write(f.covers().join(".staging/0123456789abcdef0123456789abcdef.jpg"), b"x").unwrap();
 

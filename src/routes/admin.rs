@@ -812,6 +812,9 @@ pub async fn admin_trash_permanent_delete(
         id,
         form.version,
     ).await?;
+    // Story 21-2 (D2): a title takes its cover file with it, after the
+    // delete committed (same rules as the purge: own shape, backup guard).
+    let cover_file = crate::services::purge_covers::after_permanent_delete(&state.backup, &table, id).await;
 
     // Issue #70: capture actor identity in the JSON details so
     // attribution survives the admin_audit FK becoming SET NULL —
@@ -828,11 +831,14 @@ pub async fn admin_trash_permanent_delete(
         "permanent_delete_from_trash",
         Some(&table),
         Some(id),
-        Some(serde_json::json!({
-            "user_username": actor_username,
-            "user_role": actor_role,
-            "item_name": deleted.item_name,
-        })),
+        Some(crate::services::purge_covers::with_cover_file(
+            serde_json::json!({
+                "user_username": actor_username,
+                "user_role": actor_role,
+                "item_name": deleted.item_name,
+            }),
+            cover_file,
+        )),
     )
     .await?;
 

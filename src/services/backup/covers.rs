@@ -29,6 +29,25 @@ pub struct CoverFile {
 pub struct CoverList {
     pub files: Vec<CoverFile>,
     pub skipped: u64,
+    /// Story 21-2 (D3): covers left out by [`known_to_snapshot`] — of a
+    /// title the dump's snapshot does not know (created during the
+    /// backup). Not in the manifest; they go into the next backup.
+    pub after_snapshot: u64,
+}
+
+/// Story 21-2 (D3) — keep only the covers of titles the dump's snapshot
+/// knows: `<id>.jpg` with `id <= max_title_id` (no title, no cover). Pure.
+pub fn known_to_snapshot(list: CoverList, max_title_id: Option<u64>) -> CoverList {
+    let known = |f: &CoverFile| {
+        let id = f.name.strip_suffix(".jpg").and_then(|stem| stem.parse::<u64>().ok());
+        matches!((id, max_title_id), (Some(id), Some(max)) if id <= max)
+    };
+    let (files, left): (Vec<CoverFile>, Vec<CoverFile>) = list.files.into_iter().partition(known);
+    CoverList {
+        files,
+        skipped: list.skipped,
+        after_snapshot: list.after_snapshot + left.len() as u64,
+    }
 }
 
 /// Nanoseconds between the Unix epoch and `t` (negative before it).
@@ -115,6 +134,31 @@ mod tests {
         let list = list_covers(tmp.path()).unwrap();
         assert_eq!(list.files[0].modified_ns, 1_800_000_000_123_456_789);
         assert_eq!(unix_nanos(std::time::UNIX_EPOCH - std::time::Duration::from_nanos(5)), -5);
+    }
+
+    fn cover(name: &str) -> CoverFile {
+        CoverFile { name: name.to_string(), path: PathBuf::from(name), size: 1, modified_ns: 0 }
+    }
+
+    #[test]
+    fn only_covers_of_titles_the_snapshot_knows_are_kept() {
+        let list = CoverList {
+            files: ["1.jpg", "10.jpg", "11.jpg", "2.jpg", "007.jpg", "99999999999999999999999.jpg"]
+                .into_iter()
+                .map(cover)
+                .collect(),
+            skipped: 3,
+            after_snapshot: 0,
+        };
+        let kept = known_to_snapshot(list.clone(), Some(10));
+        let names: Vec<&str> = kept.files.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, vec!["1.jpg", "10.jpg", "2.jpg", "007.jpg"], "order kept, 11 and the overflow left out");
+        assert_eq!(kept.skipped, 3, "the skipped count is the listing's");
+        assert_eq!(kept.after_snapshot, 2);
+        let none = known_to_snapshot(list.clone(), None);
+        assert!(none.files.is_empty(), "no title, no cover");
+        assert_eq!(none.after_snapshot, 6);
+        assert_eq!(known_to_snapshot(list.clone(), Some(u64::MAX)).files.len(), 5);
     }
 
     #[test]

@@ -37,6 +37,7 @@ pub mod proposal_accept;
 pub mod proposal_edit;
 pub mod proposal_review;
 pub mod proposals;
+pub mod purge_covers;
 pub mod scan_undo;
 pub mod search;
 pub mod seed_gate;

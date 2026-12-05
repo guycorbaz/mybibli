@@ -204,3 +204,38 @@ export async function deleteTitleFromPage(page: Page, id: string): Promise<void>
   await confirm.click();
   await page.waitForURL((url) => url.pathname === "/", { timeout: 10000 });
 }
+
+/**
+ * Stories 19-9 / 21-2 — permanently delete title `id` from the Trash
+ * (type-to-confirm modal); `isbn` is part of its name. The Trash lists the
+ * newest deletion first, so a title just deleted is on the first page of
+ * the "Titles" filter. Neither a direct `/admin/trash?…` navigation (it
+ * drops the filters) nor the name search (#750) can narrow the list.
+ */
+export async function purgeTitleFromTrash(page: Page, id: string, isbn: string): Promise<void> {
+  await page.goto("/admin?tab=trash");
+  const filter = page.locator("#filter-entity-type");
+  await expectHtmxProcessed(filter);
+  const swapped = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === "/admin/trash" && r.request().method() === "GET",
+  );
+  await filter.selectOption("titles");
+  expect((await swapped).ok()).toBe(true);
+  await expect(page.locator("#filter-entity-type option[value=titles][selected]")).toHaveCount(1);
+  const button = page.locator(`button[hx-get^="/admin/trash/titles/${id}/permanent-delete"]`);
+  await expect(button).toHaveCount(1, { timeout: 10000 });
+  const row = page.locator("tbody tr").filter({ has: button });
+  const name = ((await row.locator("td").first().textContent()) ?? "").trim();
+  expect(name).toContain(isbn);
+  await expectHtmxProcessed(button);
+  await button.click();
+  const modal = page.locator("#modal-slot dialog[open]");
+  await expect(modal).toBeVisible({ timeout: 10000 });
+  await modal.locator('input[type="text"]').fill(name);
+  const confirm = modal.locator("[data-modal-confirm]");
+  await expect(confirm).toBeEnabled();
+  await expectHtmxProcessed(confirm);
+  await confirm.click();
+  await expect(page.locator("#modal-slot dialog[open]")).toHaveCount(0, { timeout: 10000 });
+  await expect(page.locator(`button[hx-get^="/admin/trash/titles/${id}/permanent-delete"]`)).toHaveCount(0);
+}

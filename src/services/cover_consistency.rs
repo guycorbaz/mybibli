@@ -635,6 +635,9 @@ pub enum RepairError {
     /// The mirror of D12 on the fresh plan (review pass 1).
     AnotherDatabase(CoverPlan),
     Check(CoverCheckError),
+    /// Story 21-2 (D4, #752): the repair stopped on an error; the counts it
+    /// reached (the ones its audit row records).
+    Interrupted(RepairDone, AppError),
 }
 
 /// Whether a file at `path` is still the listed orphan (blocking).
@@ -908,7 +911,7 @@ async fn repair_holding(
         error = error.as_deref().unwrap_or(""),
         "Cover repair done"
     );
-    outcome.map_err(|e| RepairError::Check(CoverCheckError::Failed(e)))?;
+    outcome.map_err(|e| RepairError::Interrupted(done, e))?;
     Ok(done)
 }
 

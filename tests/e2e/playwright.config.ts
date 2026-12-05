@@ -11,12 +11,18 @@ const RESTORE_SPEC = /journeys\/admin-backup-restore\.spec\.ts/;
  * test, alone, and before the restore.
  */
 const COVER_CHECK_SPEC = /journeys\/admin-cover-check\.spec\.ts/;
+/**
+ * Story 21-2 — the purge removes a cover file only while no backup holds
+ * the guard, and parallel specs write backups: after them, alone.
+ */
+const PURGE_COVER_SPEC = /journeys\/purge-removes-cover\.spec\.ts/;
 /** Story 19-10 — the epic 19 smoke restores a backup too: after the restore spec. */
 const EPIC19_SMOKE_SPEC = /journeys\/epic19-smoke\.spec\.ts/;
 const INSTANCE_WIDE_SPECS = [
   SETTINGS_SPEC,
   SESSION_TIMEOUT_SPEC,
   COVER_CHECK_SPEC,
+  PURGE_COVER_SPEC,
   RESTORE_SPEC,
   EPIC19_SMOKE_SPEC,
 ];
@@ -76,6 +82,15 @@ export default defineConfig({
       testMatch: COVER_CHECK_SPEC,
       dependencies: ["instance-session-timeout"],
     },
+    // Story 21-2 — a permanent delete removes the title's cover file only
+    // while no backup holds the guard (D2): after the specs that write
+    // backups, alone, before the restore.
+    {
+      name: "instance-purge-cover",
+      use: { browserName: "chromium" },
+      testMatch: PURGE_COVER_SPEC,
+      dependencies: ["instance-cover-check"],
+    },
     // Story 19-8 (AC9) — a restore replaces the whole database and logs
     // everyone out: after every other test, alone. It restores a backup
     // it wrote itself moments before, so the stack stays usable afterwards
@@ -85,7 +100,7 @@ export default defineConfig({
       name: "instance-restore",
       use: { browserName: "chromium" },
       testMatch: RESTORE_SPEC,
-      dependencies: ["instance-cover-check"],
+      dependencies: ["instance-purge-cover"],
     },
     // Story 19-10 (D1) — the epic 19 smoke restores a backup as well, so it
     // cannot share `instance-restore`: with `fullyParallel` the two files

@@ -184,9 +184,16 @@ pub fn build_view(plan: &CoverPlan, path: &str, tz: Tz, csrf_token: &str, loc: &
     }
 }
 
-/// The mirror of D12's line (review pass 1, approved copy).
+/// The mirror of D12's line (review pass 1, approved copy). Story 21-2
+/// (D4, #752): when the next title id could not be read, the guard is on
+/// for that reason, and the line says so.
 pub fn another_database_line(plan: &CoverPlan, loc: &str) -> String {
-    rust_i18n::t!("admin.covers.another_database", locale = loc, count = plan.never_given_count()).to_string()
+    let key = if plan.next_title_id.is_none() {
+        "admin.covers.next_id_unreadable"
+    } else {
+        "admin.covers.another_database"
+    };
+    rust_i18n::t!(key, locale = loc, count = plan.never_given_count()).to_string()
 }
 
 fn unreadable(path: &str, loc: &str) -> String {
@@ -391,6 +398,12 @@ pub fn done_text(done: &RepairDone, path: &str, loc: &str) -> String {
     text
 }
 
+/// Story 21-2 (D4, #752) — a repair stopped by an error: the generic
+/// error line, then the counts it reached (pure).
+pub fn interrupted_text(done: &RepairDone, path: &str, loc: &str) -> String {
+    format!("{} {}", t("error.internal", loc), done_text(done, path, loc))
+}
+
 /// The feedback variant of a repair's answer: a warning when something
 /// was left undone.
 pub fn done_variant(done: &RepairDone) -> &'static str {
@@ -433,6 +446,19 @@ pub async fn repair_covers(
             return Err(AppError::Conflict(unreadable(&path, loc)));
         }
         Err(RepairError::Check(CoverCheckError::Failed(e))) => return Err(e),
+        // Story 21-2 (D4, #752): the result shows the counts reached and
+        // the refreshed check, never the pre-repair list.
+        Err(RepairError::Interrupted(done, e)) => {
+            tracing::error!(error = %e, "Cover repair stopped on an error");
+            let text = interrupted_text(&done, &path, loc);
+            let mut html = feedback_html("error", &text, "");
+            match render_check(&state, &session, loc).await {
+                Ok(check) => html.push_str(&check),
+                Err(e) => tracing::warn!(error = %e, "Cover repair: the check after an error could not be shown"),
+            }
+            html.push_str(&status_oob(&text));
+            return Ok(Html(html).into_response());
+        }
     };
     let text = done_text(&done, &path, loc);
     let mut html = feedback_html(done_variant(&done), &text, "");
@@ -608,6 +634,37 @@ mod tests {
         let p = plan_with(&files([1, 50, 51]), &titles, &HashSet::new(), Some(52));
         assert!(!p.looks_like_another_database());
         assert!(render(&p, "en").contains("admin-covers-repair"));
+    }
+
+    #[test]
+    fn an_unreadable_next_id_says_so_instead_of_another_database() {
+        use crate::services::cover_consistency::plan_with;
+        let titles = [title(1, Some("/covers/1.jpg"))];
+        let p = plan_with(&files([1, 50, 51]), &titles, &HashSet::new(), None);
+        assert!(p.looks_like_another_database(), "the block stays (fail safe)");
+        let html = render(&p, "en");
+        assert!(
+            html.contains("mybibli could not read the database’s next title number, so it cannot tell whether these 2 files belong to this library. No repair is offered. Run the check again; if this persists, look at the application log."),
+            "{html}"
+        );
+        assert!(!html.contains("never gave to a title"), "{html}");
+        assert!(!html.contains("admin-covers-repair"), "{html}");
+        assert!(summary(&p, "/app/covers", Zurich, "en").contains("could not read the database’s next title number"));
+        assert!(another_database_line(&p, "fr").starts_with("mybibli n’a pas pu lire le prochain numéro de titre de la base : il ne peut donc pas savoir si ces 2 fichiers"));
+        for loc in ["de", "it"] {
+            let line = another_database_line(&p, loc);
+            assert!(line.contains('2') && !line.contains("next_id_unreadable"), "{loc}: {line}");
+        }
+    }
+
+    #[test]
+    fn an_interrupted_repair_shows_the_counts_reached() {
+        let done = RepairDone { deleted: 2, cleared: 1, ..RepairDone::default() };
+        let en = interrupted_text(&done, "/app/covers", "en");
+        assert!(en.starts_with("Something went wrong on our end."), "{en}");
+        assert!(en.ends_with("Covers repaired: 2 files deleted, 1 cover addresses cleared, 0 downloads queued."), "{en}");
+        let fr = interrupted_text(&done, "/app/covers", "fr");
+        assert!(fr.starts_with("Une erreur est survenue de notre côté."), "{fr}");
     }
 
     #[test]

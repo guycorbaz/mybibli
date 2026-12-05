@@ -8,6 +8,7 @@ use crate::config::{AUTO_PURGE_INTERVAL_MAX_SECS, AUTO_PURGE_INTERVAL_MIN_SECS, 
 use crate::db::DbPool;
 use crate::services::auto_purge::AutoPurgeService;
 use crate::services::cover_staging;
+use crate::services::purge_covers::CoverRemoval;
 
 /// Spawn a background task that runs auto-purge on the cadence configured
 /// in `AppSettings::auto_purge_interval_seconds` (default 24 h, P2). The
@@ -34,6 +35,7 @@ pub fn spawn(
     settings: Arc<RwLock<AppSettings>>,
     covers_dir: PathBuf,
     maintenance: Arc<crate::services::maintenance::Maintenance>,
+    backup_guard: Arc<tokio::sync::Mutex<()>>,
 ) {
     tokio::spawn(async move {
         // Wait 1 minute before first run to avoid competing with startup purge.
@@ -47,7 +49,8 @@ pub fn spawn(
 
         loop {
             interval.tick().await;
-            run_once(&pool, &covers_dir, &maintenance).await;
+            let covers = CoverRemoval::new(covers_dir.clone(), backup_guard.clone());
+            run_once(&pool, &covers, &maintenance).await;
 
             // Pick up live settings changes for next cycle. `interval()` does
             // not expose a setter, so we just re-create it when the value
@@ -75,16 +78,22 @@ pub fn spawn(
 /// Story 19-8 review (pass 1) — one scheduled pass: skipped (`false`)
 /// while a restore runs; otherwise run holding the maintenance gate, so a
 /// restore waits for it.
+///
+/// Story 21-2 (D2): purged titles take their cover file with them
+/// (`covers`: the folder and the backup guard). The purge runs in a write
+/// scope of `maintenance`, so no file is removed once a restore asked for
+/// the gate.
 pub async fn run_once(
     pool: &DbPool,
-    covers_dir: &Path,
-    maintenance: &crate::services::maintenance::Maintenance,
+    covers: &CoverRemoval,
+    maintenance: &Arc<crate::services::maintenance::Maintenance>,
 ) -> bool {
     let Some(admission) = maintenance.enter() else {
         tracing::info!("Auto-purge skipped: a restore is running; the next tick does it");
         return false;
     };
-    match AutoPurgeService::run_purge(pool).await {
+    let outcome = crate::services::maintenance::scoped(maintenance, AutoPurgeService::run_purge(pool, Some(covers))).await;
+    match outcome {
         Ok(stats) => {
             tracing::info!(
                 tables_attempted = stats.tables_attempted,
@@ -92,6 +101,9 @@ pub async fn run_once(
                 tables_errored = stats.tables_errored,
                 rows_deleted = stats.rows_deleted,
                 errors = stats.errors.len(),
+                covers_removed = stats.covers.removed,
+                covers_skipped = stats.covers.skipped,
+                covers_failed = stats.covers.failed,
                 "Auto-purge completed"
             );
 
@@ -107,7 +119,7 @@ pub async fn run_once(
             // Task continues; will retry on next scheduled time.
         }
     }
-    purge_cover_staging(pool, covers_dir).await;
+    purge_cover_staging(pool, &covers.covers_dir).await;
     drop(admission);
     true
 }
@@ -162,10 +174,11 @@ mod tests {
     async fn a_pass_is_skipped_while_a_restore_runs(pool: DbPool) {
         let m = std::sync::Arc::new(crate::services::maintenance::Maintenance::new());
         let tmp = tempfile::tempdir().unwrap();
+        let covers = CoverRemoval::new(tmp.path().to_path_buf(), Arc::new(tokio::sync::Mutex::new(())));
         let on = m.begin(Duration::from_secs(1)).await.unwrap();
-        assert!(!run_once(&pool, tmp.path(), &m).await, "skipped while active");
+        assert!(!run_once(&pool, &covers, &m).await, "skipped while active");
         drop(on);
-        assert!(run_once(&pool, tmp.path(), &m).await, "runs once the restore ended");
+        assert!(run_once(&pool, &covers, &m).await, "runs once the restore ended");
     }
 
     /// Issue #75: a stale or SQL-inserted value larger than

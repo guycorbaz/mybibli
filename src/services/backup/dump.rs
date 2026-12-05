@@ -153,6 +153,10 @@ pub struct DumpStats {
     pub rows: BTreeMap<String, u64>,
     /// Highest `_sqlx_migrations.version`.
     pub last_migration: Option<i64>,
+    /// Story 21-2 (D3): the highest `titles.id` the snapshot knows (Trash
+    /// included, like the dump); `None` when it holds no title. Only the
+    /// covers of these titles are archived.
+    pub max_title_id: Option<u64>,
 }
 
 /// The dump header.
@@ -275,6 +279,13 @@ pub async fn dump_tables<W: Write>(
             .fetch_one(&mut *conn)
             .await?;
         stats.last_migration = v;
+    }
+    if specs.iter().any(|s| s.name == "titles") {
+        // D3: read inside the snapshot, every row (the dump keeps the Trash).
+        let (max,): (Option<i64>,) = sqlx::query_as("SELECT CAST(MAX(id) AS SIGNED) FROM titles")
+            .fetch_one(&mut *conn)
+            .await?;
+        stats.max_title_id = max.and_then(|m| u64::try_from(m).ok());
     }
     Ok(stats)
 }

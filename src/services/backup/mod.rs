@@ -414,7 +414,7 @@ async fn probe_unchanged(pool: &DbPool, cfg: &BackupConfig) -> Result<bool, Back
     // give it back to the pool.
     conn.close_on_drop();
     let mut sink = archive::HashingWriter::new(std::io::sink());
-    dump::write_dump(&mut conn, &mut sink).await?;
+    let stats = dump::write_dump(&mut conn, &mut sink).await?;
     drop(conn);
     let (_, sql_digest) = sink.finish();
 
@@ -425,6 +425,8 @@ async fn probe_unchanged(pool: &DbPool, cfg: &BackupConfig) -> Result<bool, Back
     })
     .await
     .map_err(|e| BackupError::Io(format!("listing task ended abnormally: {e}")))??;
+    // Story 21-2 (D3): the same covers the writer would archive.
+    let cover_list = covers::known_to_snapshot(cover_list, stats.max_title_id);
     let current = fingerprint::Fingerprint::new(sql_digest.sha256, &cover_list);
     let own = listing::own_backups(&entries, &instance_id);
     let newest = listing::newest_at_or_before(&own, Utc::now());
@@ -483,10 +485,19 @@ async fn run(
     drop(sql_file);
 
     // 2. Covers are listed after the dump (D3), in a blocking task (one
-    //    `stat` per cover; story 19-7 review, #729 L3).
+    //    `stat` per cover; story 19-7 review, #729 L3). Story 21-2 (D3):
+    //    only the covers of titles the snapshot knows (`id <= MAX(id)` read
+    //    inside it); a cover downloaded meanwhile goes into the next backup.
     let covers_dir = cfg.covers_dir.clone();
-    let cover_list =
+    let listed =
         blocking("cover listing", move || Ok(covers::list_covers(&covers_dir)?)).await?;
+    let cover_list = covers::known_to_snapshot(listed, stats.max_title_id);
+    if cover_list.after_snapshot > 0 {
+        tracing::info!(
+            covers = cover_list.after_snapshot,
+            "Backup: covers of titles created after the snapshot are left for the next backup"
+        );
+    }
     let fingerprint = fingerprint::Fingerprint::new(sql_digest.sha256.clone(), &cover_list);
 
     // 3. The archive, in a blocking task (tar + gzip are synchronous).

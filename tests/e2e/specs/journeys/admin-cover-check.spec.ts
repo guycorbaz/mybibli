@@ -2,10 +2,13 @@
  * Story 19-9 E2E (#658, AC7) — the cover check and its repair.
  *
  * Real journey from a blank browser (loginAs admin): the spec makes an
- * orphan cover file of its own with existing flows only — a title of its
- * own ISBN (specIsbn("KC", 1)), a cover uploaded on its page, the title
- * deleted, then permanently deleted from the Trash (D13: the purge leaves
- * the file, named after the title id). Admin → Backups → "Check covers"
+ * orphan cover file of its own — a title of its own ISBN
+ * (specIsbn("KC", 1)), a cover uploaded on its page, the title deleted,
+ * then permanently deleted from the Trash. Since story 21-2 (#744) the
+ * purge takes the cover file with it, so the orphan is then put back by
+ * hand in the container's covers folder (`docker exec`, as
+ * similar-titles.spec.ts reads the database): a file named after an id the
+ * database handed out, as a purge used to leave. Admin → Backups → "Check covers"
  * lists that file; "Repair…" opens the UX-DR8 modal; "Repair" deletes it
  * (one retry when a backup or restore holds the guard, D11 — parallel specs
  * write backups); a new check no longer lists it.
@@ -18,11 +21,13 @@
  * missing file cannot be made from the browser (the covers folder is inside
  * the container): tests/cover_consistency.rs covers it.
  */
+import { execFileSync } from "child_process";
 import { test, expect, type Page } from "@playwright/test";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import {
   deleteTitleFromPage,
+  purgeTitleFromTrash,
   scanTitleWithMetadata,
   uploadCoverByHand,
 } from "../../helpers/catalog";
@@ -34,29 +39,17 @@ const BUSY =
   /backup or a restore is already running|sauvegarde ou une restauration est déjà en cours|Sicherung oder eine Wiederherstellung|già in corso un backup o un ripristino/i;
 const REPAIRED = /Covers repaired|Couvertures réparées|Cover repariert|Copertine riparate/;
 
+/** The app container of the E2E stack (`docker compose` project `e2e`). */
+const APP_CONTAINER = "e2e-mybibli-1";
+
 /**
- * Permanently delete title `id` from the Trash (type-to-confirm modal).
- * The Trash lists the newest deletion first, and this spec runs alone after
- * every other test (`instance-cover-check`), so its title is on the first
- * page. Neither a direct `/admin/trash?…` navigation (it drops the filters)
- * nor the name search (#750: it answers 500) can narrow the list.
+ * Story 21-2 — put an orphan cover file `<id>.jpg` in the container's
+ * covers folder (a copy of title `from`'s cover): the purge no longer
+ * leaves one behind.
  */
-async function purgeTitle(page: Page, id: string, isbn: string): Promise<void> {
-  await page.goto("/admin?tab=trash");
-  const button = page.locator(`button[hx-get^="/admin/trash/titles/${id}/permanent-delete"]`);
-  await expect(button).toHaveCount(1, { timeout: 10000 });
-  const row = page.locator("tbody tr").filter({ has: button });
-  const name = ((await row.locator("td").first().textContent()) ?? "").trim();
-  expect(name).toContain(isbn);
-  await button.click();
-  const modal = page.locator("#modal-slot dialog[open]");
-  await expect(modal).toBeVisible({ timeout: 10000 });
-  await modal.locator('input[type="text"]').fill(name);
-  const confirm = modal.locator("[data-modal-confirm]");
-  await expect(confirm).toBeEnabled();
-  await confirm.click();
-  await expect(page.locator("#modal-slot dialog[open]")).toHaveCount(0, { timeout: 10000 });
-  await expect(page.locator(`button[hx-get^="/admin/trash/titles/${id}/permanent-delete"]`)).toHaveCount(0);
+function writeOrphanCover(from: string, id: string): void {
+  if (!/^\d+$/.test(from) || !/^\d+$/.test(id)) throw new Error(`not ids: ${from}, ${id}`);
+  execFileSync("docker", ["exec", APP_CONTAINER, "cp", `/tmp/test-covers/${from}.jpg`, `/tmp/test-covers/${id}.jpg`]);
 }
 
 /** Press "Check covers" on the Backups tab; the result region. */
@@ -87,9 +80,10 @@ test.describe("Story 19-9 — cover check and repair", () => {
     const id = await scanTitleWithMetadata(page, isbn);
     await uploadCoverByHand(page, id);
     await deleteTitleFromPage(page, id);
-    await purgeTitle(page, id, isbn);
+    await purgeTitleFromTrash(page, id, isbn);
+    writeOrphanCover(kept, id);
 
-    // The check lists the file the purge left behind (D13). Two tabs check:
+    // The check lists the orphan file. Two tabs check:
     // the second repairs, the first keeps its stale list for Rule #21.
     const own = `${id}.jpg · `;
     await page.goto("/admin?tab=backups");

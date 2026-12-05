@@ -282,8 +282,11 @@ async fn main() {
     if skip_startup_purge {
         tracing::info!("Startup purge skipped (MYBIBLI_SKIP_STARTUP_PURGE set)");
     } else {
-        // Run startup auto-purge (blocking, bounded by item count).
-        match auto_purge::AutoPurgeService::run_purge(&pool).await {
+        // Run startup auto-purge (blocking, bounded by item count). Story
+        // 21-2 (D2): purged titles take their cover file with them; no
+        // backup runs yet, the backup config's guard is simply free.
+        let covers = mybibli::services::purge_covers::CoverRemoval::of_backup(&backup);
+        match auto_purge::AutoPurgeService::run_purge(&pool, Some(&covers)).await {
             Ok(stats) => {
                 tracing::info!(
                     tables_attempted = stats.tables_attempted,
@@ -291,6 +294,9 @@ async fn main() {
                     tables_errored = stats.tables_errored,
                     rows_deleted = stats.rows_deleted,
                     errors = stats.errors.len(),
+                    covers_removed = stats.covers.removed,
+                    covers_skipped = stats.covers.skipped,
+                    covers_failed = stats.covers.failed,
                     "Startup auto-purge completed"
                 );
                 if !stats.errors.is_empty() {
@@ -526,6 +532,7 @@ async fn main() {
         state.settings.clone(),
         state.covers_dir.clone(),
         state.backup.maintenance.clone(),
+        state.backup.guard.clone(),
     );
 
     // Story 19-7 (#657, D2): automatic backups. After a 10-minute warm-up,

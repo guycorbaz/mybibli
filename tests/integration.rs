@@ -91,6 +91,7 @@ mod proposal_volume_value;
 mod proposals_access;
 mod proposals_page;
 mod proposals_service;
+mod purge_covers;
 mod reset_admin;
 mod return_loan_modal;
 mod role_gating;

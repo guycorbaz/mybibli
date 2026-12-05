@@ -477,7 +477,7 @@ async fn auto_purge_drains_old_tomes_and_series(pool: DbPool) {
         .await
         .unwrap();
     }
-    let stats = mybibli::services::auto_purge::AutoPurgeService::run_purge(&pool)
+    let stats = mybibli::services::auto_purge::AutoPurgeService::run_purge(&pool, None)
         .await
         .unwrap();
     assert!(stats.errors.is_empty(), "{:?}", stats.errors);

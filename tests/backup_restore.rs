@@ -595,11 +595,13 @@ async fn a_load_failure_puts_the_library_back_from_the_safety_backup(pool: DbPoo
     let fx = fixture(&pool, "restore_admin_fail").await;
     seed(&pool, &fx.f.covers()).await;
     let good = write_backup(&pool, &fx.state.backup).await.unwrap();
-    sqlx::query("INSERT INTO titles (title, media_type, genre_id) VALUES ('Rollback — current', 'book', (SELECT MIN(id) FROM genres))")
+    let current = sqlx::query("INSERT INTO titles (title, media_type, genre_id) VALUES ('Rollback — current', 'book', (SELECT MIN(id) FROM genres))")
         .execute(&pool)
         .await
-        .unwrap();
-    std::fs::write(fx.f.covers().join("5.jpg"), b"current cover").unwrap();
+        .unwrap()
+        .last_insert_id();
+    // Story 21-2 (D3): the cover of that title, so the safety backup keeps it.
+    std::fs::write(fx.f.covers().join(format!("{current}.jpg")), b"current cover").unwrap();
     let before = library_state(&pool, CHANGED_BY_A_RESTORE).await;
     let covers_before = names_in(&fx.f.covers());
 

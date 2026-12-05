@@ -993,6 +993,8 @@ admin:
     note_pending: "ein Cover-Vorschlag steht aus: nehmen Sie ihn an, um ein Cover einzurichten"
     unmounted: "%{missing} der %{total} Cover, die die Bibliothek verwendet, fehlen in %{path}. Das sieht nach einem nicht eingebundenen Cover-Ordner aus, daher repariert mybibli nichts. Prüfen Sie das Cover-Volume der Installation (siehe Handbuch) und prüfen Sie dann erneut."
     another_database: "%{count} Cover-Dateien tragen eine Nummer, die diese Datenbank nie einem Titel gegeben hat. Das sieht nach einer Datenbank aus, die nicht zu diesem Ordner gehört, daher löscht mybibli nichts. Prüfen Sie die Datenbank der Installation (siehe Handbuch) und prüfen Sie dann erneut."
+    # Story 21-2 (D4, #752): the next title id could not be read.
+    next_id_unreadable: "mybibli konnte die nächste Titelnummer der Datenbank nicht lesen und kann daher nicht feststellen, ob diese %{count} Dateien zu dieser Bibliothek gehören. Es wird keine Reparatur angeboten. Führen Sie die Prüfung erneut aus; wenn das Problem bestehen bleibt, sehen Sie im Anwendungsprotokoll nach."
     repair_open: "Reparieren…"
     repair:
       title: "Die Cover reparieren?"
