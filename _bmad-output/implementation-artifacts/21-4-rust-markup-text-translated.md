@@ -96,3 +96,7 @@ Claude Opus 5.5 (`claude-opus-5-5`).
 
 1. `error.page_title` approved: EN "Error %{code}", FR "Erreur %{code}" (DE / IT as drafted); the link reuses `nav.home`.
 2. UPC and ISBN stay untranslated (code-type names): the two allowlist entries are approved.
+
+### Review pass 1 (2026-12-05)
+
+Independent reviewer: no Medium or High. Lows fixed: (L1) the check now reads the text before a string's first tag as a text node (`"{n} vol</span>"`), with a unit case; (L2) an allowlist entry covers its one text node (excerpt with interpolations as `{…}` compared to the reported node), no longer the whole literal — a new untranslated node beside "UPC" would fail (unit case); (L4) the stray blank line in `routes/home.rs`. Noted: `src/templates_audit.rs` is ~1 850 lines; story 21-8 adds a check there and should split it before 2 000 (Rule #12). The tree count was already hidden at zero before this story. Gates after the fixes: `templates_audit` 30 passed.

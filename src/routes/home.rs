@@ -997,7 +997,6 @@ pub(crate) fn resolve_genre_placeholder(items: &mut [SearchResult], loc: &str) {
     }
 }
 
-
 /// CR #265 — reshape raw `GenreStat` rows into a donut payload:
 /// visible slices (>=5% of `total_active_titles`) plus an optional
 /// rolled-up "Other" bucket (strictly <5%). The visible slices keep

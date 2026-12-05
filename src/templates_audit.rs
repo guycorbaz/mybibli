@@ -581,9 +581,14 @@ fn format_text_node_hits(literal: &str, raw: bool) -> Vec<String> {
     }
     let word = Regex::new(r"\p{L}{2,}").unwrap();
     let mut hits = Vec::new();
-    for (at, _) in s.match_indices('>') {
+    // The text before the first tag is a text node too (`"{n} vol</span>"`),
+    // then every text after a `>`.
+    let lead = &s[..s.find('<').unwrap_or(s.len())];
+    let after_tags = s.match_indices('>').map(|(at, _)| {
         let rest = &s[at + 1..];
-        let node = &rest[..rest.find('<').unwrap_or(rest.len())];
+        &rest[..rest.find('<').unwrap_or(rest.len())]
+    });
+    for node in std::iter::once(lead).chain(after_tags) {
         if node.contains('\u{1}') && word.is_match(node) {
             hits.push(node.trim().replace('\u{1}', "{…}"));
         }
@@ -618,14 +623,18 @@ fn format_text_violations(
     hits: &[(String, usize, String, String)],
     allowlist: &[(&str, &str)],
 ) -> Vec<String> {
+    // An entry covers one text node, not the whole literal: its excerpt,
+    // interpolations written `{…}`, is the node the check reports.
+    let as_node = |ex: &str| Regex::new(r"\{[^{}]*\}").unwrap().replace_all(ex, "{…}").into_owned();
+    let covers = |p: &str, ex: &str, path: &str, node: &str| p == path && as_node(ex) == node;
     let mut violations = Vec::new();
-    for (path, line, lit, node) in hits {
-        if !allowlist.iter().any(|(p, ex)| p == path && lit.contains(ex)) {
+    for (path, line, _, node) in hits {
+        if !allowlist.iter().any(|(p, ex)| covers(p, ex, path, node)) {
             violations.push(format!("  {path}:{line}: text node `{node}`"));
         }
     }
     for (p, ex) in allowlist {
-        if !hits.iter().any(|(path, _, lit, _)| path == p && lit.contains(ex)) {
+        if !hits.iter().any(|(path, _, _, node)| covers(p, ex, path, node)) {
             violations.push(format!("  {p}: allowlisted `{ex}`, none found — remove the stale entry"));
         }
     }
@@ -658,6 +667,8 @@ fn rust_markup_text_is_localized() {
 
 #[test]
 fn format_text_check_refuses_literal_words_and_accepts_translated_text() {
+    let lead = format_text_hits_in(r#"fn f(n: u64) -> String { format!("{n} vol</span>") }"#);
+    assert_eq!(lead.len(), 1, "the text before the first tag is read: {lead:?}");
     let planted = r#"fn f(n: u64) -> String { format!("<span>{n} vol</span>") }"#;
     let hits = format_text_hits_in(planted);
     assert_eq!(hits.len(), 1, "{hits:?}");
@@ -703,6 +714,12 @@ fn format_text_allowlist_covers_listed_sites_and_flags_stale_entries() {
     let other_file = format_text_violations(&hits, &[("src/routes/y.rs", "{n} vol")]);
     assert_eq!(other_file.len(), 2, "wrong file: the hit fails and the entry is stale: {other_file:?}");
     assert_eq!(format_text_violations(&[], &[("src/routes/x.rs", "{n} vol")]).len(), 1);
+    // An entry covers its node only: another node of the same literal fails.
+    let two = vec![
+        hits[0].clone(),
+        ("src/routes/x.rs".to_string(), 12, "<span>{n} vol</span>".to_string(), "{…} boutons".to_string()),
+    ];
+    assert_eq!(format_text_violations(&two, &[("src/routes/x.rs", "{n} vol")]).len(), 1);
 }
 
 #[test]
