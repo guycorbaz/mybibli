@@ -39,7 +39,10 @@ fn mode_of(path: &std::path::Path) -> u32 {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn a_backup_writes_one_private_archive_and_its_sidecar(pool: DbPool) {
-    seed_title(&pool, "Backup — première entrée").await;
+    // Story 21-2 (D3): only covers of titles the dump's snapshot knows are
+    // archived — the title is number 17, so 17.jpg and 3.jpg go, 18.jpg not.
+    sqlx::query("ALTER TABLE titles AUTO_INCREMENT = 17").execute(&pool).await.unwrap();
+    assert_eq!(seed_title(&pool, "Backup — première entrée").await, 17);
     sqlx::query("INSERT INTO contributors (name) VALUES ('Backup contributor')")
         .execute(&pool)
         .await
@@ -47,6 +50,7 @@ async fn a_backup_writes_one_private_archive_and_its_sidecar(pool: DbPool) {
     let f = Folders::new();
     std::fs::write(f.covers().join("17.jpg"), b"cover seventeen").unwrap();
     std::fs::write(f.covers().join("3.jpg"), b"cover three").unwrap();
+    std::fs::write(f.covers().join("18.jpg"), b"a title created during the backup").unwrap();
     std::fs::create_dir(f.covers().join(".staging")).unwrap();
     std::fs::write(
         f.covers().join(".staging/0123456789abcdef0123456789abcdef.jpg"),

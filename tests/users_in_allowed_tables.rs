@@ -150,7 +150,7 @@ async fn auto_purge_hard_deletes_soft_deleted_users_after_30_days(pool: MySqlPoo
     .await
     .expect("insert 31-day-old soft-deleted user");
 
-    let stats = AutoPurgeService::run_purge(&pool)
+    let stats = AutoPurgeService::run_purge(&pool, None)
         .await
         .expect("run_purge cleanly");
 
@@ -172,7 +172,7 @@ async fn auto_purge_hard_deletes_soft_deleted_users_after_30_days(pool: MySqlPoo
 async fn auto_purge_does_not_touch_system_user(pool: MySqlPool) {
     // SYSTEM row has deleted_at IS NULL, so the auto-purge predicate
     // (`deleted_at < NOW() - 30 DAY`) must NEVER match it.
-    AutoPurgeService::run_purge(&pool)
+    AutoPurgeService::run_purge(&pool, None)
         .await
         .expect("run_purge cleanly");
 

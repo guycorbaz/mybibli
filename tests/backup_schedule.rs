@@ -100,8 +100,11 @@ async fn a_title_edit_between_two_checks_writes_again(pool: DbPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn a_cover_rewritten_with_the_same_size_writes_again(pool: DbPool) {
+    // Story 21-2 (D3): a cover is archived (and fingerprinted) only when its
+    // title is in the dump.
+    let id = seed_title(&pool, "A title with a cover").await;
     let f = Folders::new();
-    let cover = f.covers().join("7.jpg");
+    let cover = f.covers().join(format!("{id}.jpg"));
     std::fs::write(&cover, b"aaaa").unwrap();
     let first = UNIX_EPOCH + StdDuration::from_secs(1_800_000_000);
     std::fs::File::options().write(true).open(&cover).unwrap().set_modified(first).unwrap();

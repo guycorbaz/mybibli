@@ -4,6 +4,7 @@ use serde_json::json;
 use crate::db::DbPool;
 use crate::error::AppError;
 use crate::models::admin_audit::AdminAuditModel;
+use crate::services::purge_covers::{CoverCounts, CoverRemoval, remove_covers};
 
 /// Maximum number of LIMIT-bounded DELETE batches to issue per table during a
 /// single purge run. Each batch deletes up to 10 000 rows; with the cap at 100
@@ -101,6 +102,9 @@ pub struct PurgeStats {
     /// Recorded into `admin_audit.details` per Story 8-7 AC3 + Patch P10.
     pub per_table: HashMap<String, u64>,
     pub errors: Vec<String>,
+    /// Story 21-2 (D2): the cover files of purged titles — removed, skipped
+    /// (backup guard held, restore starting) and failed.
+    pub covers: CoverCounts,
 }
 
 impl PurgeStats {
@@ -153,7 +157,11 @@ impl AutoPurgeService {
     /// After all tables are processed an `admin_audit` row is written with
     /// per-table counts (Story 8-7 P1 — moved from caller into the service so
     /// startup + scheduler share the same audit path).
-    pub async fn run_purge(pool: &DbPool) -> Result<PurgeStats, AppError> {
+    ///
+    /// Story 21-2 (D2): with `covers`, the cover file of every purged title
+    /// is removed after its batch commits ([`remove_covers`]: own shape,
+    /// backup guard tried, never fails the purge). `None` touches no file.
+    pub async fn run_purge(pool: &DbPool, covers: Option<&CoverRemoval>) -> Result<PurgeStats, AppError> {
         let mut stats = PurgeStats::default();
 
         for table in PURGE_DELETION_ORDER {
@@ -169,6 +177,7 @@ impl AutoPurgeService {
 
             loop {
                 iterations += 1;
+                let mut purged_ids: Vec<u64> = Vec::new();
 
                 let mut tx = match pool.begin().await {
                     Ok(tx) => tx,
@@ -225,16 +234,33 @@ impl AutoPurgeService {
                 }
 
                 // Hard-delete rows older than 30 days, bounded per batch so the
-                // implicit row-locks don't block concurrent writers.
-                let result = sqlx::query(&format!(
-                    "DELETE FROM {} WHERE deleted_at IS NOT NULL AND deleted_at < NOW() - INTERVAL 30 DAY LIMIT {}",
-                    table, DELETE_BATCH_SIZE
-                ))
-                .execute(&mut *tx)
-                .await;
+                // implicit row-locks don't block concurrent writers. Story
+                // 21-2 (D2, AC2): the `titles` batches return the purged ids
+                // (`DELETE … LIMIT n RETURNING`, MariaDB ≥ 10.0.5) so their
+                // cover files can go after the commit — no second read.
+                let result = if *table == "titles" {
+                    sqlx::query_scalar::<_, i64>(&format!(
+                        "DELETE FROM titles WHERE deleted_at IS NOT NULL AND deleted_at < NOW() - INTERVAL 30 DAY LIMIT {} RETURNING CAST(id AS SIGNED)",
+                        DELETE_BATCH_SIZE
+                    ))
+                    .fetch_all(&mut *tx)
+                    .await
+                    .map(|ids| {
+                        purged_ids = ids.into_iter().filter_map(|id| u64::try_from(id).ok()).collect();
+                        purged_ids.len() as u64
+                    })
+                } else {
+                    sqlx::query(&format!(
+                        "DELETE FROM {} WHERE deleted_at IS NOT NULL AND deleted_at < NOW() - INTERVAL 30 DAY LIMIT {}",
+                        table, DELETE_BATCH_SIZE
+                    ))
+                    .execute(&mut *tx)
+                    .await
+                    .map(|r| r.rows_affected())
+                };
 
                 let rows_affected = match result {
-                    Ok(r) => r.rows_affected(),
+                    Ok(n) => n,
                     Err(e) => {
                         let msg = format!("FK violation or error in {} (batch {}, {} rows already committed): {}", table, iterations, table_total, e);
                         tracing::error!("{}", msg);
@@ -256,6 +282,12 @@ impl AutoPurgeService {
                 }
 
                 table_total += rows_affected;
+
+                // D2: the cover files of the titles this batch purged, now
+                // that the batch is committed (a rollback removed nothing).
+                if let Some(covers) = covers {
+                    stats.covers.merge(remove_covers(covers, &purged_ids).await);
+                }
 
                 if rows_affected > 0 {
                     tracing::info!(
@@ -370,6 +402,10 @@ impl AutoPurgeService {
             "rows_deleted": stats.rows_deleted,
             "errors_count": stats.errors.len(),
             "per_table": per_table_json,
+            // Story 21-2 (D2): the cover files of the purged titles.
+            "covers_removed": stats.covers.removed,
+            "covers_skipped": stats.covers.skipped,
+            "covers_failed": stats.covers.failed,
         });
 
         // Issue #68: attribute the row to the dedicated SYSTEM user
@@ -452,7 +488,7 @@ mod tests {
             .execute(&pool)
             .await?;
 
-        let stats = AutoPurgeService::run_purge(&pool).await?;
+        let stats = AutoPurgeService::run_purge(&pool, None).await?;
         assert_eq!(stats.rows_deleted, 0, "No rows should be purged (less than 30 days old)");
         assert!(stats.errors.is_empty());
 
@@ -468,7 +504,7 @@ mod tests {
             .execute(&pool)
             .await?;
 
-        let stats = AutoPurgeService::run_purge(&pool).await?;
+        let stats = AutoPurgeService::run_purge(&pool, None).await?;
         assert_eq!(stats.rows_deleted, 1, "Should purge 31-day-old row");
         assert!(stats.errors.is_empty());
 
@@ -495,7 +531,7 @@ mod tests {
             .execute(&pool)
             .await?;
 
-        let stats = AutoPurgeService::run_purge(&pool).await?;
+        let stats = AutoPurgeService::run_purge(&pool, None).await?;
         assert_eq!(stats.rows_deleted, 1, "Should purge only 31-day-old row");
 
         let check_29d = sqlx::query("SELECT id FROM titles WHERE title = '29 Day Delete'")
@@ -541,7 +577,7 @@ mod tests {
         .execute(&pool)
         .await?;
 
-        let stats = AutoPurgeService::run_purge(&pool).await?;
+        let stats = AutoPurgeService::run_purge(&pool, None).await?;
         assert!(
             stats.errors.is_empty(),
             "purge should not error on FK-ordered children, got: {:?}",
@@ -606,7 +642,7 @@ mod tests {
             .execute(&pool)
             .await?;
 
-        let stats = AutoPurgeService::run_purge(&pool).await?;
+        let stats = AutoPurgeService::run_purge(&pool, None).await?;
         assert!(
             stats.errors.is_empty(),
             "purge must not FK-error on a doomed user with live sessions, got: {:?}",
@@ -655,7 +691,7 @@ mod tests {
             .execute(&pool)
             .await?;
 
-        let stats = AutoPurgeService::run_purge(&pool).await?;
+        let stats = AutoPurgeService::run_purge(&pool, None).await?;
         assert!(stats.errors.is_empty(), "got: {:?}", stats.errors);
 
         let user_left: Option<u64> = sqlx::query_scalar("SELECT id FROM users WHERE id = ?")
@@ -689,6 +725,7 @@ mod tests {
             rows_deleted: 10,
             per_table,
             errors: vec![],
+            covers: CoverCounts::default(),
         };
 
         AutoPurgeService::record_purge_audit(&pool, &stats).await?;
@@ -712,7 +749,7 @@ mod tests {
             .execute(&pool)
             .await?;
 
-        let stats = AutoPurgeService::run_purge(&pool).await?;
+        let stats = AutoPurgeService::run_purge(&pool, None).await?;
         assert!(stats.rows_deleted >= 1);
         assert_eq!(stats.per_table.get("titles").copied().unwrap_or(0), 1);
 
@@ -741,7 +778,7 @@ mod tests {
     ) -> Result<(), Box<dyn std::error::Error>> {
         // Run with no stale rows anywhere — every whitelisted table should
         // still appear in per_table with a count of 0.
-        let stats = AutoPurgeService::run_purge(&pool).await?;
+        let stats = AutoPurgeService::run_purge(&pool, None).await?;
         assert_eq!(stats.rows_deleted, 0);
         for table in ALLOWED_TABLES {
             // Only tables that the runner visits via `deletion_order`
@@ -776,7 +813,7 @@ mod tests {
     async fn test_stats_counters_clean_run(
         pool: sqlx::Pool<sqlx::MySql>,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let stats = AutoPurgeService::run_purge(&pool).await?;
+        let stats = AutoPurgeService::run_purge(&pool, None).await?;
         assert_eq!(stats.tables_succeeded + stats.tables_errored, stats.tables_attempted);
         assert_eq!(stats.tables_errored, 0);
         // Backward-compat alias still resolves.

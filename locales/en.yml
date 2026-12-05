@@ -1008,6 +1008,8 @@ admin:
     note_pending: "a cover proposal is pending: accept it to install a cover"
     unmounted: "%{missing} of the %{total} covers the library uses are missing from %{path}. That looks like a covers folder that is not mounted, so mybibli will not repair anything. Check the covers volume of the installation (see the manual), then check again."
     another_database: "%{count} cover files carry a number this database never gave to a title. This looks like a database that is not this folder's; mybibli will therefore delete nothing. Check the installation's database (see the manual), then check again."
+    # Story 21-2 (D4, #752): the next title id could not be read.
+    next_id_unreadable: "mybibli could not read the database’s next title number, so it cannot tell whether these %{count} files belong to this library. No repair is offered. Run the check again; if this persists, look at the application log."
     repair_open: "Repair…"
     repair:
       title: "Repair the covers?"
@@ -1015,6 +1017,7 @@ admin:
       cancel: "Cancel"
       confirm: "Repair"
       done: "Covers repaired: %{deleted} files deleted, %{cleared} cover addresses cleared, %{queued} downloads queued."
+      interrupted: "The repair stopped on an error, written to the application log. Before it stopped: %{deleted} files deleted, %{cleared} cover addresses cleared, %{queued} downloads queued. Run the check again to see what is left to repair."
       skipped: "%{skipped} items had changed since the check and were left alone."
       failed: "%{failed} files could not be deleted: mybibli cannot write in the covers folder %{path}. Give the container's user write access to that folder (see the manual), then check again."
       stopped: "The repair stopped because a restore started; %{left} items were not handled. Check again once the restore is over."

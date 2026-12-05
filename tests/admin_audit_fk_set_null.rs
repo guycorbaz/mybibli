@@ -123,7 +123,7 @@ async fn audit_row_survives_user_hard_delete(pool: MySqlPool) {
 async fn auto_purge_audit_details_carry_system_attribution(pool: MySqlPool) {
     use mybibli::services::auto_purge::AutoPurgeService;
 
-    let stats = AutoPurgeService::run_purge(&pool)
+    let stats = AutoPurgeService::run_purge(&pool, None)
         .await
         .expect("run_purge cleanly on empty DB");
     // Empty DB: no rows to purge, but the audit row is still written.

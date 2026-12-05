@@ -1005,6 +1005,8 @@ admin:
     note_pending: "une proposition de couverture est en attente : acceptez-la pour installer une couverture"
     unmounted: "%{missing} des %{total} couvertures utilisées par la bibliothèque manquent dans %{path}. Cela ressemble à un dossier des couvertures non monté ; mybibli ne réparera donc rien. Vérifiez le volume des couvertures de l'installation (voir le manuel), puis contrôlez à nouveau."
     another_database: "%{count} fichiers de couverture portent un numéro que cette base de données n'a jamais attribué à un titre. Cela ressemble à une base de données qui n'est pas celle de ce dossier ; mybibli ne supprimera donc rien. Vérifiez la base de données de l'installation (voir le manuel), puis contrôlez à nouveau."
+    # Story 21-2 (D4, #752): the next title id could not be read.
+    next_id_unreadable: "mybibli n’a pas pu lire le prochain numéro de titre de la base : il ne peut donc pas savoir si ces %{count} fichiers appartiennent à cette bibliothèque. Aucune réparation n’est proposée. Relancez la vérification ; si le problème persiste, consultez le journal de l’application."
     repair_open: "Réparer…"
     repair:
       title: "Réparer les couvertures ?"
@@ -1012,6 +1014,7 @@ admin:
       cancel: "Annuler"
       confirm: "Réparer"
       done: "Couvertures réparées : %{deleted} fichiers supprimés, %{cleared} adresses de couverture effacées, %{queued} téléchargements mis en file."
+      interrupted: "La réparation s’est arrêtée sur une erreur, notée dans le journal de l’application. Avant l’arrêt : %{deleted} fichiers supprimés, %{cleared} adresses de couverture effacées, %{queued} téléchargements mis en file. Relancez le contrôle pour voir ce qui reste à réparer."
       skipped: "%{skipped} éléments avaient changé depuis le contrôle et ont été laissés tels quels."
       failed: "%{failed} fichiers n'ont pas pu être supprimés : mybibli ne peut pas écrire dans le dossier des couvertures %{path}. Donnez au compte du conteneur le droit d'y écrire (voir le manuel), puis contrôlez à nouveau."
       stopped: "La réparation s'est arrêtée parce qu'une restauration a commencé ; %{left} éléments n'ont pas été traités. Contrôlez à nouveau une fois la restauration terminée."

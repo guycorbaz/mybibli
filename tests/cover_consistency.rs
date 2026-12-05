@@ -528,8 +528,14 @@ async fn an_error_midway_still_writes_the_audit_row_with_the_counts(pool: DbPool
         .execute(&pool)
         .await
         .unwrap();
-    let (status, _) = fx.admin.post_form(&fx.app, "/admin/covers/repair", &items).await;
-    assert!(status.is_server_error(), "{status}");
+    let (status, body) = fx.admin.post_form(&fx.app, "/admin/covers/repair", &items).await;
+    // Story 21-2 (D4, #752): the result shows the error and the counts
+    // reached, then the refreshed check — not the pre-repair list.
+    assert_eq!(status, axum::http::StatusCode::OK, "{body}");
+    assert!(body.contains("La réparation s’est arrêtée sur une erreur"), "{body}");
+    assert!(body.contains("Avant l’arrêt : 1 fichiers supprimés"), "{body}");
+    assert!(!body.contains(&format!("{orphan}.jpg · ")), "the deleted orphan is no longer listed: {body}");
+    assert!(body.contains("id=\"admin-covers-status\""), "the status line is refreshed: {body}");
     assert!(!covers.join(format!("{orphan}.jpg")).exists(), "the orphan went first");
     assert_eq!(
         cover_of(&pool, live).await,

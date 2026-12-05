@@ -186,7 +186,7 @@ async fn auto_purge_hard_deletes_an_old_trashed_skill(pool: DbPool) {
         .execute(&pool)
         .await
         .unwrap();
-    let stats = mybibli::services::auto_purge::AutoPurgeService::run_purge(&pool)
+    let stats = mybibli::services::auto_purge::AutoPurgeService::run_purge(&pool, None)
         .await
         .unwrap();
     assert_eq!(stats.per_table.get("mcp_skills").copied(), Some(1));
