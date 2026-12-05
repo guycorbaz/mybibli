@@ -1,6 +1,6 @@
 # Story 21.6: A sturdier E2E suite (closes #760, #723, #713)
 
-Status: review
+Status: done
 
 ## Story
 
