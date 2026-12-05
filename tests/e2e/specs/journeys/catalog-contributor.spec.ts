@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import { captureEntityCounts } from "../../helpers/db-snapshot";
@@ -242,7 +243,7 @@ test.describe("Contributor Management", () => {
     // must land in #contributor-feedback, modal closes on 2xx response.
     await deleteBtn.click();
     await expect(page.locator("#modal-slot dialog[open]")).toBeVisible();
-    await page.locator("[data-modal-confirm]").click();
+    await confirmModal(page);
 
     // Step 5: Verify block message appears in feedback container
     const feedback = page.locator("#contributor-feedback");
@@ -282,7 +283,7 @@ test.describe("Contributor Management", () => {
     });
     await deleteBtn2.click();
     await expect(page.locator("#modal-slot dialog[open]")).toBeVisible();
-    await page.locator("[data-modal-confirm]").click();
+    await confirmModal(page);
 
     // Verify redirect to catalog
     await page.waitForURL("**/catalog", { timeout: 5000 });

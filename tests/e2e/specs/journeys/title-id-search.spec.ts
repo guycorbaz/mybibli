@@ -12,6 +12,7 @@
  * reaches.
  */
 import { test, expect, type Page } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import { simulateScan, simulateTyping } from "../../helpers/scanner";
@@ -58,7 +59,7 @@ test.describe("Story 17-5 — find a title by its id", () => {
     await page.locator("#title-delete-button").click();
     const dialog = page.locator("#modal-slot dialog[open]");
     await expect(dialog).toBeVisible({ timeout: 10000 });
-    await dialog.locator("[data-modal-confirm]").click();
+    await confirmModal(page, dialog);
     await page.waitForURL((url) => url.pathname === "/", { timeout: 10000 });
 
     await searchHome(page, `#${id}`);

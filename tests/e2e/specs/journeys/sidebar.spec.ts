@@ -23,6 +23,7 @@
  * blocks nothing elsewhere).
  */
 import { test, expect, Page, request as playwrightRequest } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { checkAccessibility } from "../../helpers/accessibility";
 import { simulateScan, waitForDuplicateScanWindow } from "../../helpers/scanner";
@@ -478,7 +479,7 @@ test.describe("Story 14-1 — the sidebar on wide screens", () => {
       await page.getByRole("button", { name: /^(Reject|Refuser|Ablehnen|Rifiuta)$/ }).click();
       const dialog = page.locator("#modal-slot dialog");
       await expect(dialog).toBeVisible();
-      await dialog.locator("[data-modal-confirm]").click();
+      await confirmModal(page, dialog);
       await expect(page.locator("#proposal-detail-body")).toHaveAttribute(
         "data-proposal-status",
         "rejected",

@@ -15,6 +15,7 @@
  */
 import { test, expect, Page } from "@playwright/test";
 import { loginAs, logout } from "../../helpers/auth";
+import { restoreUserLanguage } from "../../helpers/language";
 
 // Pin the browser `Accept-Language` to `fr` for the whole describe block so
 // the story-3 default (FR when no cookie is present) is exercised
@@ -58,6 +59,13 @@ test.describe("Story 7-3 — language toggle FR/EN", () => {
   // parallelism across three short tests at the price of a migration and one
   // more account to keep alive.
   test.describe.configure({ mode: "serial" });
+
+  // Story 21-6 (#760) — the FR baseline below is this spec's own: once it
+  // is done, the librarian goes back to the language the other specs
+  // expect (fresh context).
+  test.afterAll(async ({ browser }) => {
+    await restoreUserLanguage(browser, "librarian");
+  });
 
   // Ensure a clean `preferred_language` baseline BEFORE each authenticated
   // run — a prior aborted run may have left EN stored.

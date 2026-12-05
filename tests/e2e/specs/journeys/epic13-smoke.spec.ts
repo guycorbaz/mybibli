@@ -32,6 +32,7 @@
  * (its mock case is a fixed Google Books ISBN, shared with its own spec).
  */
 import { test, expect, request as playwrightRequest, type Page } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { revokeApiKey, createApiKey } from "../../helpers/api-keys";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
@@ -39,7 +40,7 @@ import { titleIdFromSkeleton } from "../../helpers/catalog";
 import { createLocation, createChildLocation, freeLcodePair } from "../../helpers/locations";
 import { createLabel } from "../../helpers/labels";
 import { mcpCallTool } from "../../helpers/mcp";
-import { acceptFromDetail } from "../../helpers/proposals";
+import { acceptFromDetail, proposalListRow } from "../../helpers/proposals";
 import { simulateScan } from "../../helpers/scanner";
 import { specVcode } from "../../helpers/vcode";
 
@@ -231,7 +232,7 @@ test.describe("Epic 13 smoke — catalogue corrections, end to end", () => {
     await expect(candidate).toContainText(otherIsbn);
     await candidate.click();
     await expect(page.locator("[data-move-confirmation]")).toContainText(vcode);
-    await dialog.locator("[data-modal-confirm]").click();
+    await confirmModal(page, dialog);
     await expect(page.locator(DIALOG)).toHaveCount(0);
     await expect(page.locator("#volume-title-row a")).toHaveAttribute(
       "href",
@@ -275,12 +276,11 @@ test.describe("Epic 13 smoke — catalogue corrections, end to end", () => {
       await agent.dispose();
     }
 
-    // Back as librarian: open it from the list and accept.
+    // Back as librarian: open it from the pending list (on whichever page
+    // holds it, #713) and accept.
     await page.context().clearCookies();
     await loginAs(page, "librarian");
-    await page.goto("/proposals?status=pending");
-    await page
-      .locator(`tr[data-proposal-id="${proposalId}"]`)
+    await (await proposalListRow(page, proposalId))
       .getByRole("link", { name: PROPOSAL_LINK(proposalId) })
       .click();
     await expect(page).toHaveURL(new RegExp(`/proposals/${proposalId}$`));

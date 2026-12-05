@@ -7,7 +7,7 @@ import {
   scanTitleAndVolume,
 } from "../../helpers/loans";
 import { titleIdFromSkeleton, volumeIdByLabel } from "../../helpers/catalog";
-import { specVcode } from "../../helpers/vcode";
+import { specVcode, slotName } from "../../helpers/vcode";
 
 // CR #300: per-test unique ISBNs — each test gets a fresh title so the
 // V-code scan never hits the phantom-volume confirmation modal.
@@ -34,13 +34,13 @@ test.describe("Loan Registration & Validation (Story 4-2)", () => {
   test("register a loan → verify loan appears in list", async ({ page }) => {
     const vcode = specVcode("LN", 0);
     await scanTitleAndVolume(page, specIsbn("LN", 3), vcode);
-    await createBorrower(page, "LN-Loan Test Borrower");
-    await createLoan(page, vcode, "LN-Loan Test Borrower");
+    await createBorrower(page, slotName("LN-Loan Test Borrower"));
+    await createLoan(page, vcode, slotName("LN-Loan Test Borrower"));
 
     // createLoan leaves the page on /loans with the row asserted. Double-check
     // the row also shows the borrower name.
     await expect(page.locator("#loans-table-body")).toContainText(
-      "LN-Loan Test Borrower",
+      slotName("LN-Loan Test Borrower"),
     );
   });
 
@@ -83,7 +83,7 @@ test.describe("Loan Registration & Validation (Story 4-2)", () => {
     );
 
     // Create a borrower for the loan attempt
-    await createBorrower(page, "LN-NonLoanable Borrower");
+    await createBorrower(page, slotName("LN-NonLoanable Borrower"));
 
     // Attempt to lend the non-loanable volume — should be blocked
     await page.goto("/loans");
@@ -93,7 +93,7 @@ test.describe("Loan Registration & Validation (Story 4-2)", () => {
     await page.waitForSelector("#borrower-dropdown div", { timeout: 5000 });
     const match = page
       .locator("#borrower-dropdown div")
-      .filter({ hasText: "LN-NonLoanable Borrower" });
+      .filter({ hasText: slotName("LN-NonLoanable Borrower") });
     await expect(match.first()).toBeVisible({ timeout: 3000 });
     await match.first().click();
     await page.waitForFunction(
@@ -115,7 +115,7 @@ test.describe("Loan Registration & Validation (Story 4-2)", () => {
   test("attempt to lend volume already on loan → verify error", async ({ page }) => {
     const vcode = specVcode("LN", 2);
     await scanTitleAndVolume(page, specIsbn("LN", 5), vcode);
-    await createBorrower(page, "LN-Double Loan Borrower");
+    await createBorrower(page, slotName("LN-Double Loan Borrower"));
 
     // Register first loan (idempotent — may already be on loan from a prior
     // partial run if the DB wasn't wiped, but the assertion accepts both)
@@ -126,7 +126,7 @@ test.describe("Loan Registration & Validation (Story 4-2)", () => {
     await page.waitForSelector("#borrower-dropdown div", { timeout: 5000 });
     const match1 = page
       .locator("#borrower-dropdown div")
-      .filter({ hasText: "LN-Double Loan Borrower" });
+      .filter({ hasText: slotName("LN-Double Loan Borrower") });
     await expect(match1.first()).toBeVisible({ timeout: 3000 });
     await match1.first().click();
     await page.waitForFunction(
@@ -149,7 +149,7 @@ test.describe("Loan Registration & Validation (Story 4-2)", () => {
     await page.waitForSelector("#borrower-dropdown div", { timeout: 5000 });
     const match2 = page
       .locator("#borrower-dropdown div")
-      .filter({ hasText: "LN-Double Loan Borrower" });
+      .filter({ hasText: slotName("LN-Double Loan Borrower") });
     await expect(match2.first()).toBeVisible({ timeout: 3000 });
     await match2.first().click();
     await page.waitForFunction(
@@ -203,12 +203,12 @@ test.describe("Loan Registration & Validation (Story 4-2)", () => {
     // Create the loan chain via canonical helpers
     const vcode = specVcode("LN", 3);
     await scanTitleAndVolume(page, specIsbn("LN", 6), vcode);
-    await createBorrower(page, "LN-Smoke Loan Borrower");
-    await createLoan(page, vcode, "LN-Smoke Loan Borrower");
+    await createBorrower(page, slotName("LN-Smoke Loan Borrower"));
+    await createLoan(page, vcode, slotName("LN-Smoke Loan Borrower"));
 
     // Verify in list — createLoan already asserts the row; double-check borrower
     await expect(page.locator("#loans-table-body")).toContainText(
-      "LN-Smoke Loan Borrower",
+      slotName("LN-Smoke Loan Borrower"),
     );
   });
 
@@ -218,8 +218,8 @@ test.describe("Loan Registration & Validation (Story 4-2)", () => {
   test("regression: loans page renders with active loan (TIMESTAMP fix)", async ({ page }) => {
     const vcode = specVcode("LN", 4);
     await scanTitleAndVolume(page, specIsbn("LN", 7), vcode);
-    await createBorrower(page, "LN-TIMESTAMP Borrower");
-    await createLoan(page, vcode, "LN-TIMESTAMP Borrower");
+    await createBorrower(page, slotName("LN-TIMESTAMP Borrower"));
+    await createLoan(page, vcode, slotName("LN-TIMESTAMP Borrower"));
 
     // Verify the page rendered fully (not a 500 error page) with borrower and
     // duration columns — this is what the TIMESTAMP decoding regression check
@@ -228,7 +228,7 @@ test.describe("Loan Registration & Validation (Story 4-2)", () => {
       timeout: 5000,
     });
     await expect(page.locator("#loans-table-body")).toContainText(
-      "LN-TIMESTAMP Borrower",
+      slotName("LN-TIMESTAMP Borrower"),
     );
     // Duration column: must contain a number + days/jours, proving TIMESTAMP decoded
     await expect(page.locator("#loans-table-body")).toContainText(/\d+ days|\d+ jours/i);

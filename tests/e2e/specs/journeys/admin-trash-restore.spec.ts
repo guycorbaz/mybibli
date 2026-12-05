@@ -1,4 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { borrowerIdByName, createBorrower } from "../../helpers/loans";
 import { expectHtmxProcessed } from "../../helpers/htmx";
@@ -26,7 +27,7 @@ async function seedDeletedBorrower(page: Page, slug: string): Promise<string> {
   await expect(page.locator("#modal-slot dialog[open]")).toBeVisible({
     timeout: 5000,
   });
-  await page.locator("[data-modal-confirm]").click();
+  await confirmModal(page);
   await page.waitForURL("**/borrowers", { timeout: 10000 });
   return name;
 }

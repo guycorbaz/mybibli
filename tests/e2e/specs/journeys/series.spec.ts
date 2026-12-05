@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 
@@ -80,6 +81,7 @@ test.describe("Series CRUD & Listing (Story 5-3)", () => {
     await page.locator("#series-name").fill(SERIES_NAME);
     await page.locator('main button[type="submit"]').last().click();
     await page.waitForURL(/\/series\/\d+/);
+    const seriesId = /\/series\/(\d+)/.exec(page.url())![1];
 
     // Click delete button → modal opens (no native confirm dialog any more)
     const deleteBtn = page.getByRole("button", {
@@ -101,13 +103,15 @@ test.describe("Series CRUD & Listing (Story 5-3)", () => {
     // Re-open and confirm the actual delete
     await deleteBtn.click();
     await expect(page.locator("#modal-slot dialog[open]")).toBeVisible();
-    await page.locator("[data-modal-confirm]").click();
+    await confirmModal(page);
 
     // Should redirect to series list
     await page.waitForURL("**/series", { timeout: 5000 });
 
-    // Series should no longer appear in list
-    await expect(page.getByText(SERIES_NAME)).not.toBeVisible();
+    // Story 21-6 (#713 item 3) — gone: its page no longer answers. (The
+    // /series list is sorted by name and paginated: "not on page 1" proved
+    // nothing on a grown database.)
+    expect((await page.request.get(`/series/${seriesId}`)).status()).toBe(404);
   });
 
   // Story 9-13 conflict path — verifies the meaningful series.delete_has_titles
@@ -166,7 +170,7 @@ test.describe("Series CRUD & Listing (Story 5-3)", () => {
 
     // Confirm — server returns 200 + inline feedback HTML; modal closes via
     // modal.js's `htmx:afterRequest` listener on 2xx.
-    await page.locator("[data-modal-confirm]").click();
+    await confirmModal(page);
 
     // Modal closes after the 200 response
     await expect(page.locator("#modal-slot dialog[open]")).not.toBeVisible();

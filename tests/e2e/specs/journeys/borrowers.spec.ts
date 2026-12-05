@@ -1,6 +1,8 @@
 import { test, expect } from "@playwright/test";
 import { loginAs } from "../../helpers/auth";
 import { borrowerIdByName, createBorrower } from "../../helpers/loans";
+import { confirmModal } from "../../helpers/modal";
+import { slotName } from "../../helpers/vcode";
 
 test.describe("Borrower CRUD & Search (Story 4-1)", () => {
   test.beforeEach(async ({ page }) => {
@@ -30,7 +32,7 @@ test.describe("Borrower CRUD & Search (Story 4-1)", () => {
     await expect(page.locator("#new-name")).toBeVisible({ timeout: 3000 });
 
     // Fill in name and submit
-    await page.locator("#new-name").fill("BW-Jean Dupont");
+    await page.locator("#new-name").fill(slotName("BW-Jean Dupont"));
     await page.locator("#new-email").fill("jean@example.com");
     await page.locator("#new-phone").fill("+33612345678");
     await page.locator('main button[type="submit"]').last().click();
@@ -38,18 +40,18 @@ test.describe("Borrower CRUD & Search (Story 4-1)", () => {
     // Should redirect back to /borrowers with new borrower in list
     await expect(page).toHaveURL(/\/borrowers/, { timeout: 5000 });
     // Story 19-2: confirmed by id, not in the list (paginated by name).
-    await page.goto(`/borrower/${await borrowerIdByName(page, "BW-Jean Dupont")}`);
-    await expect(page.locator("h1")).toContainText("BW-Jean Dupont");
+    await page.goto(`/borrower/${await borrowerIdByName(page, slotName("BW-Jean Dupont"))}`);
+    await expect(page.locator("h1")).toContainText(slotName("BW-Jean Dupont"));
   });
 
   // AC3: Borrower detail page
   test("click borrower name → detail page", async ({ page }) => {
     // Story 19-2: its own borrower, found on the list page that holds it
     // (Rule #23 — never "the first row", which belongs to whichever spec).
-    const id = await createBorrower(page, "0BW-Detail Borrower");
+    const id = await createBorrower(page, slotName("0BW-Detail Borrower"));
     await page.goto("/borrowers");
     await page.locator(`tbody a[href="/borrower/${id}"]`).click();
-    await expect(page.locator("h1")).toContainText("0BW-Detail Borrower", { timeout: 3000 });
+    await expect(page.locator("h1")).toContainText(slotName("0BW-Detail Borrower"), { timeout: 3000 });
   });
 
   // AC4: Edit borrower
@@ -73,27 +75,26 @@ test.describe("Borrower CRUD & Search (Story 4-1)", () => {
     });
   });
 
-  // AC6: Delete borrower with no active loans
+  // AC6: Delete borrower with no active loans. Story 21-6 (#713 item 3):
+  // the Delete button opens the UX-DR8 modal since story 9-10; the former
+  // `isVisible()` branch never ran and the borrower was never deleted.
   test("delete borrower → removed from list", async ({ page }) => {
-    // First create a borrower to delete
-    await page.goto("/borrowers");
-    await page.locator("#borrowers-show-add-form").click();
-    await page.locator("#new-name").fill("BW-Temp Borrower");
-    await page.locator('main button[type="submit"]').last().click();
-    await expect(page).toHaveURL(/\/borrowers/, { timeout: 5000 });
+    const name = slotName("BW-Temp Borrower");
+    const id = await createBorrower(page, name);
+    await page.goto(`/borrower/${id}`);
+    await expect(page.locator("h1")).toContainText(name);
 
-    // Navigate to the borrower detail (story 19-2: by id — the list is
-    // paginated by name).
-    await page.goto(`/borrower/${await borrowerIdByName(page, "BW-Temp Borrower")}`);
-    await expect(page.locator("h1")).toContainText("BW-Temp Borrower");
+    await page.locator("button[data-modal-trigger]").click();
+    await expect(page.locator("#modal-slot dialog[open]")).toBeVisible({ timeout: 5000 });
+    await confirmModal(page);
+    await page.waitForURL(/\/borrowers(\?|$)/, { timeout: 10000 });
 
-    // Delete
-    page.on("dialog", (dialog) => dialog.accept());
-    const deleteBtn = page.getByText(/^Delete$|^Supprimer$/i);
-    if (await deleteBtn.isVisible()) {
-      await deleteBtn.click();
-      await expect(page).toHaveURL(/\/borrowers/, { timeout: 5000 });
-    }
+    // Gone: the search no longer finds it, its page no longer answers.
+    const found = await page.request.get(`/borrowers/search?q=${encodeURIComponent(name)}`);
+    expect(found.ok()).toBe(true);
+    const rows = (await found.json()) as { id: number; name: string }[];
+    expect(rows.filter((r) => r.name === name)).toHaveLength(0);
+    expect((await page.request.get(`/borrower/${id}`)).status()).toBe(404);
   });
 
   // AC8: Nav bar has Borrowers link
@@ -123,12 +124,12 @@ test.describe("Borrower CRUD & Search (Story 4-1)", () => {
 
     // Create
     await page.locator("#borrowers-show-add-form").click();
-    await page.locator("#new-name").fill("BW-Smoke Borrower");
+    await page.locator("#new-name").fill(slotName("BW-Smoke Borrower"));
     await page.locator("#new-email").fill("smoke@test.com");
     await page.locator('main button[type="submit"]').last().click();
     await expect(page).toHaveURL(/\/borrowers/, { timeout: 5000 });
     // Into the detail, by id (story 19-2: the list is paginated by name).
-    await page.goto(`/borrower/${await borrowerIdByName(page, "BW-Smoke Borrower")}`);
-    await expect(page.locator("h1")).toContainText("BW-Smoke Borrower");
+    await page.goto(`/borrower/${await borrowerIdByName(page, slotName("BW-Smoke Borrower"))}`);
+    await expect(page.locator("h1")).toContainText(slotName("BW-Smoke Borrower"));
   });
 });

@@ -27,6 +27,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { loginAs } from "../../helpers/auth";
+import { confirmAdminModal } from "../../helpers/modal";
 
 function uniqueSlug(prefix: string): string {
   // 8 hex chars from a UUID — collision-free across parallel & retried runs.
@@ -82,9 +83,7 @@ test.describe("Story 8-4 — Admin Reference Data", () => {
     // Modal opens — `<dialog open aria-modal="true">` wired to scanner-guard 7-5.
     const modal = page.locator("#admin-modal-slot dialog[open]");
     await expect(modal).toBeVisible({ timeout: 5000 });
-    await modal
-      .getByRole("button", { name: /^(Delete|Supprimer)$/i })
-      .click();
+    await confirmAdminModal(page);
 
     // Row is gone; success feedback rendered.
     await expect(
@@ -258,7 +257,7 @@ test.describe("Story 8-4 — Admin Reference Data", () => {
     await row.getByRole("button", { name: /Delete|Supprimer/i }).click();
     const modal = page.locator("#admin-modal-slot dialog[open]");
     await expect(modal).toBeVisible({ timeout: 5000 });
-    await modal.getByRole("button", { name: /^(Delete|Supprimer)$/i }).click();
+    await confirmAdminModal(page);
     await expect(
       page.locator("#admin-ref-genres-list").getByText(name, { exact: true }),
     ).toHaveCount(0, { timeout: 10000 });

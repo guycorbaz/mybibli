@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import { scanTitleAndVolume } from "../../helpers/loans";
@@ -44,7 +45,7 @@ test.describe("Catalog — phantom-volume guard on V-code scan (#300)", () => {
 
     // Click Confirm → re-POSTs /catalog/scan with confirmed=true → creates the
     // 2nd volume (feedback contains the V-code label) and closes the modal.
-    await confirmBtn.click();
+    await confirmModal(page, modal);
     await expect(
       page.locator(".feedback-entry").filter({ hasText: new RegExp(second, "i") }).first(),
     ).toBeVisible({ timeout: 5000 });
@@ -109,7 +110,8 @@ test.describe("Catalog — phantom-volume guard on V-code scan (#300)", () => {
     expect(titleId, titlePage.url()).toBeTruthy();
     expect((await page.request.delete(`/title/${titleId}`, { headers })).ok()).toBe(true);
 
-    await modal.getByRole("button", { name: CONFIRM_LABEL }).click();
+    await expect(modal.getByRole("button", { name: CONFIRM_LABEL })).toBeVisible();
+    await confirmModal(page, modal);
 
     await expect(
       page.locator(".feedback-entry").filter({ hasText: /No title selected|Aucun titre sélectionné/i }).first(),

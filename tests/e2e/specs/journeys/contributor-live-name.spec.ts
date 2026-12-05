@@ -1,4 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import { csrfHeaders } from "../../helpers/csrf";
@@ -128,7 +129,7 @@ test.describe("Story 19-3: one live contributor per name", () => {
     // Confirm's refusal lands in the modal's error region.
     const modal = page.locator("#modal-slot dialog[open]");
     await expect(modal).toBeVisible({ timeout: 10000 });
-    await modal.locator("[data-modal-confirm]").click();
+    await confirmModal(page, modal);
     await expect(modal.locator("[data-modal-error]")).toContainText(
       new RegExp(`${name}.*(another contributor already has this name|un autre contributeur porte déjà ce nom)`, "i"),
       { timeout: 10000 },

@@ -1,5 +1,5 @@
 import { expect, Page, request } from "@playwright/test";
-import { expectHtmxProcessed } from "./htmx";
+import { confirmModal } from "./modal";
 
 /**
  * Loan-related E2E helpers — canonical patterns for Epic 4 specs.
@@ -77,8 +77,7 @@ export async function scanTitleAndVolume(
   });
   if (await phantomConfirm.isVisible()) {
     // The modal arrived in a swap: click Confirm once HTMX wired it (19-2).
-    await expectHtmxProcessed(phantomConfirm);
-    await phantomConfirm.click();
+    await confirmModal(page);
   }
   // Story 19-2 — the volume must have been CREATED here: an answer that only
   // names the label (#585 "already assigned to another title", a duplicate
@@ -228,7 +227,7 @@ export async function returnLoanFromLoansPage(
       hasText: new RegExp(`\\b${escapeRegex(volumeLabel)}\\b`, "i"),
     });
   const returnBtn = loanRow
-    .locator('button:has-text("Return"), button:has-text("Retourner")')
+    .locator('button[hx-get*="/return-modal"]')
     .first();
   await expect(returnBtn).toBeVisible({ timeout: 3000 });
   await returnBtn.click();
@@ -237,8 +236,7 @@ export async function returnLoanFromLoansPage(
   // modal entered the slot before we click Confirm.
   const modalDialog = page.locator("#modal-slot dialog[open]");
   await expect(modalDialog).toBeVisible({ timeout: 5000 });
-  await expectHtmxProcessed(modalDialog.locator("[data-modal-confirm]"));
-  await modalDialog.locator("[data-modal-confirm]").click();
+  await confirmModal(page, modalDialog);
   // Wait for the row to disappear — POST /loans/:id/return commits, then
   // the modal closes and the feedback HTML lands in `#loan-feedback`.
   await expect(page.locator("#loans-table-body")).not.toContainText(
@@ -266,14 +264,13 @@ export async function returnLoanFromBorrowerDetail(
   // the helper picks the visible desktop-table copy at the default
   // Playwright viewport (1280x720).
   const returnBtn = activeLoans
-    .locator('tbody button:has-text("Return"), tbody button:has-text("Retourner")')
+    .locator('tbody button[hx-get*="/return-modal"]')
     .first();
   await expect(returnBtn).toBeVisible({ timeout: 3000 });
   await returnBtn.click();
   const modalDialog = page.locator("#modal-slot dialog[open]");
   await expect(modalDialog).toBeVisible({ timeout: 5000 });
-  await expectHtmxProcessed(modalDialog.locator("[data-modal-confirm]"));
-  await modalDialog.locator("[data-modal-confirm]").click();
+  await confirmModal(page, modalDialog);
   await expect(activeLoans).not.toContainText(volumeLabel, {
     timeout: 10000,
   });

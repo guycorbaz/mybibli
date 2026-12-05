@@ -17,11 +17,11 @@
  * Spec ID "VR" — generated ISBNs never collide with other specs.
  */
 import { test, expect } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import { specVcode } from "../../helpers/vcode";
 import { trashVolumeFromTitlePage } from "../../helpers/catalog";
-import { expectHtmxProcessed } from "../../helpers/htmx";
 
 async function catalogTitle(
   page: import("@playwright/test").Page,
@@ -50,13 +50,11 @@ async function confirmDeleteModal(
 ) {
   // Confirm only once HTMX has wired the swapped-in form: clicked earlier, it
   // is a native GET submit that deletes nothing (story 19-3 review).
-  const confirm = page.locator("#modal-slot dialog[open] [data-modal-confirm]");
-  await expectHtmxProcessed(confirm);
   await Promise.all([
     page.waitForURL((url) => !leavingUrl.test(url.pathname), {
       timeout: 15000,
     }),
-    confirm.click(),
+    confirmModal(page),
   ]);
 }
 

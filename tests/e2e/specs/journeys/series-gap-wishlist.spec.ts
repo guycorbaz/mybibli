@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { checkAccessibility } from "../../helpers/accessibility";
 
@@ -89,7 +90,7 @@ test.describe("Series gap to the wish list (story 20-2)", () => {
     await card.getByRole("button", { name: /^(delete|supprimer) —/i }).click();
     const dialog = page.locator("dialog[open]");
     await expect(dialog).toBeVisible();
-    await dialog.locator("[data-modal-confirm]").click();
+    await confirmModal(page, dialog);
     await page.waitForURL((url) => url.pathname === seriesPath);
     await expect(page.locator("[data-expected-tome]")).toHaveCount(0);
 

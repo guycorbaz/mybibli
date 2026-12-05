@@ -12,6 +12,7 @@
  * Spec ID "AD" — no ISBNs generated (this spec creates no catalog rows).
  */
 import { test, expect } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs, logout } from "../../helpers/auth";
 
 test.describe("Epic 8 smoke — admin page shell + Health tab", () => {
@@ -202,7 +203,7 @@ test.describe("Epic 8 smoke — admin page shell + Health tab", () => {
     // Reopen and confirm the actual deactivate.
     await deactivateBtn.click();
     await expect(page.locator("#modal-slot dialog[open]")).toBeVisible();
-    await page.locator("[data-modal-confirm]").click();
+    await confirmModal(page);
 
     // Modal closes after 200 (modal.js htmx:afterRequest close-on-2xx
     // contract from 9-12 review patch P4).

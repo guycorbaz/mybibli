@@ -1,52 +1,49 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { loginAs } from "../../helpers/auth";
-import { specLcode } from "../../helpers/isbn";
+import { locationIdByLcode } from "../../helpers/locations";
+import { slotLcode, slotName } from "../../helpers/vcode";
+
+/** `location.breadcrumb_label` (EN | FR). */
+const LOCATION_PATH = /^(Location path|Chemin de l'emplacement)$/;
+
+/** Create a root location from /locations; returns once the tree lists it. */
+async function createRoot(page: Page, name: string, lcode: string): Promise<void> {
+  await page.goto("/locations");
+  await page.locator("summary").filter({ hasText: /add root|ajouter/i }).click();
+  await page.locator("#new-name").fill(name);
+  await page.locator("#new-lcode").fill(lcode);
+  await page.locator("#add-root-submit").click();
+  await expect(page).toHaveURL(/\/locations/, { timeout: 5000 });
+  await expect(page.locator(`text=${name}`)).toBeVisible({ timeout: 5000 });
+}
 
 test.describe("Browse Shelf Contents (Story 2-3)", () => {
   test.beforeEach(async ({ page }) => {
     await loginAs(page);
   });
 
+  // Story 21-6 (#713): one name and L-code per attempt (item 5), and the
+  // location page reached by its L-code — the former `if (id)` branches
+  // skipped every check when the edit link was not found (item 3).
   test("location detail shows breadcrumb and heading", async ({ page }) => {
-    // Create a location with a unique L-code
-    await page.goto("/locations");
-    await page.locator("summary").filter({ hasText: /add root|ajouter/i }).click();
-    await page.locator("#new-name").fill("LC-ContentTest");
-    await page.locator("#new-lcode").fill(specLcode(4, 1));
-    await page.locator("#add-root-submit").click();
-    await expect(page).toHaveURL(/\/locations/, { timeout: 5000 });
-    await expect(page.locator("text=LC-ContentTest")).toBeVisible({ timeout: 5000 });
+    const name = slotName("LC-ContentTest");
+    const lcode = slotLcode(4, 1);
+    await createRoot(page, name, lcode);
 
-    // Find edit link by aria-label to get location ID
-    const editLink = page.locator('a[aria-label*="LC-ContentTest"][href*="/edit"]').first();
-    await expect(editLink).toBeVisible({ timeout: 3000 });
-    const href = await editLink.getAttribute("href");
-    const id = href?.match(/\/locations\/(\d+)/)?.[1];
-    if (id) {
-      await page.goto(`/location/${id}`);
-      await expect(page.locator("h1")).toContainText("LC-ContentTest");
-      await expect(page.locator('nav[aria-label="Location path"]')).toBeVisible();
-    }
+    await locationIdByLcode(page, lcode);
+    await expect(page.locator("h1")).toContainText(name);
+    await expect(page.getByRole("navigation", { name: LOCATION_PATH })).toBeVisible();
   });
 
   test("empty location shows empty state message", async ({ page }) => {
-    await page.goto("/locations");
-    await page.locator("summary").filter({ hasText: /add root|ajouter/i }).click();
-    await page.locator("#new-name").fill("LC-EmptyShelf");
-    await page.locator("#new-lcode").fill(specLcode(4, 2));
-    await page.locator("#add-root-submit").click();
-    await expect(page).toHaveURL(/\/locations/, { timeout: 5000 });
-    await expect(page.locator("text=LC-EmptyShelf")).toBeVisible({ timeout: 5000 });
+    const name = slotName("LC-EmptyShelf");
+    const lcode = slotLcode(4, 2);
+    await createRoot(page, name, lcode);
 
-    // Find edit link by aria-label
-    const editLink = page.locator('a[aria-label*="LC-EmptyShelf"][href*="/edit"]').first();
-    await expect(editLink).toBeVisible({ timeout: 3000 });
-    const href = await editLink.getAttribute("href");
-    const id = href?.match(/\/locations\/(\d+)/)?.[1];
-    if (id) {
-      await page.goto(`/location/${id}`);
-      const body = await page.textContent("body");
-      expect(body).toBeTruthy();
-    }
+    await locationIdByLcode(page, lcode);
+    await expect(page.locator("h1")).toContainText(name);
+    await expect(page.locator("main")).toContainText(
+      /No volumes at this location|Aucun volume à cet emplacement/,
+    );
   });
 });

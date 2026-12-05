@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { loginAs } from "../../helpers/auth";
+import { confirmAdminModal } from "../../helpers/modal";
 
 /**
  * CR #443 tranche 1 — labels as the fifth admin taxonomy.
@@ -48,7 +49,7 @@ test.describe("CR #443 — Admin labels taxonomy", () => {
     await row.getByRole("button", { name: /Delete|Supprimer|Löschen|Elimina/i }).click();
     const modal = page.locator("#admin-modal-slot dialog[open]");
     await expect(modal).toBeVisible({ timeout: 5000 });
-    await modal.getByRole("button", { name: /^(Delete|Supprimer|Löschen|Elimina)$/i }).click();
+    await confirmAdminModal(page);
 
     await expect(list.getByText(name, { exact: true })).toHaveCount(0, {
       timeout: 10000,

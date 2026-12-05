@@ -8,6 +8,7 @@
  * polluting the shared E2E database. Spec ID "SS".
  */
 import { test, expect } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 
 function uniqueName(prefix: string): string {
@@ -54,7 +55,7 @@ test.describe("CR #367 — Saved searches", () => {
     const renameInput = page.locator("#saved-search-rename-input");
     await expect(renameInput).toBeVisible({ timeout: 10000 });
     await renameInput.fill(renamed);
-    await page.locator("#modal-slot button[data-modal-confirm]").click();
+    await confirmModal(page);
 
     await expect(
       page.locator("#saved-searches-list a", { hasText: renamed }),
@@ -71,7 +72,7 @@ test.describe("CR #367 — Saved searches", () => {
     await expect(page.locator("#modal-slot dialog")).toBeVisible({
       timeout: 10000,
     });
-    await page.locator("#modal-slot button[data-modal-confirm]").click();
+    await confirmModal(page);
 
     await expect(
       page.locator("#saved-searches-list a", { hasText: renamed }),

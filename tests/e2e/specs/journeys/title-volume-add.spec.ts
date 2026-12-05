@@ -17,6 +17,7 @@
  * (Rule #23).
  */
 import { test, expect, type Page } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import { simulateScan } from "../../helpers/scanner";
@@ -62,7 +63,7 @@ test.describe("Story 17-2 — add a volume from the title page", () => {
     await simulateScan(page, FIELD, second);
     const dialog = page.locator("#modal-slot dialog[open]");
     await expect(dialog).toBeVisible({ timeout: 10000 });
-    await dialog.locator("[data-modal-confirm]").click();
+    await confirmModal(page, dialog);
     await expect(dialog).toHaveCount(0, { timeout: 10000 });
     await expect(created).toContainText(second, { timeout: 10000 });
     await expect(page.locator("#title-volumes-count")).toHaveText("(2)");

@@ -30,6 +30,7 @@
  * `npx playwright test --no-deps specs/journeys/epic19-smoke.spec.ts`.
  */
 import { test, expect } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import {
@@ -93,12 +94,10 @@ test.describe("Epic 19 smoke — backup, restore, watching", () => {
     await open.click();
     const dialog = page.locator("#modal-slot dialog[open]");
     await expect(dialog).toContainText(MODAL_TITLE);
-    const confirm = dialog.locator("[data-modal-confirm]");
-    await expectHtmxProcessed(confirm);
     // Accepted window: a scheduled check falling due right here would hold
     // the backup guard and refuse ("already running"); just after this
     // spec's own backup the scheduler is not due, so no retry is made.
-    await confirm.click();
+    await confirmModal(page, dialog);
 
     // 6. The success line names both backups; "Log in again" (AC5).
     const done = page.locator("#admin-backups-restore-done-text");

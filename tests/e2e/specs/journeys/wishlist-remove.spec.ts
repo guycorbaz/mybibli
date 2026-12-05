@@ -14,6 +14,7 @@
  * no note: nothing story 20-2's dedup could match).
  */
 import { test, expect, type Page } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { checkAccessibility } from "../../helpers/accessibility";
 import { expectHtmxProcessed } from "../../helpers/htmx";
@@ -71,7 +72,7 @@ test.describe("Story 20-1 — remove an entry from the wish list", () => {
     // From the list.
     let dialog = await openRemoveModal(page, fromList);
     await expect(dialog).not.toContainText(/Trash|Corbeille/i);
-    await dialog.locator("[data-modal-confirm]").click();
+    await confirmModal(page, dialog);
     await page.waitForURL(/\/wishlist(\?.*)?$/);
     await expect(rowLink(page, fromList)).toHaveCount(0);
     await expect(rowLink(page, sibling)).toBeVisible();
@@ -81,7 +82,7 @@ test.describe("Story 20-1 — remove an entry from the wish list", () => {
     await page.waitForURL(/\/wishlist\/\d+$/);
     await expect(page.locator("h1")).toContainText(fromPage);
     dialog = await openRemoveModal(page, fromPage);
-    await dialog.locator("[data-modal-confirm]").click();
+    await confirmModal(page, dialog);
     await page.waitForURL(/\/wishlist(\?.*)?$/);
     await expect(rowLink(page, fromPage)).toHaveCount(0);
     await expect(rowLink(page, sibling)).toBeVisible();
@@ -99,13 +100,13 @@ test.describe("Story 20-1 — remove an entry from the wish list", () => {
     const other = await context.newPage();
     await other.goto("/wishlist");
     const otherDialog = await openRemoveModal(other, title);
-    await otherDialog.locator("[data-modal-confirm]").click();
+    await confirmModal(other, otherDialog);
     await other.waitForURL(/\/wishlist(\?.*)?$/);
     await expect(rowLink(other, title)).toHaveCount(0);
     await other.close();
 
     // Back on A: Confirm is refused, in the modal, which stays open.
-    await dialog.locator("[data-modal-confirm]").click();
+    await confirmModal(page, dialog);
     const error = dialog.locator("[data-modal-error]");
     await expect(error).toBeVisible({ timeout: 10000 });
     await expect(error).toContainText(

@@ -179,6 +179,32 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('tests/e2e/package-lock.json') }}
 
+      # Story 19-2 (#674) — a spec that creates a volume takes its V-code
+      # from `specVcode` (one block per spec); a hard-coded one fails here.
+      - name: Grep gate — no hard-coded created V-code in specs
+        working-directory: tests/e2e
+        run: ./vcode-literals.sh
+
+      # Story 21-6 — the grep gates need neither the stack nor npm: they run
+      # before the image build, so a refusal fails the job in seconds.
+      # Story 21-6 (#760) — helpers select by id or role; a text matcher
+      # names EN and FR (a regex), never an English-only string literal.
+      - name: Grep gate — no English-only text matcher in helpers
+        working-directory: tests/e2e
+        run: ./english-literals.sh
+
+      # Story 21-6 (#723) — a modal's Confirm is clicked through
+      # `confirmModal` (helpers/modal.ts), once HTMX has wired its form.
+      - name: Grep gate — no bare modal Confirm click
+        working-directory: tests/e2e
+        run: ./modal-confirm-clicks.sh
+
+      # Story 21-6 — the three gates above refuse a planted offence and
+      # accept a compliant file (a gate that stops matching fails here).
+      - name: Self-test of the E2E grep gates
+        working-directory: tests/e2e
+        run: ./gates-selftest.sh
+
       - name: Build and start E2E stack
         # #735 — stamp the build; /health returns it in X-Mybibli-Build.
         env:
@@ -200,12 +226,6 @@ jobs:
             echo "::error::page.waitForTimeout is forbidden — use DOM-state assertions."
             exit 1
           fi
-
-      # Story 19-2 (#674) — a spec that creates a volume takes its V-code
-      # from `specVcode` (one block per spec); a hard-coded one fails here.
-      - name: Grep gate — no hard-coded created V-code in specs
-        working-directory: tests/e2e
-        run: ./vcode-literals.sh
 
       # Fix #106 — story 9-2 added `#recent-additions` above
       # `#browse-results` on the home page. Both render

@@ -17,6 +17,7 @@
  * assertions only on this spec's rows (Rule #23).
  */
 import { test, expect, request as playwrightRequest } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import { createApiKey, revokeApiKey } from "../../helpers/api-keys";
@@ -74,7 +75,7 @@ test.describe("Epic 18 smoke — maintenance", () => {
     await other.goto(goneUrl);
     await other.getByRole("button", { name: DELETE }).click();
     await expect(other.locator("#modal-slot dialog[open]")).toBeVisible();
-    await other.locator("[data-modal-confirm]").click();
+    await confirmModal(other);
     await other.waitForURL(/\/series$/);
     await other.close();
 

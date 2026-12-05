@@ -15,9 +15,9 @@
  * From a blank browser; the spec uses its own series (Rule #23).
  */
 import { test, expect } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { checkAccessibility } from "../../helpers/accessibility";
-import { expectHtmxProcessed } from "../../helpers/htmx";
 import { backgroundAlpha, expectReallySeen } from "../../helpers/visibility";
 
 const NOT_FOUND = /couldn't find what you were looking for|Introuvable|nicht finden|non .*trovat/i;
@@ -53,7 +53,7 @@ test.describe("Story 18-5 — errors visible on the series page (#526)", () => {
     await other.goto(seriesUrl);
     await other.getByRole("button", { name: DELETE }).click();
     await expect(other.locator("#modal-slot dialog[open]")).toBeVisible();
-    await other.locator("[data-modal-confirm]").click();
+    await confirmModal(other);
     await other.waitForURL(/\/series$/);
     await other.close();
 
@@ -110,9 +110,7 @@ test.describe("Story 18-5 — errors visible on the series page (#526)", () => {
     const dialog = other.locator("#modal-slot dialog[open]");
     await expect(dialog).toBeVisible();
     expect(await backgroundAlpha(dialog)).toBeCloseTo(0.5, 2);
-    const confirm = other.locator("#modal-slot dialog[open] [data-modal-confirm]");
-    await expectHtmxProcessed(confirm);
-    await confirm.click();
+    await confirmModal(other);
     await expect(other.locator("[data-expected-tome]")).toHaveCount(0);
     await other.close();
 

@@ -370,18 +370,18 @@ test.describe("Home page — Series with gaps indicator", () => {
     page,
   }) => {
     await loginAs(page, "librarian");
+    // Story 21-6 (#713 item 3) — the test seeds its own gappy series (a
+    // closed series of 3 tomes holding none), so the tag is always there;
+    // it used to return early, testing nothing, on a library without one.
+    await page.goto("/series/new");
+    await page.locator("#series-name").fill(`HO-Gaps-${Date.now()}`);
+    await page.locator("#series-type").selectOption("closed");
+    await page.locator("#series-total").fill("3");
+    await page.locator("#series-form-submit").click();
+    await page.waitForURL(/\/series\/\d+$/);
     await page.goto("/");
 
-    // Conditional empty-DB short-circuit — same defensive pattern as the
-    // 9-4 unshelved + 9-5 overdue smoke tests. Seed DB may or may not
-    // contain gappy series depending on fixture freshness.
     const tag = page.locator("#filter-tag-gaps");
-    const tagCount = await tag.count();
-    if (tagCount === 0) {
-      // No gappy closed series seeded — AC3 zero-count rule hides the tag.
-      return;
-    }
-
     await expect(tag).toBeVisible();
     await expect(tag).toHaveAttribute("href", "/?filter=gaps");
 

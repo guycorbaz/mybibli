@@ -23,6 +23,7 @@
  */
 import { execFileSync } from "child_process";
 import { test, expect, type Page } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import {
@@ -101,8 +102,6 @@ test.describe("Story 19-9 — cover check and repair", () => {
     await open.click();
     const modal = other.locator("#modal-slot dialog[open]");
     await expect(modal).toBeVisible({ timeout: 10000 });
-    const confirm = modal.locator("[data-modal-confirm]");
-    await expectHtmxProcessed(confirm);
     let presses = 0;
     let busy = true;
     await expect(async () => {
@@ -112,7 +111,7 @@ test.describe("Story 19-9 — cover check and repair", () => {
         (r) => new URL(r.url()).pathname === "/admin/covers/repair" && r.request().method() === "POST",
         { timeout: 60000 },
       );
-      await confirm.click();
+      await confirmModal(other, modal);
       const body = await (await answer).text();
       busy = BUSY.test(body);
       expect(busy, "the guard was free").toBe(false);

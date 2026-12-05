@@ -7,6 +7,7 @@
  * The caller must be logged in as an admin.
  */
 import { Page, expect } from "@playwright/test";
+import { confirmAdminModal } from "./modal";
 
 export type ApiKeyScope = "read" | "write" | "propose";
 
@@ -57,9 +58,12 @@ export async function revokeApiKey(page: Page, label: string): Promise<void> {
   const revoked = page.waitForResponse(
     (r) => r.request().method() === "POST" && /\/admin\/api-keys\/\d+\/revoke$/.test(r.url()),
   );
-  await revokeDialog
-    .getByRole("button", { name: /Revoke key|Révoquer la clé|Schlüssel widerrufen|Revoca chiave/i })
-    .click();
+  await expect(
+    revokeDialog.getByRole("button", {
+      name: /Revoke key|Révoquer la clé|Schlüssel widerrufen|Revoca chiave/i,
+    }),
+  ).toBeVisible();
+  await confirmAdminModal(page);
   expect((await revoked).status()).toBe(200);
   await expect(revokeDialog).toBeHidden();
 }

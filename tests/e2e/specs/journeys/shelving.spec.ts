@@ -1,8 +1,8 @@
 import { test, expect } from "@playwright/test";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
-import { createLocation } from "../../helpers/locations";
-import { specVcode, vcodeSlot } from "../../helpers/vcode";
+import { createLocation, locationIdByLcode } from "../../helpers/locations";
+import { slotLcode, slotName, specVcode, vcodeSlot } from "../../helpers/vcode";
 import { expectReallySeen } from "../../helpers/visibility";
 import { expectHtmxProcessed } from "../../helpers/htmx";
 
@@ -37,7 +37,7 @@ test.describe("Shelving by Scan (Story 2-2 + batch fix)", () => {
 
   // AC2: L-code without volume context → batch mode
   test("scan L-code alone → active location feedback", async ({ page }) => {
-    const lcode = await createLocation(page, "SH-TestBatch", "L1001");
+    const lcode = await createLocation(page, slotName("SH-TestBatch"), slotLcode(1, 1));
 
     await page.goto("/catalog");
     const scanField = page.locator("#scan-field");
@@ -52,7 +52,7 @@ test.describe("Shelving by Scan (Story 2-2 + batch fix)", () => {
   test("catalog multiple books then batch shelve → all volumes shelved", async ({
     page,
   }) => {
-    const lcode = await createLocation(page, "SH-BatchShelve", "L1002");
+    const lcode = await createLocation(page, slotName("SH-BatchShelve"), slotLcode(1, 2));
 
     await page.goto("/catalog");
     const scanField = page.locator("#scan-field");
@@ -102,7 +102,7 @@ test.describe("Shelving by Scan (Story 2-2 + batch fix)", () => {
   test("batch mode: scan L-code then existing V-code → volume shelved", async ({
     page,
   }) => {
-    const lcode = await createLocation(page, "SH-BatchMode", "L1003");
+    const lcode = await createLocation(page, slotName("SH-BatchMode"), slotLcode(1, 3));
 
     await page.goto("/catalog");
     const scanField = page.locator("#scan-field");
@@ -143,7 +143,7 @@ test.describe("Shelving by Scan (Story 2-2 + batch fix)", () => {
   test("shelve existing V-code then Undo → volume unshelved", async ({
     page,
   }) => {
-    const lcode = await createLocation(page, "SH-UndoShelve", "L1010");
+    const lcode = await createLocation(page, slotName("SH-UndoShelve"), slotLcode(1, 10));
     const vcode = specVcode("SH", 5);
 
     await page.goto("/catalog");
@@ -186,17 +186,12 @@ test.describe("Shelving by Scan (Story 2-2 + batch fix)", () => {
     );
 
     // Verify the volume is no longer at that location: the location page
-    // should not list the volume anymore.
-    await page.goto("/locations");
-    const editLink = page.locator(`a[href*="/edit"][aria-label*="SH-UndoShelve"]`).first();
-    if (await editLink.isVisible({ timeout: 2000 }).catch(() => false)) {
-      const href = await editLink.getAttribute("href");
-      const locId = href?.match(/\/locations\/(\d+)/)?.[1];
-      if (locId) {
-        await page.goto(`/location/${locId}`);
-        await expect(page.locator("body")).not.toContainText(vcode);
-      }
-    }
+    // should not list the volume anymore. Story 21-6 (#713 item 3): the
+    // page is reached by its L-code — the former `isVisible({ timeout })`
+    // branch did not wait and could skip the check.
+    await locationIdByLcode(page, lcode);
+    await expect(page.locator("h1")).toContainText(slotName("SH-UndoShelve"));
+    await expect(page.locator("main")).not.toContainText(vcode);
   });
 
   // polish-2 (#9, review P1): only the LATEST undo button survives a 2nd shelve
@@ -260,7 +255,7 @@ test.describe("Shelving by Scan (Story 2-2 + batch fix)", () => {
 
   // polish-2 (#9): undo a batch-location activation
   test("activate location then Undo → activation reverted", async ({ page }) => {
-    const lcode = await createLocation(page, "SH-UndoActivate", "L1011");
+    const lcode = await createLocation(page, slotName("SH-UndoActivate"), slotLcode(1, 11));
 
     await page.goto("/catalog");
     const scanField = page.locator("#scan-field");
@@ -303,7 +298,7 @@ test.describe("Shelving by Scan (Story 2-2 + batch fix)", () => {
   test("location page shows correct volume count after shelving", async ({
     page,
   }) => {
-    const lcode = await createLocation(page, "SH-VolCount", "L1004");
+    const lcode = await createLocation(page, slotName("SH-VolCount"), slotLcode(1, 4));
 
     await page.goto("/catalog");
     const scanField = page.locator("#scan-field");
@@ -326,26 +321,11 @@ test.describe("Shelving by Scan (Story 2-2 + batch fix)", () => {
       { timeout: 5000 }
     );
 
-    // Navigate to locations and find our location by name
-    await page.goto("/locations");
-    const locRow = page.locator(`text=${lcode}`).first();
-    await expect(locRow).toBeVisible({ timeout: 3000 });
-
-    // Find edit link to get location ID
-    const editLink = page.locator(`a[href*="/edit"][aria-label*="SH-VolCount"]`).first();
-    if (await editLink.isVisible({ timeout: 2000 }).catch(() => false)) {
-      const href = await editLink.getAttribute("href");
-      const locId = href?.match(/\/locations\/(\d+)/)?.[1];
-      if (locId) {
-        await page.goto(`/location/${locId}`);
-        const volumeRows = page.locator("table tbody tr");
-        const count = await volumeRows.count();
-        expect(count).toBeGreaterThan(0);
-      }
-    } else {
-      // Fallback: verify volume count badge in tree
-      const volBadge = page.locator("text=/\\d+ vol/").first();
-      await expect(volBadge).toBeVisible({ timeout: 3000 });
-    }
+    // Story 21-6 (#713 item 3): the location page, reached by its L-code,
+    // lists this volume (the former branch on `isVisible({ timeout })` did
+    // not wait, and its fallback read any "N vol" badge of the tree).
+    await locationIdByLcode(page, lcode);
+    await expect(page.locator("h1")).toContainText(slotName("SH-VolCount"));
+    await expect(page.locator("main table tbody tr").filter({ hasText: vcode }).first()).toBeVisible();
   });
 });

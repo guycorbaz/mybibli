@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import {
@@ -8,7 +9,7 @@ import {
   scanTitleAndVolume,
 } from "../../helpers/loans";
 import { simulateScan } from "../../helpers/scanner";
-import { specVcode } from "../../helpers/vcode";
+import { specVcode, slotName } from "../../helpers/vcode";
 import { expectHtmxProcessed } from "../../helpers/htmx";
 
 // CR #300: per-test unique ISBNs — each test gets a fresh title so the
@@ -34,7 +35,7 @@ test.describe("Loan Return & Location Restoration (Story 4-3)", () => {
   // AC1: Return a loan
   test("return a loan → loan disappears from list", async ({ page }) => {
     const vcode = specVcode("LR", 0);
-    await setupLoan(page, specIsbn("LR", 3), vcode, "LR-Return Borrower");
+    await setupLoan(page, specIsbn("LR", 3), vcode, slotName("LR-Return Borrower"));
 
     // Loan is already visible in /loans (createLoan leaves us on the loans page
     // with the row asserted). Perform the return via the canonical helper.
@@ -50,7 +51,7 @@ test.describe("Loan Return & Location Restoration (Story 4-3)", () => {
   // AC4: Volume deletion guard
   test("try to delete volume on loan → blocked with error", async ({ page }) => {
     const vcode = specVcode("LR", 1);
-    await setupLoan(page, specIsbn("LR", 4), vcode, "LR-Delete Guard Borrower");
+    await setupLoan(page, specIsbn("LR", 4), vcode, slotName("LR-Delete Guard Borrower"));
 
     // Verify loan is live
     await page.goto("/loans");
@@ -97,7 +98,7 @@ test.describe("Loan Return & Location Restoration (Story 4-3)", () => {
   // AC3: Overdue highlighting (styling check for a fresh loan — no threshold change)
   test("overdue loan shows red styling and badge", async ({ page }) => {
     const vcode = specVcode("LR", 2);
-    await setupLoan(page, specIsbn("LR", 5), vcode, "LR-Overdue Borrower");
+    await setupLoan(page, specIsbn("LR", 5), vcode, slotName("LR-Overdue Borrower"));
 
     // Brand-new loan (0 days) should NOT be overdue with the default threshold
     await page.goto("/loans");
@@ -130,7 +131,7 @@ test.describe("Loan Return & Location Restoration (Story 4-3)", () => {
   // AC6: Scan V-code → return from scan result card
   test("scan V-code → return from scan result", async ({ page }) => {
     const vcode = specVcode("LR", 3);
-    await setupLoan(page, specIsbn("LR", 6), vcode, "LR-Scan Return Borrower");
+    await setupLoan(page, specIsbn("LR", 6), vcode, slotName("LR-Scan Return Borrower"));
 
     await page.goto("/loans");
     const scanField = page.locator("#loan-scan-field");
@@ -160,7 +161,7 @@ test.describe("Loan Return & Location Restoration (Story 4-3)", () => {
     await returnBtn.click();
     const modalDialog = page.locator("#modal-slot dialog[open]");
     await expect(modalDialog).toBeVisible({ timeout: 5000 });
-    await modalDialog.locator("[data-modal-confirm]").click();
+    await confirmModal(page, modalDialog);
     // Wait for the modal to close so we know the POST round-trip
     // completed before navigating away (avoids racing a partial swap).
     await expect(modalDialog).not.toBeVisible({ timeout: 5000 });
@@ -178,7 +179,7 @@ test.describe("Loan Return & Location Restoration (Story 4-3)", () => {
   // close the modal). Mirror of the 9-10 PR #129 fix pattern.
   test("scanner-guard suppresses scanner burst while modal open", async ({ page }) => {
     const vcode = specVcode("LR", 4);
-    await setupLoan(page, specIsbn("LR", 7), vcode, "LR-Scanner Guard Borrower");
+    await setupLoan(page, specIsbn("LR", 7), vcode, slotName("LR-Scanner Guard Borrower"));
 
     await page.goto("/loans");
     const loanRow = page
@@ -220,8 +221,8 @@ test.describe("Loan Return & Location Restoration (Story 4-3)", () => {
 
     // Create title + volume + borrower + loan via canonical helpers
     await scanTitleAndVolume(page, specIsbn("LR", 8), vcode);
-    await createBorrower(page, "LR-Smoke Return Borrower");
-    await createLoan(page, vcode, "LR-Smoke Return Borrower");
+    await createBorrower(page, slotName("LR-Smoke Return Borrower"));
+    await createLoan(page, vcode, slotName("LR-Smoke Return Borrower"));
 
     // Return the loan
     await returnLoanFromLoansPage(page, vcode);
