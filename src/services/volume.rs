@@ -173,21 +173,23 @@ impl VolumeService {
     }
 
     /// Assign a location to a volume by their labels.
-    /// Returns the volume and the location path string.
+    /// Returns the volume and the location path string. Refusals are worded
+    /// in `loc`, the request locale (story 21-8 review).
     pub async fn assign_location(
         pool: &DbPool,
         volume_label: &str,
         location_label: &str,
+        loc: &str,
     ) -> Result<(VolumeModel, String), AppError> {
         let volume = VolumeModel::find_by_label(pool, volume_label)
             .await?
-            .ok_or_else(|| AppError::NotFound(rust_i18n::t!("error.not_found").to_string()))?;
+            .ok_or_else(|| AppError::NotFound(rust_i18n::t!("error.not_found", locale = loc).to_string()))?;
 
         let location = LocationModel::find_by_label(pool, location_label)
             .await?
             .ok_or_else(|| {
                 AppError::BadRequest(
-                    rust_i18n::t!("feedback.lcode_not_found", label = location_label).to_string(),
+                    rust_i18n::t!("feedback.lcode_not_found", locale = loc, label = location_label).to_string(),
                 )
             })?;
 
@@ -199,6 +201,7 @@ impl VolumeService {
             return Err(AppError::BadRequest(
                 rust_i18n::t!(
                     "feedback.location_organizational",
+                    locale = loc,
                     label = location_label
                 )
                 .to_string(),

@@ -68,10 +68,34 @@
     // Issue #676 — a preview is about the ISBN it was looked up for: once
     // the field changes, its card (and its Confirm, which would add that
     // ISBN) no longer applies — above all next to a refusal of the new one.
+    //
+    // Story 21-8 review pass 1 (#679 item 10): a lookup still in flight
+    // (2–5 s at the providers) is about the previous ISBN too. Typing aborts
+    // it, and an answer for an ISBN the field no longer holds is dropped
+    // before it is swapped (a response the abort came too late for).
     document.addEventListener("input", function (e) {
         if (!e.target || e.target.id !== "isbn-input") return;
+        var form = document.getElementById("wishlist-isbn-form");
+        if (form && typeof htmx !== "undefined") htmx.trigger(form, "htmx:abort");
         var preview = document.getElementById("wishlist-preview");
         if (preview && preview.firstChild) preview.innerHTML = "";
+    });
+
+    function submittedIsbn(cfg) {
+        if (!cfg) return null;
+        if (cfg.formData && typeof cfg.formData.get === "function") return cfg.formData.get("isbn");
+        return (cfg.parameters || {}).isbn;
+    }
+
+    document.addEventListener("htmx:beforeSwap", function (e) {
+        var d = e.detail || {};
+        var cfg = d.requestConfig;
+        if (!cfg || !cfg.elt || cfg.elt.id !== "wishlist-isbn-form") return;
+        var field = document.getElementById("isbn-input");
+        var sent = submittedIsbn(cfg);
+        if (field && sent !== null && sent !== undefined && sent !== field.value) {
+            d.shouldSwap = false;
+        }
     });
 
     if (document.readyState === "loading") {

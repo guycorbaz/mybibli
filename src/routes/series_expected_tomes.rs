@@ -850,7 +850,7 @@ mod tests {
         assert!(e.title_html.is_some() && e.general.is_none() && e.isbn_html.is_none());
         let e = FormErrors::of(&ExpectedTomeError::PositionTaken { position: 2 }, "en");
         assert!(e.position_html.is_some() && e.general.is_none());
-        let e = FormErrors::of(&ExpectedTomeError::InvalidIsbn { value: "<b>".into() }, "en");
+        let e = FormErrors::of(&ExpectedTomeError::InvalidIsbn { value: "<b>".into(), checksum: false }, "en");
         assert!(e.isbn_html.is_some());
         let e = FormErrors::of(&ExpectedTomeError::PositionHeld { position: 2, holder: "<b>X</b>".into() }, "en");
         let html = e.position_html.unwrap();

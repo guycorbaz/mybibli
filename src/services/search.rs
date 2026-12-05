@@ -22,10 +22,12 @@ pub fn detect_code(query: &str) -> CodeType {
     if let Some(vcode) = crate::services::volume::VolumeService::normalize_vcode(query.trim()) {
         return CodeType::VCode(vcode);
     }
+    // Story 21-8 (#661 item 1, D12): the L-code arm shares the scan's rule.
+    if let Some(lcode) = crate::services::locations::LocationService::normalize_lcode(query.trim()) {
+        return CodeType::LCode(lcode);
+    }
     let q = query.trim().to_uppercase();
-    if q.len() == 5 && q.starts_with('L') && q[1..].chars().all(|c| c.is_ascii_digit()) {
-        CodeType::LCode(q)
-    } else if let Some(isbn13) = crate::utils::isbn10_to_isbn13(&q) {
+    if let Some(isbn13) = crate::utils::isbn10_to_isbn13(&q) {
         // Story 11-1 (#497): titles are stored under their ISBN-13.
         CodeType::Isbn(isbn13)
     } else if (q.len() == 13 && q.chars().all(|c| c.is_ascii_digit()))

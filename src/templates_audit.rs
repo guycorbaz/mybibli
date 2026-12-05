@@ -27,6 +27,19 @@ use regex::Regex;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+// Story 21-8 (Rule #12) — the audits of Rust-built markup live in
+// `templates_audit/rust_markup.rs`.
+mod rust_markup;
+use rust_markup::production_rust_sources;
+
+/// The audit's own sources — this file and `templates_audit/` (story 21-8
+/// split) —, skipped by every scan of `src/`: they quote the patterns they
+/// look for.
+fn is_audit_source(path: &Path) -> bool {
+    path.file_name().and_then(|s| s.to_str()) == Some("templates_audit.rs")
+        || path.components().any(|c| c.as_os_str() == "templates_audit")
+}
+
 /// `hx-confirm=` is FORBIDDEN in all templates (post Epic 9 close).
 /// The empty allowlist is the steady-state contract: any new occurrence
 /// in `templates/` fails `hx_confirm_matches_allowlist` outright. The
@@ -285,443 +298,6 @@ fn visit(dir: &Path, f: &mut impl FnMut(&Path)) {
     }
 }
 
-/// Story 19-1 (#698, retro v1.28.1 A2) — literal accessible names left in
-/// Rust-built markup, with their exact count. `src/utils.rs`: the dismiss
-/// button of `feedback_html_action`, which has no request locale (127
-/// callers) — localized when the four feedback renderers merge (#701).
-const ALLOWED_LITERAL_NAMES_RUST_SITES: &[(&str, usize)] = &[("src/utils.rs", 1)];
-
-/// The production part of a Rust source file, for the audits of
-/// Rust-built markup (story 19-1), line count preserved: inline test
-/// modules (`#[cfg(test)]`, possibly more attributes, then `mod … {`) are
-/// blanked up to their closing brace — production code may follow one
-/// (`config.rs`) —, out-of-line ones (`mod foo_tests;`, whose file is
-/// skipped by name) and line comments too (doc comments quote markup on
-/// purpose). A `#[cfg(test)]` on any other item does not hide anything else.
-/// A test-only file (`#![cfg(test)]`) has no production part. Braces are
-/// counted naively: a test module holding an unbalanced brace in a string
-/// would end early (its rest scanned: false positives) or late (the
-/// production code after it hidden). No such module exists today
-/// (checked over `src/` in review 19-1); keep test strings balanced.
-fn production_code(raw: &str) -> String {
-    if raw.lines().any(|l| l.trim() == "#![cfg(test)]") {
-        return String::new();
-    }
-    let lines: Vec<&str> = raw.lines().collect();
-    let mut out: Vec<&str> = Vec::with_capacity(lines.len());
-    let mut i = 0;
-    while i < lines.len() {
-        if lines[i].trim() == "#[cfg(test)]" {
-            // The declaration: the next line that is neither blank nor an attribute.
-            let decl_at = lines[i + 1..]
-                .iter()
-                .position(|l| {
-                    let t = l.trim();
-                    !t.is_empty() && !t.starts_with("#[")
-                })
-                .map(|k| i + 1 + k);
-            if let Some(j) = decl_at {
-                let decl = lines[j].trim();
-                let is_mod = decl.starts_with("mod ") || decl.contains(" mod ");
-                if is_mod && decl.ends_with(';') {
-                    out.extend(std::iter::repeat_n("", j + 1 - i));
-                    i = j + 1;
-                    continue;
-                }
-                if is_mod && decl.contains('{') {
-                    let mut depth: i64 = 0;
-                    let mut end = j;
-                    for (k, l) in lines.iter().enumerate().skip(j) {
-                        depth += l.matches('{').count() as i64 - l.matches('}').count() as i64;
-                        end = k;
-                        if depth <= 0 {
-                            break;
-                        }
-                    }
-                    out.extend(std::iter::repeat_n("", end + 1 - i));
-                    i = end + 1;
-                    continue;
-                }
-            }
-        }
-        let line = lines[i];
-        out.push(if line.trim_start().starts_with("//") { "" } else { line });
-        i += 1;
-    }
-    out.join("\n")
-}
-
-/// Production Rust sources under `src/` (story 19-1): `(repo-relative path,
-/// production code)`, the audit itself and `*_tests.rs` files left out.
-fn production_rust_sources(root: &Path) -> Vec<(String, String)> {
-    let mut out = Vec::new();
-    visit(&root.join("src"), &mut |path| {
-        let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
-        if path.extension().and_then(|e| e.to_str()) != Some("rs")
-            || name == "templates_audit.rs"
-            || name.ends_with("_tests.rs")
-        {
-            return;
-        }
-        let Ok(raw) = fs::read_to_string(path) else { return };
-        let rel = path
-            .strip_prefix(root)
-            .unwrap_or(path)
-            .to_string_lossy()
-            .replace(std::path::MAIN_SEPARATOR, "/");
-        out.push((rel, production_code(&raw)));
-    });
-    out.sort();
-    out
-}
-
-/// `style="`, `on<event>="` in Rust-built markup (escaped or raw string,
-/// any case). HTML spelling only — the attribute after a space or a quote,
-/// no space around `=` — so Rust code (`let style = "…"`) and `data-…`
-/// attributes are not taken for it.
-fn inline_style_or_handler_re() -> Regex {
-    Regex::new(r#"(?i)(?:^|[\s"'\\])(style|on[a-z]+)=\\?["']"#).unwrap()
-}
-
-/// A literal (not interpolated) accessible name or hint in Rust-built markup:
-/// a letter (accented ones included) before any interpolation, after
-/// optional symbols (`"← Back"`). Same HTML-spelling rule as above. Not
-/// caught: a value that starts with an interpolation and goes on with
-/// words (`"{n} volumes"`), and a literal passed as a `format!` argument
-/// (`aria-label=\"{}\"`, "Close") — review those by eye.
-fn literal_accessible_name_re() -> Regex {
-    Regex::new(r#"(?i)(?:^|[\s"'\\])(aria-label|title|alt|placeholder)=\\?["'][^"'{\\]*?\p{L}"#).unwrap()
-}
-
-/// Story 19-1 (#698, retro v1.28.1 A2) — the CSP rule of
-/// `no_inline_markup_in_templates`, for markup built in Rust: no inline
-/// `style=` and no inline event handler, anywhere in production code.
-#[test]
-fn rust_markup_has_no_inline_style_or_handlers() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let re = inline_style_or_handler_re();
-    let mut violations = Vec::new();
-    for (path, code) in production_rust_sources(&root) {
-        for (n, line) in code.lines().enumerate() {
-            if let Some(m) = re.find(line) {
-                violations.push(format!("  {path}:{}: `{}`", n + 1, m.as_str()));
-            }
-        }
-    }
-    assert!(
-        violations.is_empty(),
-        "CSP-blocking inline style / handler in Rust-built markup (use a class, \
-         or a `data-action` handled by a JS module):\n{}",
-        violations.join("\n")
-    );
-}
-
-/// Story 19-1 (#698) — accessible names and hints built in Rust go through
-/// `t!()` in the request locale: a literal `aria-label`, `title`, `alt` or
-/// `placeholder` value fails, except the counted sites of
-/// `ALLOWED_LITERAL_NAMES_RUST_SITES`.
-#[test]
-fn rust_markup_accessible_names_are_localized() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let re = literal_accessible_name_re();
-    let mut violations = Vec::new();
-    let mut seen: std::collections::BTreeMap<String, usize> = Default::default();
-    for (path, code) in production_rust_sources(&root) {
-        let n = re.find_iter(&code).count();
-        if n > 0 {
-            seen.insert(path, n);
-        }
-    }
-    for (path, n) in &seen {
-        match ALLOWED_LITERAL_NAMES_RUST_SITES.iter().find(|(p, _)| p == path) {
-            Some((_, expected)) if expected == n => {}
-            Some((_, expected)) => violations.push(format!("  {path}: {n} literal name(s), expected {expected}")),
-            None => violations.push(format!("  {path}: {n} literal name(s) — use t!() in the request locale")),
-        }
-    }
-    for (path, _) in ALLOWED_LITERAL_NAMES_RUST_SITES {
-        if !seen.contains_key(*path) {
-            violations.push(format!("  {path}: allowlisted, none found — remove the stale entry"));
-        }
-    }
-    assert!(
-        violations.is_empty(),
-        "Literal accessible names in Rust-built markup (#698):\n{}",
-        violations.join("\n")
-    );
-}
-
-#[test]
-fn production_code_stops_at_the_test_module_only() {
-    let raw = "fn a() {}\n#[cfg(test)]\nconst X: &str = \"aria-label=\\\"Kept\";\n// style=\"x\"\n#[cfg(test)]\n\nmod tests {\n    // aria-label=\"Gone\"\n}\n";
-    let code = production_code(raw);
-    assert!(code.contains("Kept"), "a #[cfg(test)] item does not end production code");
-    assert!(!code.contains("style="), "line comments are blanked");
-    assert!(!code.contains("Gone"), "the test module is left out");
-    assert_eq!(production_code("#![cfg(test)]\nfn f() {}\n"), "");
-    // An out-of-line test module declared at the top does not hide the rest.
-    let decl = production_code("#[cfg(test)]\nmod foo_tests;\nfn prod() { \"aria-label=\\\"X\\\"\" }\n");
-    assert!(decl.contains("aria-label"), "{decl}");
-    assert!(!decl.contains("foo_tests"));
-    // Production code after an inline test module is kept; an attribute
-    // between `#[cfg(test)]` and `mod` does not hide the module.
-    let after = production_code(
-        "#[cfg(test)]\n#[allow(dead_code)]\nmod t {\n    fn f() { \"Hidden\" }\n}\nfn prod() { \"Visible\" }\n",
-    );
-    assert!(after.contains("Visible") && !after.contains("Hidden"), "{after}");
-    assert_eq!(after.lines().count(), 6, "line numbers are preserved");
-}
-
-#[test]
-fn rust_markup_patterns_match_markup_not_code() {
-    let names = literal_accessible_name_re();
-    assert!(names.is_match(r#"<nav aria-label="Pagination">"#));
-    assert!(names.is_match(r#"<nav aria-label=\"Pagination\">"#));
-    assert!(!names.is_match(r#"<nav aria-label="{label}">"#));
-    assert!(!names.is_match(r#"let title = "Foo";"#));
-    assert!(!names.is_match(r#"<div data-title="Foo">"#));
-    assert!(names.is_match(r#"<img alt="Échec">"#));
-    assert!(names.is_match(r#"<button ARIA-LABEL="Close">"#));
-    assert!(names.is_match(r#"<a title="← Back">"#));
-    assert!(!names.is_match(r#"<a title="{back}">"#));
-    let inline = inline_style_or_handler_re();
-    assert!(inline.is_match(r#"<div style="color:red">"#));
-    assert!(inline.is_match(r#"<button onclick=\"x()\">"#));
-    assert!(!inline.is_match(r#"<button data-action="dismiss">"#));
-    assert!(!inline.is_match("let style = Style::new();"));
-    assert!(!inline.is_match(r#"let one = "x";"#));
-    assert!(inline.is_match(r#"<button onClick="x()">"#));
-    assert!(inline.is_match(r#"<div STYLE='x'>"#));
-    assert!(!inline.is_match(r#"<div data-onload="x">"#));
-}
-
-/// Story 21-4 (#761, D7) — `format!`-built markup whose text node holds a
-/// literal word next to an interpolation, left on purpose: `(file, excerpt
-/// of the format string)`, each with a comment saying why. A stale entry
-/// (no hit any more) fails the check.
-const ALLOWED_FORMAT_TEXT_SITES: &[(&str, &str)] = &[
-    // The media-type question after an irregular scan: "UPC" names the
-    // code type, written the same in the four locales (as "ISBN"); the
-    // question itself is `scan.select_media_type`.
-    ("src/routes/catalog.rs", "UPC {escaped_code} — {select_label}"),
-    // The title card fragment's ISBN line mirrors `title_detail.html`
-    // ("ISBN: {{ isbn }}"): the code type's name, the same in the four
-    // locales.
-    ("src/routes/titles.rs", "ISBN: {}"),
-];
-
-/// The formatting macros whose first string literal is a format string.
-const FORMAT_MACROS: &[&str] = &["format!(", "write!(", "writeln!(", "format_args!("];
-
-/// The first string literal after `from` in `code` — a raw (`r"…"`,
-/// `r#"…"#`) or a plain one, its source text without the quotes —, with
-/// whether it is raw. For `write!(out, "…")` the writer comes
-/// first; a writer expression holding a string literal is not expected.
-fn first_string_literal(code: &str, from: usize) -> Option<(&str, bool)> {
-    let bytes = code.as_bytes();
-    let mut i = from;
-    while i < bytes.len() {
-        let c = bytes[i];
-        let ident_before = i > 0 && (bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_');
-        if c == b'r' && !ident_before && matches!(bytes.get(i + 1), Some(b'"') | Some(b'#')) {
-            let mut j = i + 1;
-            let mut hashes = 0;
-            while bytes.get(j) == Some(&b'#') {
-                hashes += 1;
-                j += 1;
-            }
-            if bytes.get(j) != Some(&b'"') {
-                i += 1;
-                continue;
-            }
-            let close = format!("\"{}", "#".repeat(hashes));
-            let start = j + 1;
-            let end = start + code[start..].find(&close)?;
-            return Some((&code[start..end], true));
-        }
-        if c == b'"' {
-            let start = i + 1;
-            let mut k = start;
-            while k < bytes.len() {
-                match bytes[k] {
-                    b'\\' => k += 2,
-                    b'"' => return Some((&code[start..k], false)),
-                    _ => k += 1,
-                }
-            }
-            return None;
-        }
-        if c == b')' || c == b';' {
-            return None;
-        }
-        i += 1;
-    }
-    None
-}
-
-/// The text nodes of a format string that hold a literal word next to an
-/// interpolation (story 21-4, #761). Positive shape (Rule #20): the string
-/// holds markup (a `<` opening a tag), a text node is what follows a `>` up
-/// to the next `<` (or the end), and it is a hit when it holds both an
-/// interpolation (`{…}`, not `{{`) and a word of two letters or more.
-/// Escapes, line continuations and character references (`&nbsp;`) are
-/// not words; codes, numbers and punctuation (`L{n}`, `—`, `·`) neither.
-/// Returned: each hit node, the interpolations shown as `{…}`.
-fn format_text_node_hits(literal: &str, raw: bool) -> Vec<String> {
-    let mut s = literal.to_string();
-    if !raw {
-        s = Regex::new(r"\\\n\s*").unwrap().replace_all(&s, "").into_owned();
-        s = Regex::new(r#"\\(?:u\{[0-9a-fA-F]+\}|[nrt0"'\\])"#).unwrap().replace_all(&s, " ").into_owned();
-    }
-    let s = s.replace("{{", "").replace("}}", "");
-    let s = Regex::new(r"\{[^{}]*\}").unwrap().replace_all(&s, "\u{1}");
-    let s = Regex::new(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z]+);").unwrap().replace_all(&s, " ");
-    if !Regex::new(r"<[a-zA-Z/!]").unwrap().is_match(&s) {
-        return Vec::new();
-    }
-    let word = Regex::new(r"\p{L}{2,}").unwrap();
-    let mut hits = Vec::new();
-    // The text before the first tag is a text node too (`"{n} vol</span>"`),
-    // then every text after a `>`.
-    let lead = &s[..s.find('<').unwrap_or(s.len())];
-    let after_tags = s.match_indices('>').map(|(at, _)| {
-        let rest = &s[at + 1..];
-        &rest[..rest.find('<').unwrap_or(rest.len())]
-    });
-    for node in std::iter::once(lead).chain(after_tags) {
-        if node.contains('\u{1}') && word.is_match(node) {
-            hits.push(node.trim().replace('\u{1}', "{…}"));
-        }
-    }
-    hits
-}
-
-/// Every hit of `format_text_node_hits` in one file's production code:
-/// `(line of the macro, format string source, text node)`.
-fn format_text_hits_in(code: &str) -> Vec<(usize, String, String)> {
-    let mut out = Vec::new();
-    for mac in FORMAT_MACROS {
-        for (at, _) in code.match_indices(mac) {
-            let before = code[..at].chars().next_back();
-            if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
-                continue; // `eprintln_format!(`, `my_write!(` …
-            }
-            let Some((lit, raw)) = first_string_literal(code, at + mac.len()) else { continue };
-            let line = code[..at].matches('\n').count() + 1;
-            for node in format_text_node_hits(lit, raw) {
-                out.push((line, lit.to_string(), node));
-            }
-        }
-    }
-    out.sort();
-    out
-}
-
-/// The verdict on the hits of every file against an allowlist: a hit no
-/// entry covers is a violation, an entry no hit uses is stale.
-fn format_text_violations(
-    hits: &[(String, usize, String, String)],
-    allowlist: &[(&str, &str)],
-) -> Vec<String> {
-    // An entry covers one text node, not the whole literal: its excerpt,
-    // interpolations written `{…}`, is the node the check reports.
-    let as_node = |ex: &str| Regex::new(r"\{[^{}]*\}").unwrap().replace_all(ex, "{…}").into_owned();
-    let covers = |p: &str, ex: &str, path: &str, node: &str| p == path && as_node(ex) == node;
-    let mut violations = Vec::new();
-    for (path, line, _, node) in hits {
-        if !allowlist.iter().any(|(p, ex)| covers(p, ex, path, node)) {
-            violations.push(format!("  {path}:{line}: text node `{node}`"));
-        }
-    }
-    for (p, ex) in allowlist {
-        if !hits.iter().any(|(path, _, _, node)| covers(p, ex, path, node)) {
-            violations.push(format!("  {p}: allowlisted `{ex}`, none found — remove the stale entry"));
-        }
-    }
-    violations
-}
-
-/// Story 21-4 (#761, D7) — visible text built in Rust with `format!` goes
-/// through `t!()` in the request locale: a literal word next to an
-/// interpolation in an HTML text node fails (`<span>{n} vol</span>`),
-/// except the sites of `ALLOWED_FORMAT_TEXT_SITES`. Not caught: a text node
-/// with words and no interpolation, and a literal passed as an argument —
-/// review those by eye.
-#[test]
-fn rust_markup_text_is_localized() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let mut hits = Vec::new();
-    for (path, code) in production_rust_sources(&root) {
-        for (line, lit, node) in format_text_hits_in(&code) {
-            hits.push((path.clone(), line, lit, node));
-        }
-    }
-    let violations = format_text_violations(&hits, ALLOWED_FORMAT_TEXT_SITES);
-    assert!(
-        violations.is_empty(),
-        "Literal words next to an interpolation in Rust-built markup (#761) — \
-         build the text with t!() in the request locale:\n{}",
-        violations.join("\n")
-    );
-}
-
-#[test]
-fn format_text_check_refuses_literal_words_and_accepts_translated_text() {
-    let lead = format_text_hits_in(r#"fn f(n: u64) -> String { format!("{n} vol</span>") }"#);
-    assert_eq!(lead.len(), 1, "the text before the first tag is read: {lead:?}");
-    let planted = r#"fn f(n: u64) -> String { format!("<span>{n} vol</span>") }"#;
-    let hits = format_text_hits_in(planted);
-    assert_eq!(hits.len(), 1, "{hits:?}");
-    assert_eq!(hits[0].2, "{…} vol");
-    let translated = r#"fn f(loc: &str) -> String { format!("<span>{}</span>", t!("location.tree.volume_count_other", locale = loc)) }"#;
-    assert!(format_text_hits_in(translated).is_empty());
-    // Raw strings and `write!` are read too.
-    let raw = "fn f() { write!(out, r#\"<td class=\"x\">Total: {n}</td>\"#).ok(); }";
-    assert_eq!(format_text_hits_in(raw).len(), 1);
-    // Not words: codes, numbers, punctuation, character references, escapes.
-    for neutral in [
-        r#"format!("<code>L{n:04}</code>")"#,
-        r#"format!("<span>{a} — {b} · {c}</span>")"#,
-        r#"format!("<span>({kind})</span>")"#,
-        r#"format!("<span>{n}&nbsp;%</span>")"#,
-        r#"format!("<p>\n{x}\n</p>")"#,
-        r#"format!("<span>{n}x{m}</span>")"#,
-    ] {
-        assert!(format_text_hits_in(neutral).is_empty(), "{neutral}");
-    }
-    // Attribute values and strings without markup are not text nodes.
-    assert!(format_text_hits_in("format!(r#\"<div class=\"{cls} hidden\">\"#)").is_empty());
-    assert!(format_text_hits_in(r#"format!("<div class=\"{cls} hidden\">")"#).is_empty());
-    assert!(format_text_hits_in(r#"format!("{n} volumes")"#).is_empty());
-    assert!(format_text_hits_in(r#"format!("{a} > {b} items")"#).is_empty());
-    // A word without interpolation, or an interpolation alone, passes.
-    assert!(format_text_hits_in(r#"format!("<span>{label}</span><b>Total</b>")"#).is_empty());
-    // A multi-line literal reports the line of its macro.
-    let multi = "fn f() {}\nfn g() {\n    format!(\n        \"<p>{n} items</p>\"\n    )\n}\n";
-    assert_eq!(format_text_hits_in(multi)[0].0, 3);
-}
-
-#[test]
-fn format_text_allowlist_covers_listed_sites_and_flags_stale_entries() {
-    let hits = vec![(
-        "src/routes/x.rs".to_string(),
-        12,
-        "<span>{n} vol</span>".to_string(),
-        "{…} vol".to_string(),
-    )];
-    assert_eq!(format_text_violations(&hits, &[]).len(), 1, "an unlisted hit fails");
-    assert!(format_text_violations(&hits, &[("src/routes/x.rs", "{n} vol")]).is_empty());
-    let other_file = format_text_violations(&hits, &[("src/routes/y.rs", "{n} vol")]);
-    assert_eq!(other_file.len(), 2, "wrong file: the hit fails and the entry is stale: {other_file:?}");
-    assert_eq!(format_text_violations(&[], &[("src/routes/x.rs", "{n} vol")]).len(), 1);
-    // An entry covers its node only: another node of the same literal fails.
-    let two = vec![
-        hits[0].clone(),
-        ("src/routes/x.rs".to_string(), 12, "<span>{n} vol</span>".to_string(), "{…} boutons".to_string()),
-    ];
-    assert_eq!(format_text_violations(&two, &[("src/routes/x.rs", "{n} vol")]).len(), 1);
-}
-
 #[test]
 fn hx_confirm_matches_allowlist() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -840,7 +416,7 @@ fn hx_confirm_in_rust_strings_matches_allowlist() {
         }
         // Skip the audit itself — its source contains the literal
         // `\bhx-confirm` in the regex pattern.
-        if path.file_name().and_then(|s| s.to_str()) == Some("templates_audit.rs") {
+        if is_audit_source(path) {
             return;
         }
         let raw = match fs::read_to_string(path) {
@@ -1110,7 +686,7 @@ fn rust_emitted_post_forms_include_csrf_token() {
         }
         // Skip the audit module itself — its source contains a
         // documentation reference to `<form method="POST">`.
-        if path.file_name().and_then(|s| s.to_str()) == Some("templates_audit.rs") {
+        if is_audit_source(path) {
             return;
         }
         let raw = match fs::read_to_string(path) {
@@ -1425,7 +1001,7 @@ fn light_mode_forbids_text_stone_400() {
                 .unwrap_or(path)
                 .to_string_lossy()
                 .replace(std::path::MAIN_SEPARATOR, "/");
-            if rel_str == "src/templates_audit.rs" {
+            if rel_str == "src/templates_audit.rs" || is_audit_source(path) {
                 return;
             }
             let raw = match fs::read_to_string(path) {

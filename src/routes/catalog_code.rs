@@ -62,6 +62,16 @@ pub(crate) fn detect_code_type(code: &str) -> CodeDetection {
             normalized_code: None,
         };
     }
+    // Story 21-8 (#661 item 1, D12): `l`/`L` + 4 ASCII digits is that
+    // L-code, carried as `L` + digits (`LocationService::normalize_lcode`).
+    if let Some(canonical) = crate::services::locations::LocationService::normalize_lcode(code) {
+        return CodeDetection {
+            code_type: "lcode",
+            inferred_media_type: None,
+            inferred_code_type: None,
+            normalized_code: (canonical != code).then_some(canonical),
+        };
+    }
     if code.starts_with('L') && code.len() == 5 {
         return CodeDetection {
             code_type: "lcode",
@@ -90,6 +100,21 @@ pub(crate) fn detect_code_type(code: &str) -> CodeDetection {
                 normalized_code: Some(isbn13),
             };
         }
+    }
+    // Story 21-8 (#669 item 8, Rule #20): an ISBN written with an `ISBN`
+    // prefix (`ISBN 978-2-07-036024-7`, `isbn: 2070360240`) whose check
+    // digit fails is an ISBN too, kept as typed, so the ISBN arm answers the
+    // checksum refusal instead of "code not recognized". Without the prefix
+    // every input keeps its own classification (story 17-3).
+    if code.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("isbn"))
+        && crate::utils::parse_isbn(code) == Err(crate::utils::IsbnError::Checksum)
+    {
+        return CodeDetection {
+            code_type: "isbn",
+            inferred_media_type: Some(MediaType::Book),
+            inferred_code_type: Some(CodeType::Isbn),
+            normalized_code: None,
+        };
     }
     if crate::utils::is_isbn13_shaped(code) {
         return CodeDetection {
@@ -438,6 +463,34 @@ mod tests {
     #[test]
     fn test_detect_code_type_lcode() {
         assert_eq!(detect_code_type("L0001").code_type, "lcode");
+    }
+
+    // Story 21-8 (#661 item 1, D12) — a lowercase L-code is that L-code.
+    #[test]
+    fn a_lowercase_lcode_is_read_as_its_canonical_lcode() {
+        let d = detect_code_type("l0042");
+        assert_eq!(d.code_type, "lcode");
+        assert_eq!(d.normalized_code.as_deref(), Some("L0042"));
+        assert_eq!(detect_code_type("L0042").normalized_code, None);
+        for code in ["l042", "l00042", "lune", "l0a42"] {
+            assert_ne!(detect_code_type(code).code_type, "lcode", "{code}");
+        }
+    }
+
+    // Story 21-8 (#669 item 8) — a prefixed ISBN with a wrong check digit
+    // reaches the ISBN arm (its checksum refusal), as typed.
+    #[test]
+    fn a_written_isbn_with_a_wrong_check_digit_is_an_isbn() {
+        for code in ["ISBN 978-2-07-036024-7", "isbn: 9782070360247", "ISBN-10 2-07-036024-0", "ISBN 2070360240"] {
+            let d = detect_code_type(code);
+            assert_eq!(d.code_type, "isbn", "{code}");
+            assert_eq!(d.normalized_code, None, "{code}: kept as typed");
+        }
+        // Without the prefix, the classification is unchanged (story 17-3).
+        assert_eq!(detect_code_type("2070360240").code_type, "upc");
+        assert_eq!(detect_code_type("2-07-036024-0").code_type, "unknown");
+        // Not an ISBN shape at all: still unknown.
+        assert_eq!(detect_code_type("ISBN 12-34").code_type, "unknown");
     }
 
     #[test]

@@ -102,6 +102,18 @@ impl LocationService {
         Ok(Some(trimmed.to_string()))
     }
 
+    /// Story 21-8 (#661 item 1, D12, Rule #20) — the canonical L-code of
+    /// `code` when it is `l` or `L` followed by exactly 4 ASCII digits
+    /// (`l0042` → `L0042`); `None` for anything else, which is never
+    /// rewritten. The L-code counterpart of `VolumeService::normalize_vcode`,
+    /// read wherever a V-code is read case-blind (catalog and home scans,
+    /// search).
+    pub fn normalize_lcode(code: &str) -> Option<String> {
+        let digits = code.strip_prefix(['l', 'L'])?;
+        (digits.len() == 4 && digits.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| format!("L{digits}"))
+    }
+
     /// Validate L-code format: uppercase L + exactly 4 digits, L0000 rejected.
     pub fn validate_lcode(label: &str) -> bool {
         if label.len() != 5 {
@@ -413,6 +425,22 @@ impl LocationService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // ─── Story 21-8 (#661 item 1, D12) — L-code in either case ─────
+
+    #[test]
+    fn normalize_lcode_accepts_either_case_of_l_and_four_ascii_digits() {
+        for (input, expected) in [("l0042", "L0042"), ("L0042", "L0042"), ("l9999", "L9999")] {
+            assert_eq!(LocationService::normalize_lcode(input).as_deref(), Some(expected), "{input}");
+        }
+    }
+
+    #[test]
+    fn normalize_lcode_leaves_every_other_shape_alone() {
+        for input in ["", "l", "l042", "l00042", "l00a2", "L 0042", " l0042", "l٠٠٤٢", "V0042", "lieu1"] {
+            assert_eq!(LocationService::normalize_lcode(input), None, "{input:?}");
+        }
+    }
 
     // ─── Story 21-3 — typed edit refusals ──────────────────────────
 

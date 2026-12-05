@@ -342,7 +342,7 @@ pub async fn wishlist_create(
     // ISBN mode: re-validate the carried isbn. Free-form mode: ignore any
     // isbn field even if the form snuck one in.
     let isbn = if form.mode == "isbn" {
-        match crate::utils::normalize_isbn_input(form.isbn.as_deref().unwrap_or("")) {
+        match carried_isbn(form.isbn.as_deref().unwrap_or("")) {
             Ok(isbn) => isbn,
             Err(e) => return Err(AppError::BadRequest(e.message(loc))),
         }
@@ -375,6 +375,17 @@ pub async fn wishlist_create(
     audit_wishlist_add(pool, &session, id, title).await;
 
     Ok(Redirect::to("/wishlist"))
+}
+
+/// The ISBN a "By ISBN" create carries: `None` when blank, otherwise the
+/// one ISBN rule. Story 21-8 (#669 item 12): a value made of separators
+/// only (`---`) is refused like the preview refuses it, never stored as
+/// "no ISBN".
+fn carried_isbn(raw: &str) -> Result<Option<String>, crate::utils::IsbnError> {
+    if raw.trim().is_empty() {
+        return Ok(None);
+    }
+    crate::utils::parse_isbn(raw).map(Some)
 }
 
 /// Audit trail (#242 AC): record a wishlist add. Shared by the wishlist
@@ -797,6 +808,20 @@ mod tests {
     use super::*;
 
     const LOCALES: [&str; 4] = ["en", "fr", "de", "it"];
+
+    /// Story 21-8 (#669 item 12) — blank is "no ISBN"; separators alone
+    /// are refused, as the preview refuses them.
+    #[test]
+    fn carried_isbn_refuses_separators_alone() {
+        use crate::utils::IsbnError;
+        assert_eq!(carried_isbn(""), Ok(None));
+        assert_eq!(carried_isbn("   "), Ok(None));
+        for raw in ["-", "---", " - - ", "\u{2013}"] {
+            assert_eq!(carried_isbn(raw), Err(IsbnError::Format), "{raw:?}");
+        }
+        assert_eq!(carried_isbn("978-2-07-036024-6").as_ref().map(|o| o.as_deref()), Ok(Some("9782070360246")));
+        assert_eq!(carried_isbn("978-2-07-036024-7"), Err(IsbnError::Checksum));
+    }
 
     #[test]
     fn only_the_exact_word_remove_selects_remove() {

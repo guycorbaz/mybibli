@@ -29,6 +29,7 @@
               hx-swap="innerHTML"
               hx-indicator="#wishlist-lookup-spinner"
               hx-disabled-elt="find button[type='submit']"
+              hx-sync="this:replace"
               class="space-y-3">
             <input type="hidden" name="_csrf_token" value="{{ base.csrf_token|e }}">
             <div>

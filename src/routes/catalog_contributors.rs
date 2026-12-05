@@ -113,6 +113,7 @@ pub async fn add_contributor(
                         &t.media_type,
                         vol_count,
                         author.as_deref(),
+                        locale.0,
                     ),
                 });
             }
@@ -173,7 +174,7 @@ pub async fn remove_contributor(
     if let Some(t) = &title {
         oob.push(OobUpdate { swap_mode: Default::default(),
             target: "context-banner".to_string(),
-            content: context_banner_html(&t.title, &t.media_type, vol_count, author.as_deref()),
+            content: context_banner_html(&t.title, &t.media_type, vol_count, author.as_deref(), locale.0),
         });
     }
 

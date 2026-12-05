@@ -28,6 +28,7 @@ async fn invalid_12_digit_upc_is_rejected(pool: MySqlPool) {
         MediaType::Book,
         CodeType::Upc,
         None,
+        "en",
     )
     .await
     .expect_err("invalid 12-digit UPC-A must be rejected");
@@ -42,6 +43,7 @@ async fn valid_12_digit_upc_is_accepted(pool: MySqlPool) {
         MediaType::Book,
         CodeType::Upc,
         None,
+        "en",
     )
     .await
     .expect("valid UPC-A must be accepted");
@@ -59,8 +61,28 @@ async fn thirteen_digit_ean_classified_as_upc_is_not_rejected(pool: MySqlPool) {
         MediaType::Cd,
         CodeType::Upc,
         None,
+        "en",
     )
     .await
     .expect("13-digit EAN classified as UPC must pass the #384 guard");
     assert!(is_new, "a fresh 13-digit EAN should create a new title");
+}
+
+/// Story 21-8 (#672 item 2, #669 item 9) — the refusals are worded in the
+/// locale the caller passes (the request's), not the process-global one.
+#[sqlx::test(migrations = "./migrations")]
+async fn refusals_are_worded_in_the_callers_locale(pool: MySqlPool) {
+    let fr_upc = "UPC invalide : la clé de contrôle ne correspond pas — vérifiez la saisie";
+    let err = TitleService::create_from_code(&pool, "036000291453", MediaType::Book, CodeType::Upc, None, "fr")
+        .await
+        .expect_err("refused");
+    assert!(matches!(&err, AppError::BadRequest(m) if m == fr_upc), "{err:?}");
+
+    let fr_isbn = "ISBN invalide : la clé de contrôle ne correspond pas — vérifiez la saisie";
+    let err = TitleService::create_from_isbn(&pool, "9782070360247", None, "fr").await.expect_err("refused");
+    assert!(matches!(&err, AppError::BadRequest(m) if m == fr_isbn), "{err:?}");
+    let err = TitleService::create_from_code(&pool, "9782070360247", MediaType::Book, CodeType::Isbn, None, "fr")
+        .await
+        .expect_err("refused");
+    assert!(matches!(&err, AppError::BadRequest(m) if m == fr_isbn), "{err:?}");
 }
