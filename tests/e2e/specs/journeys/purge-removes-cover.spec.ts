@@ -16,8 +16,9 @@
  * the spec turns automatic backups off for its run and puts the saved
  * interval back afterwards (it is alone in its project).
  */
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 import { loginAs } from "../../helpers/auth";
+import { setBackupInterval } from "../../helpers/backups";
 import { specIsbn } from "../../helpers/isbn";
 import {
   deleteTitleFromPage,
@@ -25,20 +26,6 @@ import {
   scanTitleWithMetadata,
   uploadCoverByHand,
 } from "../../helpers/catalog";
-
-/** Save the automatic-backup interval from Admin → System; returns the previous one. */
-async function setBackupInterval(page: Page, hours: string): Promise<string> {
-  await page.goto("/admin?tab=system", { waitUntil: "domcontentloaded" });
-  const select = page.locator("#backup-interval");
-  const before = await select.inputValue();
-  await select.selectOption(hours);
-  const saved = page.waitForResponse(
-    (r) => new URL(r.url()).pathname === "/admin/system/backups" && r.request().method() === "POST",
-  );
-  await page.locator("#admin-system-backups-submit").click();
-  expect((await saved).status()).toBe(200);
-  return before;
-}
 
 let savedInterval: string | undefined;
 
