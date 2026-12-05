@@ -1,5 +1,5 @@
 # generated: 2026-03-29
-# last_updated: 2026-12-05 (epic 21 in progress — story 21-6 done.)
+# last_updated: 2026-12-05 (epic 21 in progress — story 21-8 in development.)
 # project: mybibli
 # project_key: NOKEY
 # tracking_system: file-system
@@ -410,7 +410,7 @@ development_status:
   21-5-one-test-state: done
   21-6-sturdier-e2e-suite: done
   21-7-anonymous-sessions-when-used: done
-  21-8-drain-the-lows-scan-and-forms: backlog
+  21-8-drain-the-lows-scan-and-forms: in-progress
   21-9-error-messages: done
   21-10-epic-21-smoke-test: backlog
   21-11-epic-21-documentation: backlog
