@@ -1,6 +1,6 @@
 # Story 21.8: Drain the Lows — scan and forms (closes #661, #665, #667, #669, #672, #679)
 
-Status: review
+Status: done
 
 ## Story
 
