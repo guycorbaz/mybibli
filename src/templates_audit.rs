@@ -495,6 +495,233 @@ fn rust_markup_patterns_match_markup_not_code() {
     assert!(!inline.is_match(r#"<div data-onload="x">"#));
 }
 
+/// Story 21-4 (#761, D7) — `format!`-built markup whose text node holds a
+/// literal word next to an interpolation, left on purpose: `(file, excerpt
+/// of the format string)`, each with a comment saying why. A stale entry
+/// (no hit any more) fails the check.
+const ALLOWED_FORMAT_TEXT_SITES: &[(&str, &str)] = &[
+    // The media-type question after an irregular scan: "UPC" names the
+    // code type, written the same in the four locales (as "ISBN"); the
+    // question itself is `scan.select_media_type`.
+    ("src/routes/catalog.rs", "UPC {escaped_code} — {select_label}"),
+    // The title card fragment's ISBN line mirrors `title_detail.html`
+    // ("ISBN: {{ isbn }}"): the code type's name, the same in the four
+    // locales.
+    ("src/routes/titles.rs", "ISBN: {}"),
+];
+
+/// The formatting macros whose first string literal is a format string.
+const FORMAT_MACROS: &[&str] = &["format!(", "write!(", "writeln!(", "format_args!("];
+
+/// The first string literal after `from` in `code` — a raw (`r"…"`,
+/// `r#"…"#`) or a plain one, its source text without the quotes —, with
+/// whether it is raw. For `write!(out, "…")` the writer comes
+/// first; a writer expression holding a string literal is not expected.
+fn first_string_literal(code: &str, from: usize) -> Option<(&str, bool)> {
+    let bytes = code.as_bytes();
+    let mut i = from;
+    while i < bytes.len() {
+        let c = bytes[i];
+        let ident_before = i > 0 && (bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_');
+        if c == b'r' && !ident_before && matches!(bytes.get(i + 1), Some(b'"') | Some(b'#')) {
+            let mut j = i + 1;
+            let mut hashes = 0;
+            while bytes.get(j) == Some(&b'#') {
+                hashes += 1;
+                j += 1;
+            }
+            if bytes.get(j) != Some(&b'"') {
+                i += 1;
+                continue;
+            }
+            let close = format!("\"{}", "#".repeat(hashes));
+            let start = j + 1;
+            let end = start + code[start..].find(&close)?;
+            return Some((&code[start..end], true));
+        }
+        if c == b'"' {
+            let start = i + 1;
+            let mut k = start;
+            while k < bytes.len() {
+                match bytes[k] {
+                    b'\\' => k += 2,
+                    b'"' => return Some((&code[start..k], false)),
+                    _ => k += 1,
+                }
+            }
+            return None;
+        }
+        if c == b')' || c == b';' {
+            return None;
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The text nodes of a format string that hold a literal word next to an
+/// interpolation (story 21-4, #761). Positive shape (Rule #20): the string
+/// holds markup (a `<` opening a tag), a text node is what follows a `>` up
+/// to the next `<` (or the end), and it is a hit when it holds both an
+/// interpolation (`{…}`, not `{{`) and a word of two letters or more.
+/// Escapes, line continuations and character references (`&nbsp;`) are
+/// not words; codes, numbers and punctuation (`L{n}`, `—`, `·`) neither.
+/// Returned: each hit node, the interpolations shown as `{…}`.
+fn format_text_node_hits(literal: &str, raw: bool) -> Vec<String> {
+    let mut s = literal.to_string();
+    if !raw {
+        s = Regex::new(r"\\\n\s*").unwrap().replace_all(&s, "").into_owned();
+        s = Regex::new(r#"\\(?:u\{[0-9a-fA-F]+\}|[nrt0"'\\])"#).unwrap().replace_all(&s, " ").into_owned();
+    }
+    let s = s.replace("{{", "").replace("}}", "");
+    let s = Regex::new(r"\{[^{}]*\}").unwrap().replace_all(&s, "\u{1}");
+    let s = Regex::new(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z]+);").unwrap().replace_all(&s, " ");
+    if !Regex::new(r"<[a-zA-Z/!]").unwrap().is_match(&s) {
+        return Vec::new();
+    }
+    let word = Regex::new(r"\p{L}{2,}").unwrap();
+    let mut hits = Vec::new();
+    // The text before the first tag is a text node too (`"{n} vol</span>"`),
+    // then every text after a `>`.
+    let lead = &s[..s.find('<').unwrap_or(s.len())];
+    let after_tags = s.match_indices('>').map(|(at, _)| {
+        let rest = &s[at + 1..];
+        &rest[..rest.find('<').unwrap_or(rest.len())]
+    });
+    for node in std::iter::once(lead).chain(after_tags) {
+        if node.contains('\u{1}') && word.is_match(node) {
+            hits.push(node.trim().replace('\u{1}', "{…}"));
+        }
+    }
+    hits
+}
+
+/// Every hit of `format_text_node_hits` in one file's production code:
+/// `(line of the macro, format string source, text node)`.
+fn format_text_hits_in(code: &str) -> Vec<(usize, String, String)> {
+    let mut out = Vec::new();
+    for mac in FORMAT_MACROS {
+        for (at, _) in code.match_indices(mac) {
+            let before = code[..at].chars().next_back();
+            if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
+                continue; // `eprintln_format!(`, `my_write!(` …
+            }
+            let Some((lit, raw)) = first_string_literal(code, at + mac.len()) else { continue };
+            let line = code[..at].matches('\n').count() + 1;
+            for node in format_text_node_hits(lit, raw) {
+                out.push((line, lit.to_string(), node));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// The verdict on the hits of every file against an allowlist: a hit no
+/// entry covers is a violation, an entry no hit uses is stale.
+fn format_text_violations(
+    hits: &[(String, usize, String, String)],
+    allowlist: &[(&str, &str)],
+) -> Vec<String> {
+    // An entry covers one text node, not the whole literal: its excerpt,
+    // interpolations written `{…}`, is the node the check reports.
+    let as_node = |ex: &str| Regex::new(r"\{[^{}]*\}").unwrap().replace_all(ex, "{…}").into_owned();
+    let covers = |p: &str, ex: &str, path: &str, node: &str| p == path && as_node(ex) == node;
+    let mut violations = Vec::new();
+    for (path, line, _, node) in hits {
+        if !allowlist.iter().any(|(p, ex)| covers(p, ex, path, node)) {
+            violations.push(format!("  {path}:{line}: text node `{node}`"));
+        }
+    }
+    for (p, ex) in allowlist {
+        if !hits.iter().any(|(path, _, _, node)| covers(p, ex, path, node)) {
+            violations.push(format!("  {p}: allowlisted `{ex}`, none found — remove the stale entry"));
+        }
+    }
+    violations
+}
+
+/// Story 21-4 (#761, D7) — visible text built in Rust with `format!` goes
+/// through `t!()` in the request locale: a literal word next to an
+/// interpolation in an HTML text node fails (`<span>{n} vol</span>`),
+/// except the sites of `ALLOWED_FORMAT_TEXT_SITES`. Not caught: a text node
+/// with words and no interpolation, and a literal passed as an argument —
+/// review those by eye.
+#[test]
+fn rust_markup_text_is_localized() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut hits = Vec::new();
+    for (path, code) in production_rust_sources(&root) {
+        for (line, lit, node) in format_text_hits_in(&code) {
+            hits.push((path.clone(), line, lit, node));
+        }
+    }
+    let violations = format_text_violations(&hits, ALLOWED_FORMAT_TEXT_SITES);
+    assert!(
+        violations.is_empty(),
+        "Literal words next to an interpolation in Rust-built markup (#761) — \
+         build the text with t!() in the request locale:\n{}",
+        violations.join("\n")
+    );
+}
+
+#[test]
+fn format_text_check_refuses_literal_words_and_accepts_translated_text() {
+    let lead = format_text_hits_in(r#"fn f(n: u64) -> String { format!("{n} vol</span>") }"#);
+    assert_eq!(lead.len(), 1, "the text before the first tag is read: {lead:?}");
+    let planted = r#"fn f(n: u64) -> String { format!("<span>{n} vol</span>") }"#;
+    let hits = format_text_hits_in(planted);
+    assert_eq!(hits.len(), 1, "{hits:?}");
+    assert_eq!(hits[0].2, "{…} vol");
+    let translated = r#"fn f(loc: &str) -> String { format!("<span>{}</span>", t!("location.tree.volume_count_other", locale = loc)) }"#;
+    assert!(format_text_hits_in(translated).is_empty());
+    // Raw strings and `write!` are read too.
+    let raw = "fn f() { write!(out, r#\"<td class=\"x\">Total: {n}</td>\"#).ok(); }";
+    assert_eq!(format_text_hits_in(raw).len(), 1);
+    // Not words: codes, numbers, punctuation, character references, escapes.
+    for neutral in [
+        r#"format!("<code>L{n:04}</code>")"#,
+        r#"format!("<span>{a} — {b} · {c}</span>")"#,
+        r#"format!("<span>({kind})</span>")"#,
+        r#"format!("<span>{n}&nbsp;%</span>")"#,
+        r#"format!("<p>\n{x}\n</p>")"#,
+        r#"format!("<span>{n}x{m}</span>")"#,
+    ] {
+        assert!(format_text_hits_in(neutral).is_empty(), "{neutral}");
+    }
+    // Attribute values and strings without markup are not text nodes.
+    assert!(format_text_hits_in("format!(r#\"<div class=\"{cls} hidden\">\"#)").is_empty());
+    assert!(format_text_hits_in(r#"format!("<div class=\"{cls} hidden\">")"#).is_empty());
+    assert!(format_text_hits_in(r#"format!("{n} volumes")"#).is_empty());
+    assert!(format_text_hits_in(r#"format!("{a} > {b} items")"#).is_empty());
+    // A word without interpolation, or an interpolation alone, passes.
+    assert!(format_text_hits_in(r#"format!("<span>{label}</span><b>Total</b>")"#).is_empty());
+    // A multi-line literal reports the line of its macro.
+    let multi = "fn f() {}\nfn g() {\n    format!(\n        \"<p>{n} items</p>\"\n    )\n}\n";
+    assert_eq!(format_text_hits_in(multi)[0].0, 3);
+}
+
+#[test]
+fn format_text_allowlist_covers_listed_sites_and_flags_stale_entries() {
+    let hits = vec![(
+        "src/routes/x.rs".to_string(),
+        12,
+        "<span>{n} vol</span>".to_string(),
+        "{…} vol".to_string(),
+    )];
+    assert_eq!(format_text_violations(&hits, &[]).len(), 1, "an unlisted hit fails");
+    assert!(format_text_violations(&hits, &[("src/routes/x.rs", "{n} vol")]).is_empty());
+    let other_file = format_text_violations(&hits, &[("src/routes/y.rs", "{n} vol")]);
+    assert_eq!(other_file.len(), 2, "wrong file: the hit fails and the entry is stale: {other_file:?}");
+    assert_eq!(format_text_violations(&[], &[("src/routes/x.rs", "{n} vol")]).len(), 1);
+    // An entry covers its node only: another node of the same literal fails.
+    let two = vec![
+        hits[0].clone(),
+        ("src/routes/x.rs".to_string(), 12, "<span>{n} vol</span>".to_string(), "{…} boutons".to_string()),
+    ];
+    assert_eq!(format_text_violations(&two, &[("src/routes/x.rs", "{n} vol")]).len(), 1);
+}
+
 #[test]
 fn hx_confirm_matches_allowlist() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));

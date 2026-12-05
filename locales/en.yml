@@ -419,6 +419,8 @@ series:
   omnibus_help_text: "Check this when the book bundles multiple volumes of the series (e.g. an omnibus collecting volumes 1–3). The form then reveals an 'End position' field so the title covers a range of series positions instead of just one."
   select_series: "Select a series..."
 error:
+  # Story 21-4 (#761) — browser tab title of the minimal error page (direct navigation).
+  page_title: "Error %{code}"
   # Story 19-6 (#657) — backup refusals and failure (D8).
   backup:
     folder_missing: "No backup was written: the backups folder %{path} does not exist. Mount a folder there (see the manual, “Backups”), then try again."
@@ -644,6 +646,8 @@ location:
     add_child_named: "Add a location under %{name}"
     edit_named: "Edit %{name}"
     delete_named: "Delete %{name}"
+    volume_count_one: "%{count} volume"
+    volume_count_other: "%{count} volumes"
   contents_title: Shelf contents
   empty_volumes: "No volumes at this location."
   col_title: Title

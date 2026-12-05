@@ -415,6 +415,8 @@ series:
   omnibus_help_text: "Aktivieren, wenn das Buch mehrere Bände der Serie bündelt (z. B. ein Sammelband mit den Bänden 1–3). Das Formular zeigt dann ein Feld \"Endposition\", damit der Titel einen Bereich von Serienpositionen abdeckt anstatt nur einer."
   select_series: "Eine Serie auswählen…"
 error:
+  # Story 21-4 (#761) — browser tab title of the minimal error page (direct navigation).
+  page_title: "Fehler %{code}"
   # Story 19-6 (#657) — backup refusals and failure (D8).
   backup:
     folder_missing: "Es wurde keine Sicherung geschrieben: Der Sicherungsordner %{path} existiert nicht. Binden Sie dort einen Ordner ein (siehe Handbuch, „Sicherungen“) und versuchen Sie es dann erneut."
@@ -637,6 +639,8 @@ location:
     add_child_named: "Einen Standort unter %{name} hinzufügen"
     edit_named: "%{name} bearbeiten"
     delete_named: "%{name} löschen"
+    volume_count_one: "%{count} Band"
+    volume_count_other: "%{count} Bände"
   contents_title: Regalinhalt
   empty_volumes: "Keine Exemplare an diesem Standort."
   col_title: Titel
