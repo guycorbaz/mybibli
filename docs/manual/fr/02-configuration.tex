@@ -209,8 +209,10 @@ mybibli imprime deux types d'étiquettes à code-barres :
   \item \textbf{Codes L}\index{code L} — un par \emph{lieu de
         stockage}. Format : \texttt{L} suivi d'un numéro zéro-paddé
         (par exemple \texttt{L0007}) ; depuis la 1.30.0, un \texttt{l}
-        minuscule saisi à la main est lu de la même façon
-        (section~\ref{sec:typed-codes}).
+        minuscule est lu de la même façon dans un champ de scan ou dans
+        la recherche (section~\ref{sec:typed-codes}) ; le formulaire de
+        création d'un emplacement exige toujours un \texttt{L}
+        majuscule.
 \end{itemize}
 
 Les codes V et L sont scannés avec la même douchette code-barres que

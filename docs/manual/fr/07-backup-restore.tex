@@ -166,8 +166,9 @@ Le fichier \texttt{.tar.gz} contient, dans l'ordre :
   \item \texttt{database.sql} — toutes les tables, corbeille comprise,
         avec l'historique des migrations ;
   \item \texttt{covers/} — toutes les images de couverture
-        (\texttt{<chiffres>.jpg}) dont la base du fichier avait déjà
-        attribué le numéro à un titre, corbeille comprise ; les
+        (\texttt{<chiffres>.jpg}) dont le numéro ne dépasse pas le plus
+        haut numéro de titre de la base du fichier (corbeille comprise) ;
+        les
         couvertures proposées de \texttt{.staging} sont laissées de
         côté ;
   \item \texttt{manifest.json} — l'identifiant d'instance, la version
@@ -225,8 +226,9 @@ test si elle ne doit pas s'en servir.
 \subsection*{Une couverture écrite pendant la sauvegarde}
 
 Les couvertures sont copiées après la base. Depuis la 1.30.0, une
-sauvegarde ne copie que les couvertures dont sa base avait déjà attribué
-le numéro : la couverture d'un titre créé pendant la sauvegarde part
+sauvegarde ne copie que les couvertures dont le numéro ne dépasse pas le
+plus haut numéro de titre de sa base (corbeille comprise) : la
+couverture d'un titre créé pendant la sauvegarde part
 dans la sauvegarde suivante. Une purge qui tourne pendant une
 sauvegarde laisse en place les fichiers de couverture des titres
 qu'elle supprime ; le contrôle des couvertures suivant les liste
@@ -544,7 +546,8 @@ d'\textbf{Admin → Sauvegardes}, trouve les deux sortes d'écart.
 fichier de couverture \texttt{<numéro>.jpg} de chaque titre qu'elle
 supprime, une fois la suppression enregistrée. Elle ne supprime rien
 d'autre : ni un lien, ni un dossier, ni \texttt{.staging}. Pendant
-l'écriture d'une sauvegarde, ou dès qu'une restauration a commencé, elle
+une sauvegarde ou une réparation des couvertures, ou dès qu'une
+restauration a commencé, elle
 laisse les fichiers en place ; un fichier qu'elle ne peut pas supprimer
 est nommé dans le journal de l'application. Le contrôle des couvertures
 suivant liste les fichiers laissés ainsi.

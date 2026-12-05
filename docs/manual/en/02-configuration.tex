@@ -189,8 +189,9 @@ mybibli prints two kinds of barcode labels:
   \item \textbf{L-codes}\index{L-code} — one per
         \emph{storage location}. Format: \texttt{L} followed by a
         zero-padded sequence (e.g.\ \texttt{L0007}); since 1.30.0 a
-        lowercase \texttt{l} typed by hand is read the same way
-        (section~\ref{sec:typed-codes}).
+        lowercase \texttt{l} is read the same way in a scan field or
+        the search (section~\ref{sec:typed-codes}); the form that
+        creates a location still requires an uppercase \texttt{L}.
 \end{itemize}
 
 V-codes and L-codes are scanned with the same barcode scanner you

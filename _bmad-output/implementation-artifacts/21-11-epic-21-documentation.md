@@ -66,11 +66,23 @@ Claude Opus 5.5 (claude-opus-5-5), technical writer agent, 2026-12-05.
 - Not described (no manual passage covers them): the tree count "1 volume" / "3 volumes" (21-4), the minimal error page in the user's language (21-4), lazy anonymous minting / dead cookie (21-7, behind the scenes).
 - `08-upgrade-migration.tex` (1.29.0 notes) still says the first cover check lists the files left by purged titles — historical, left for the release notes.
 
+### Review pass 1 (2026-12-05)
+
+One Medium, six Lows, all fixed:
+- **M1** `docs/dockerhub-overview.md`: `MYBIBLI_LOG_LEVEL` taken out of the "one-shot seeding path" list (only the provider keys and the health timeout are seeded from env); a sentence says it only sets the level of the start, then the level saved in Admin → System → Logging (`info` from the first start) applies. Grep of README / website / docs: no other "seed" wording on it.
+- **L2** `01-installation.tex` row: "Log level of the start." / "Niveau de journalisation du démarrage."
+- **L3** `07-backup-restore.tex` (two places, en/fr): covers kept are those whose number is not above the highest title number of the database in the file (Trash included).
+- **L4** same chapter: the purge also leaves files while a cover repair runs (it holds the backup guard).
+- **L5** `02-configuration.tex` L-code bullet: lowercase `l` only in a scan field or the search; the location create form still requires an uppercase `L`.
+- **L6** FR apostrophes: the series-conflict quote in `fr/03-usage.tex` now uses straight apostrophes like the rest of the FR manual (and its twin in `fr/02-configuration.tex`, already straight). The older `d’au moins` quote (story 20-3) is left as it was.
+- PDFs rebuilt once (`docs/manual/build.sh` under `flock … mem-guard`).
+
 ### File List
 
 - CLAUDE.md
 - README.md
 - .env.example
+- docs/dockerhub-overview.md
 - docker-compose.yml (comment only)
 - docs/manual/en/01-installation.tex, docs/manual/fr/01-installation.tex
 - docs/manual/en/02-configuration.tex, docs/manual/fr/02-configuration.tex

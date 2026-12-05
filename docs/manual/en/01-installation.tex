@@ -374,7 +374,7 @@ and silently flips an opt-out.
 \texttt{HOST\_PORT}           & \texttt{8080}    & Port published by Docker on the host. \\
 \midrule
 \multicolumn{3}{l}{\emph{Application}} \\
-\texttt{MYBIBLI\_LOG\_LEVEL}  & \texttt{info}   & v1.7.0+. Runtime log level. Plain level (\texttt{trace}/\texttt{debug}/\texttt{info}/\texttt{warn}/\texttt{error}) or an \texttt{EnvFilter} directive list. Takes precedence over \texttt{RUST\_LOG}. Sets the level of the start only, until the settings are read: the level saved in \texttt{/admin > System} (\texttt{info} from the first start) then applies (section~\ref{sec:log-levels}). \\
+\texttt{MYBIBLI\_LOG\_LEVEL}  & \texttt{info}   & v1.7.0+. Log level of the start. Plain level (\texttt{trace}/\texttt{debug}/\texttt{info}/\texttt{warn}/\texttt{error}) or an \texttt{EnvFilter} directive list. Takes precedence over \texttt{RUST\_LOG}. Sets the level of the start only, until the settings are read: the level saved in \texttt{/admin > System} (\texttt{info} from the first start) then applies (section~\ref{sec:log-levels}). \\
 \texttt{MYBIBLI\_LOG\_DIR}    & \texttt{/var/log/mybibli} & v1.7.0+. Directory for daily-rotating log files inside the container. Mapped to the \texttt{mybibli\_logs} named volume. \\
 \texttt{LOGS\_HOST\_PATH}     & \texttt{./logs-host} & v1.7.0+. Optional bind-mount host path; used only when you uncomment the bind-mount line in \texttt{docker-compose.yml}. \\
 \texttt{RUST\_LOG}            & \texttt{mybibli=info} & Legacy tracing filter. Honored when \texttt{MYBIBLI\_LOG\_LEVEL} is unset. \\

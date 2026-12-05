@@ -148,9 +148,9 @@ The \texttt{.tar.gz} file holds, in order:
   \item \texttt{database.sql} — every table, Trash included, with the
         migration history;
   \item \texttt{covers/} — every cover image (\texttt{<digits>.jpg})
-        whose number the database in the file had already given to a
-        title, Trash included; the proposed covers of \texttt{.staging}
-        are left out;
+        whose number is not above the highest title number of the
+        database in the file (Trash included); the proposed covers of
+        \texttt{.staging} are left out;
   \item \texttt{manifest.json} — the instance id, the mybibli version,
         the migration level, the date, the row count of each table and
         the SHA-256 of each member.
@@ -201,7 +201,8 @@ them on the test instance if it should not use them.
 \subsection*{A cover written during the backup}
 
 Covers are copied after the database. Since 1.30.0 a backup copies
-only the covers whose number its database had already given: the cover
+only the covers whose number is not above the highest title number of
+its database (Trash included): the cover
 of a title created during the backup goes into the next backup. A
 purge that runs during a backup leaves the cover files of the titles it
 deletes in place; the next cover check lists them
@@ -480,8 +481,9 @@ both kinds of mismatch.
 the scheduled one, the one at startup and \textbf{Delete permanently}
 in the Trash --- removes the cover file \texttt{<number>.jpg} of each
 title it deletes, once the deletion is saved. It removes nothing else:
-not a link, not a folder, not \texttt{.staging}. While a backup is
-being written, or once a restore has started, it leaves the files in
+not a link, not a folder, not \texttt{.staging}. While a backup or a
+cover repair is running, or once a restore has started, it leaves the
+files in
 place; a file it cannot delete is named in the application log. The
 next cover check lists the files left that way.
 
