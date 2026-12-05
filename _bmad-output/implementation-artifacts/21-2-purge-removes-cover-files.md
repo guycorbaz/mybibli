@@ -1,6 +1,6 @@
 # Story 21.2: The purge takes the cover files with it (closes #744, #756, #752)
 
-Status: review
+Status: done
 
 ## Story
 
