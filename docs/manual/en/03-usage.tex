@@ -135,8 +135,10 @@ mybibli tells them apart instead of answering every one with an error:
   \item \textbf{A double read of the scanner.} The same code arriving
         twice within one second from the same scan field is read
         once: the second read is dropped silently and the field is
-        cleared. This applies to every kind of code. The same code
-        scanned again after that second is processed normally.
+        cleared. This applies to every kind of code; since 1.30.0 the
+        case does not matter (\texttt{v0042} then \texttt{V0042} is one
+        read). The same code scanned again after that second is
+        processed normally.
   \item \textbf{A V-code of the current title.} Scanning again the
         ISBN and the V-code of a book already catalogued (with no
         active location) creates nothing; an information message says
@@ -208,6 +210,11 @@ Since 1.27.0 they are the same everywhere mybibli reads that code.
         V-code, L-code) and points to the \textbf{New title} button;
         the title page's field takes V-codes only and answers every
         other code with the V-code shape.
+  \item \textbf{L-codes in any case.} Since 1.30.0, \texttt{l0042} is
+        read as \texttt{L0042} --- on the catalog page, in the scan
+        field of the home page and in the search. What is recognised
+        is an \texttt{L} or \texttt{l} followed by exactly four digits,
+        nothing else.
   \item \textbf{One ISBN rule for every form.}\index{ISBN} The manual
         \emph{New title} form, the title edit form, the wish list
         \emph{By ISBN} and the expected tomes read an ISBN as the scan
@@ -588,7 +595,10 @@ holds when an open series is closed. Delete the expected tome, or move
 it, first. A tome you own already never blocks the change; the number
 of volumes still cannot be lower than the number of titles you own in
 the series. Every refusal of the form now shows next to its field, the
-values you typed kept.
+values you typed kept. Since 1.30.0, if someone else changed the series
+after you opened the form, nothing is saved: the form shows the latest
+version, with \emph{Your changes were not saved: someone changed this
+series after you opened the form.} above it. Make your change again.
 
 \textbf{A title restored from the Trash} takes its positions back, even
 where an expected tome was recorded while it was in the Trash. If that

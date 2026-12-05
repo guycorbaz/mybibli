@@ -147,8 +147,10 @@ The \texttt{.tar.gz} file holds, in order:
 \begin{itemize}
   \item \texttt{database.sql} — every table, Trash included, with the
         migration history;
-  \item \texttt{covers/} — every cover image (\texttt{<digits>.jpg});
-        the proposed covers of \texttt{.staging} are left out;
+  \item \texttt{covers/} — every cover image (\texttt{<digits>.jpg})
+        whose number the database in the file had already given to a
+        title, Trash included; the proposed covers of \texttt{.staging}
+        are left out;
   \item \texttt{manifest.json} — the instance id, the mybibli version,
         the migration level, the date, the row count of each table and
         the SHA-256 of each member.
@@ -198,13 +200,17 @@ them on the test instance if it should not use them.
 
 \subsection*{A cover written during the backup}
 
-Covers are copied after the database. A cover downloaded in the
-seconds between the two may be in the file without its title, or
-missing for a title that names it. The cover check
-(section~\ref{sec:cover-check}) reports and repairs both cases, with
-one exception: the file of a title created during the backup carries a
-number the backed-up database had not given yet, so after restoring
-that backup the repair stays blocked until new titles pass that number
+Covers are copied after the database. Since 1.30.0 a backup copies
+only the covers whose number its database had already given: the cover
+of a title created during the backup goes into the next backup. A
+purge that runs during a backup leaves the cover files of the titles it
+deletes in place; the next cover check lists them
+(section~\ref{sec:cover-check}).
+
+A backup written by an earlier version may hold the cover of a title
+created while it was being written. After restoring it, the cover check
+lists that file as one no title owns; its number, which the restored
+database has not given yet, blocks the repair until new titles pass it
 (\emph{When the library looks like another database}, in the same
 section).
 
@@ -465,9 +471,19 @@ instance's id.
 
 The covers folder and the database can drift apart: a database
 restored on its own (from a NAS backup of MariaDB, without the covers),
-a volume mounted by mistake, or titles purged from the Trash --- the
-purge leaves their cover files behind. The \textbf{Cover check}, at the
-foot of \textbf{Admin → Backups}, finds both kinds of mismatch.
+a volume mounted by mistake, or titles purged from the Trash before
+1.30.0 --- the purge then left their cover files behind. The
+\textbf{Cover check}, at the foot of \textbf{Admin → Backups}, finds
+both kinds of mismatch.
+
+\textbf{The purge removes cover files.} Since 1.30.0, the purge ---
+the scheduled one, the one at startup and \textbf{Delete permanently}
+in the Trash --- removes the cover file \texttt{<number>.jpg} of each
+title it deletes, once the deletion is saved. It removes nothing else:
+not a link, not a folder, not \texttt{.staging}. While a backup is
+being written, or once a restore has started, it leaves the files in
+place; a file it cannot delete is named in the application log. The
+next cover check lists the files left that way.
 
 \begin{enumerate}
   \item Click \textbf{Check covers}. The check changes nothing. It
@@ -502,7 +518,11 @@ foot of \textbf{Admin → Backups}, finds both kinds of mismatch.
         not be deleted (the covers folder is not writable: give the
         container's user write access to it, then check again), and a
         repair stopped because a restore started (check again once the
-        restore is over). Queued downloads go through the metadata
+        restore is over). A repair that stops on an error says so
+        (\emph{The repair stopped on an error, written to the application
+        log. Before it stopped: \dots}) with the counts reached, and the
+        lists are refreshed: what they show is what is left to repair.
+        Queued downloads go through the metadata
         retry queue: about 20 titles every 5 minutes
         (section~\ref{sec:startup-repairs}). Every repair is recorded
         in the audit log.
@@ -514,8 +534,7 @@ later.
 
 \textbf{The first check on an existing library} usually lists many
 files that no title owns: the covers of every title purged from the
-Trash since the library began. That is expected; repairing removes
-them.
+Trash before 1.30.0. That is expected; repairing removes them.
 
 \textbf{When the folder looks unmounted.} If more than half of the
 covers the library uses are missing, the check shows its lists but
@@ -537,11 +556,16 @@ nothing.} mybibli is then probably pointed at another, or an empty,
 database, and a repair would delete the covers of the real library.
 The files left by titles purged from the Trash do not trigger this:
 their numbers were given by this database, and they stay
-repairable.
+repairable. If mybibli cannot read the next title number of the
+database, it cannot tell either, and offers no repair for the same
+files with another line: \emph{mybibli could not read the database's
+next title number, so it cannot tell whether these \dots{} files belong
+to this library. No repair is offered.} Run the check again; if the line
+stays, read the application log.
 
 After a restore, a cover file with a number the restored database has
-not given yet may remain --- a cover downloaded while the backup was
-being written, or one left by a restore by hand: it blocks the repair (on the safe side) until new titles pass that
+not given yet may remain --- a cover downloaded while a backup older
+than 1.30.0 was being written, or one left by a restore by hand: it blocks the repair (on the safe side) until new titles pass that
 number. Wait, or move that one file aside if you are sure of it. The
 guard does not catch every wrong database, either: one that has already
 given higher numbers than any cover file passes it. Before clicking

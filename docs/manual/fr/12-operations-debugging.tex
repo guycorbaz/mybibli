@@ -69,22 +69,26 @@ exec}.
 \section{Niveaux de journalisation}
 \label{sec:log-levels}
 
-Deux variables d'environnement contrôlent la verbosité :
+Le niveau de journalisation se règle dans \textbf{Admin → Système},
+section \textbf{Journalisation}. Il accepte soit un niveau simple
+(\texttt{trace}, \texttt{debug}, \texttt{info}, \texttt{warn},
+\texttt{error}) soit une liste de directives \texttt{tracing-subscriber}
+\texttt{EnvFilter}, par exemple
+\texttt{mybibli=debug,sqlx::query=warn}.
 
-\begin{itemize}
-  \item \texttt{MYBIBLI\_LOG\_LEVEL} (recommandée, v1.7.0+) —
-        accepte soit un niveau simple (\texttt{trace}, \texttt{debug},
-        \texttt{info}, \texttt{warn}, \texttt{error}) soit une liste
-        de directives \texttt{tracing-subscriber}
-        \texttt{EnvFilter}, par exemple
-        \texttt{mybibli=debug,sqlx::query=warn}.
-  \item \texttt{RUST\_LOG} — fallback historique, même format.
-        Pris en compte si \texttt{MYBIBLI\_LOG\_LEVEL} est absent.
-\end{itemize}
+Le premier démarrage y enregistre \texttt{info} --- sûr en production
+(info, warn, error ; pas de bruit SQL par requête, pas de flot de
+traces par requête HTTP).
 
-La valeur par défaut est \texttt{info} — sûre en production (info,
-warn, error ; pas de bruit SQL par requête, pas de flot de traces
-par requête HTTP).
+\textbf{La variable d'environnement} \texttt{MYBIBLI\_LOG\_LEVEL}
+(v1.7.0+, même format ; \texttt{RUST\_LOG}, le fallback historique, est
+lue si elle est absente) ne fixe que le niveau des premières lignes de
+chaque démarrage : la connexion à la base, les migrations, les
+réparations de démarrage et la purge de démarrage. Dès que les
+paramètres sont lus, le niveau enregistré dans \textbf{Admin → Système}
+la remplace --- à chaque démarrage, y compris le tout premier, puisque
+celui-ci a enregistré \texttt{info}. Changer la variable ne change
+jamais le niveau d'une bibliothèque en marche.
 
 \subsection*{Niveaux recommandés}
 
@@ -108,36 +112,39 @@ par requête HTTP).
 
 \subsection*{Comment changer le niveau}
 
-\textbf{Deux chemins}, selon que vous voulez que le changement
-survive aux redémarrages du conteneur ou qu'il ne dure que le
-temps d'une investigation.
-
-\subsubsection*{Depuis l'interface admin (v1.7.1+, recommandé)}
-
 Connectez-vous en Admin, allez sur \texttt{/admin?tab=system},
 descendez jusqu'à la section \textbf{Journalisation}. Saisissez la
 nouvelle directive dans le champ \texttt{Niveau de journalisation}
 (tout ce que \texttt{tracing-subscriber::EnvFilter} accepte
 \string— niveau simple ou liste de directives). Cliquez
-\textbf{Enregistrer}. La prochaine ligne de log utilise le nouveau
-filtre \string— sans redémarrage du conteneur, sans
-\texttt{docker compose up -d}. La valeur est persistée en table
-\texttt{settings} et survit aux redémarrages.
+\textbf{Enregistrer la journalisation}. La prochaine ligne de journal
+utilise le nouveau filtre \string— sans redémarrage du conteneur, sans
+\texttt{docker compose up -d}. La valeur est enregistrée dans la table
+\texttt{settings} et survit aux redémarrages. Remettez \texttt{info}
+une fois l'investigation terminée.
 
-\subsubsection*{Depuis \texttt{docker-compose.yml} / \texttt{.env}}
+\subsubsection*{Journaliser un démarrage en détail}
 
-Modifier le fichier, fixer \texttt{MYBIBLI\_LOG\_LEVEL}, puis :
+Pour voir le démarrage lui-même en détail (une migration ou une
+réparation de démarrage qui échoue), fixez \texttt{MYBIBLI\_LOG\_LEVEL}
+dans \texttt{docker-compose.yml} ou \texttt{.env}, par exemple à
+\texttt{mybibli=debug}, puis :
 
 \begin{lstlisting}
 docker compose up -d
 \end{lstlisting}
 
-Le conteneur redémarre et le nouveau niveau prend effet dès la
-prochaine ligne de journal. \textbf{À noter :} la valeur enregistrée
-en admin dans la table \texttt{settings} gagne au prochain boot.
-Donc si vous avez déjà enregistré un niveau depuis l'UI admin, c'est
-celui-là qui sera chargé \string— la variable d'environnement ne
-compte qu'à l'installation fraîche avant le premier enregistrement.
+Le conteneur redémarre avec ce niveau jusqu'à la lecture des
+paramètres. Quand les deux diffèrent, le niveau enregistré prend le
+relais par une ligne \texttt{info} qui les nomme tous deux (visible
+sauf si le niveau enregistré masque \texttt{info}) :
+
+\begin{lstlisting}
+docker compose logs mybibli | grep "reconciled tracing filter"
+\end{lstlisting}
+
+Retirez ensuite la variable : elle ne fait que rendre les démarrages
+suivants plus bavards.
 
 \section{Lire le JSON structuré}
 

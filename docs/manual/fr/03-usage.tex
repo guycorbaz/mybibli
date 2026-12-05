@@ -150,8 +150,9 @@ erreur :
         arrivant deux fois en moins d'une seconde dans le même champ de
         scan n'est lu qu'une fois : la seconde lecture est ignorée sans
         message et le champ est vidé. Cela vaut pour tous les types de
-        code. Le même code scanné à nouveau après cette seconde est
-        traité normalement.
+        code ; depuis la 1.30.0, la casse ne compte pas (\texttt{v0042}
+        puis \texttt{V0042} ne font qu'une lecture). Le même code scanné
+        à nouveau après cette seconde est traité normalement.
   \item \textbf{Un code V du titre en cours.} Scanner à nouveau l'ISBN
         et le code V d'un livre déjà catalogué (sans lieu actif) ne
         crée rien ; un message d'information l'indique : \emph{« Le
@@ -231,6 +232,11 @@ Depuis la 1.27.0, ce sont les mêmes partout où mybibli lit ce code.
         renvoie au bouton \textbf{Nouveau titre} ; le champ de la page
         du titre ne prend que des codes V et répond à tout autre code par
         la forme d'un code V.
+  \item \textbf{Les codes L en minuscules comme en majuscules.} Depuis
+        la 1.30.0, \texttt{l0042} est lu \texttt{L0042} --- sur la page
+        de catalogage, dans le champ de scan de la page d'accueil et dans
+        la recherche. Est reconnu un \texttt{L} ou un \texttt{l} suivi
+        d'exactement quatre chiffres, rien d'autre.
   \item \textbf{Une seule règle d'ISBN pour tous les
         formulaires.}\index{ISBN} Le formulaire manuel \emph{Nouveau
         titre}, le formulaire de modification d'un titre, la wish list
@@ -640,7 +646,12 @@ est fermée. Supprimez d'abord le tome attendu, ou changez sa position.
 Un tome que vous possédez déjà ne bloque jamais la modification ; le
 nombre de volumes ne peut toujours pas être inférieur au nombre de
 titres possédés dans la série. Chaque refus du formulaire s'affiche
-désormais à côté de son champ, les valeurs saisies conservées.
+désormais à côté de son champ, les valeurs saisies conservées. Depuis la
+1.30.0, si quelqu'un d'autre a modifié la série après l'ouverture du
+formulaire, rien n'est enregistré : le formulaire affiche la dernière
+version, avec \emph{Vos modifications n’ont pas été enregistrées :
+quelqu’un a modifié cette série après l’ouverture du formulaire.}
+au-dessus. Refaites votre modification.
 
 \textbf{Un titre restauré depuis la corbeille} reprend ses positions,
 même là où un tome attendu a été enregistré pendant qu'il était dans la

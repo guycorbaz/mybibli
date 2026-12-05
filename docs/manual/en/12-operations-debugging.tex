@@ -64,20 +64,24 @@ are visible directly on the host without needing
 \section{Log levels}
 \label{sec:log-levels}
 
-Two environment variables control verbosity:
+The log level is set in \textbf{Admin → System}, section
+\textbf{Logging}. It accepts either a plain level (\texttt{trace},
+\texttt{debug}, \texttt{info}, \texttt{warn}, \texttt{error}) or a
+\texttt{tracing-subscriber} \texttt{EnvFilter} directive list, e.g.
+\texttt{mybibli=debug,sqlx::query=warn}.
 
-\begin{itemize}
-  \item \texttt{MYBIBLI\_LOG\_LEVEL} (preferred, v1.7.0+) — accepts
-        either a plain level (\texttt{trace}, \texttt{debug},
-        \texttt{info}, \texttt{warn}, \texttt{error}) or a
-        \texttt{tracing-subscriber} \texttt{EnvFilter} directive
-        list, e.g. \texttt{mybibli=debug,sqlx::query=warn}.
-  \item \texttt{RUST\_LOG} — legacy fallback, same format. Honored
-        when \texttt{MYBIBLI\_LOG\_LEVEL} is unset.
-\end{itemize}
+The first start stores \texttt{info} there --- production-safe (info +
+warn + error, no per-query SQL noise, no per-request trace floods).
 
-Default is \texttt{info} — production-safe (info + warn + error,
-no per-query SQL noise, no per-request trace floods).
+\textbf{The environment variable} \texttt{MYBIBLI\_LOG\_LEVEL}
+(v1.7.0+, same format; \texttt{RUST\_LOG}, the legacy fallback, is
+read when it is unset) sets the level of the first lines of each start
+only: the connection to the database, the migrations, the startup
+repairs and the startup purge. As soon as the settings are read, the
+level saved in \textbf{Admin → System} replaces it --- at every start,
+including the very first, since the first start has stored
+\texttt{info}. Changing the variable never changes the level of a
+running library.
 
 \subsection*{Recommended levels}
 
@@ -98,33 +102,38 @@ no per-query SQL noise, no per-request trace floods).
 
 \subsection*{How to change the level}
 
-\textbf{Two paths}, depending on whether you want the change to
-survive container restarts or just for one investigation.
-
-\subsubsection*{From the admin UI (v1.7.1+, recommended)}
-
 Log in as Admin, go to \texttt{/admin?tab=system}, scroll to the
 \textbf{Logging} section. Enter the new directive in the
 \texttt{Log level} field (anything that
 \texttt{tracing-subscriber::EnvFilter} accepts \string— plain
-level or full directive list). Click \textbf{Save}. The next log
-line uses the new filter \string— no container restart, no
-\texttt{docker compose up -d}. The value is persisted to the
-\texttt{settings} table, so it survives container restarts.
+level or full directive list). Click \textbf{Save logging settings}.
+The next log line uses the new filter \string— no container restart,
+no \texttt{docker compose up -d}. The value is stored in the
+\texttt{settings} table, so it survives container restarts. Put
+\texttt{info} back once the investigation is over.
 
-\subsubsection*{From \texttt{docker-compose.yml} / \texttt{.env}}
+\subsubsection*{Logging a start in detail}
 
-Edit the file, set \texttt{MYBIBLI\_LOG\_LEVEL}, then:
+To see the start itself in detail (a migration or a startup repair
+that fails), set \texttt{MYBIBLI\_LOG\_LEVEL} in
+\texttt{docker-compose.yml} or \texttt{.env}, for example to
+\texttt{mybibli=debug}, then:
 
 \begin{lstlisting}
 docker compose up -d
 \end{lstlisting}
 
-The container restarts and the new level takes effect from the next
-log line. \textbf{Caveat:} the admin-saved value in the
-\texttt{settings} table wins on the next boot, so if you've ever
-saved a level via the admin UI, that's what will load \string—
-the env var only matters on a fresh install before the first save.
+The container restarts with that level until the settings are read.
+When the two differ, the saved level takes over with an \texttt{info}
+line that names both (shown unless the saved level hides
+\texttt{info}):
+
+\begin{lstlisting}
+docker compose logs mybibli | grep "reconciled tracing filter"
+\end{lstlisting}
+
+Remove the variable afterwards: it only makes the next starts more
+verbose.
 
 \section{Reading the structured JSON}
 

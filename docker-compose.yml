@@ -31,13 +31,14 @@ services:
       HOST: ${HOST:-0.0.0.0}
       PORT: ${PORT:-8080}
       RUST_LOG: ${RUST_LOG:-mybibli=info}
-      # CR #301 (v1.7.0): runtime log-level control. Takes precedence
+      # CR #301 (v1.7.0): log level of the start. Takes precedence
       # over RUST_LOG. Accepts a plain level (trace / debug / info /
       # warn / error) or a tracing-subscriber EnvFilter directive list
       # like `mybibli=debug,sqlx=warn`. Default `info` is
-      # production-safe. For an active investigation, set
-      # `MYBIBLI_LOG_LEVEL=mybibli=debug` (or `mybibli=trace` for the
-      # deepest level) and restart the container.
+      # production-safe. It applies only until the settings are read
+      # at each start; then the level saved in Admin > System > Logging
+      # applies (`info`, stored by the first start). For an active
+      # investigation, change the level there (no restart).
       MYBIBLI_LOG_LEVEL: ${MYBIBLI_LOG_LEVEL:-info}
       # CR #301: directory where the daily-rotating log files land.
       # Files are named `mybibli.log.YYYY-MM-DD`. Older than 30 days

@@ -153,6 +153,21 @@ son type --- pas dans l'arbre, et elle n'entre pas dans la recherche.
 L'API HTTP la renvoie (chapitre~\ref{ch:api}). \textbf{Retour aux
 emplacements} ramène à l'arbre.
 
+\subsection*{Quand une modification est refusée}
+
+Depuis la 1.30.0, le formulaire de modification d'un emplacement répond
+sur le formulaire. Un nom vide, un type qui n'existe pas, un parent
+situé à l'intérieur de l'emplacement lui-même (une hiérarchie
+circulaire), ou \emph{Emplacement organisationnel} coché sur un
+emplacement qui contient encore des volumes : chaque message s'affiche
+sous son champ, et les valeurs saisies sont conservées. Si quelqu'un
+d'autre a modifié l'emplacement après l'ouverture du formulaire, rien
+n'est enregistré : le formulaire affiche la dernière version, avec
+\emph{Vos modifications n'ont pas été enregistrées : quelqu'un a modifié
+cet emplacement après l'ouverture du formulaire.} au-dessus. Refaites
+votre modification. Le formulaire de modification d'une série fait de
+même (section~\ref{sec:series-total}).
+
 \subsection*{Types de nœud de localisation}
 
 Chaque nœud de localisation porte un \textbf{type de
@@ -193,7 +208,9 @@ mybibli imprime deux types d'étiquettes à code-barres :
         main}, section~\ref{sec:typed-codes}).
   \item \textbf{Codes L}\index{code L} — un par \emph{lieu de
         stockage}. Format : \texttt{L} suivi d'un numéro zéro-paddé
-        (par exemple \texttt{L0007}).
+        (par exemple \texttt{L0007}) ; depuis la 1.30.0, un \texttt{l}
+        minuscule saisi à la main est lu de la même façon
+        (section~\ref{sec:typed-codes}).
 \end{itemize}
 
 Les codes V et L sont scannés avec la même douchette code-barres que
@@ -385,7 +402,10 @@ de sauvegarde :
   \item \textbf{Intervalle d'auto-purge (secondes).} Cadence à
         laquelle le scheduler d'arrière-plan supprime
         définitivement les éléments soft-deleted depuis plus de
-        30\,jours. Défaut : 86400\,s (24\,heures).
+        30\,jours. Défaut : 86400\,s (24\,heures). Depuis la 1.30.0,
+        il supprime aussi les fichiers de couverture des titres qu'il
+        supprime (\emph{La purge supprime les fichiers de couverture},
+        section~\ref{sec:cover-check}).
 \end{itemize}
 
 \subsection*{Sessions}

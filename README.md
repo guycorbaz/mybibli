@@ -148,9 +148,10 @@ The variables are grouped in seven sections:
    used by the bundled `db` service.
 2. **HTTP server** — `HOST`, `PORT`, `HOST_PORT` (the host-side port
    published by Docker).
-3. **Application** — `MYBIBLI_LOG_LEVEL` (v1.7.0+, tracing filter;
-   prod-safe default `info`; also flippable at runtime from
-   `/admin > System` without a redeploy), `MYBIBLI_LOG_DIR` (v1.7.0+,
+3. **Application** — `MYBIBLI_LOG_LEVEL` (v1.7.0+, tracing filter for
+   the start only: once the settings are read, the level saved in
+   `/admin > System > Logging` applies — `info` from the first start —
+   and is changed there, without a redeploy), `MYBIBLI_LOG_DIR` (v1.7.0+,
    in-container path for daily-rotating log files; default
    `/var/log/mybibli`; mapped to the `mybibli_logs` named volume — see
    "Persistent storage" above. `LOGS_HOST_PATH` is an optional

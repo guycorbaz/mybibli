@@ -1,6 +1,6 @@
 # Story 21.11: Documentation (epic 21)
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -43,6 +43,40 @@ Epic 21 (`_bmad-output/planning-artifacts/epics.md`, Story 21.11), decision D15 
 
 ### Agent Model Used
 
+Claude Opus 5.5 (claude-opus-5-5), technical writer agent, 2026-12-05.
+
 ### Completion Notes List
 
+- **AC1 (D15)** — `12-operations-debugging.tex` (en/fr) § Log levels rewritten from `src/main.rs`: the level is set in Admin → System → Logging; the first start stores `info` (migration `20260522000000`); `MYBIBLI_LOG_LEVEL` (or `RUST_LOG`) sets only the lines of a start before `AppSettings::load_from_db`, then the reconcile swaps to the stored value at every start — the env value is never copied into the DB, so even a fresh install runs at the stored `info` after the start. The old text ("the env var only matters on a fresh install before the first save") was wrong; replaced. New subsection "Logging a start in detail" (`docker compose up -d` + a grep for the reconcile line). Button name corrected to **Save logging settings** / **Enregistrer la journalisation**. `01-installation.tex` env-var row of `MYBIBLI_LOG_LEVEL` says the same. `README.md`, `.env.example` (both `RUST_LOG` and `MYBIBLI_LOG_LEVEL` comments) and — beyond the AC, comment only — `docker-compose.yml` (its comment said "set the variable and restart the container" for an investigation) agree.
+- **AC2** — `07-backup-restore.tex` (en/fr): "What the file holds" (covers up to the snapshot's highest title number, Trash included); "A cover written during the backup" rewritten (D3 from 1.30.0; a purge during a backup leaves its files, listed by the next check; older archives: the after-restore case and how the check blocks it); Cover check: new paragraph "The purge removes cover files" (three paths, after the commit, regular `<number>.jpg` only, skipped during a backup or once a restore started, failure logged), intro and "first check" now say "before 1.30.0", the interrupted-repair answer (approved copy `admin.covers.repair.interrupted`), the unreadable-next-id line (approved copy `admin.covers.next_id_unreadable`), the after-restore paragraph limited to backups older than 1.30.0. `02-configuration.tex` auto-purge setting points to it. `10-troubleshooting.tex`: no passage on the purge or the backup-time cover — unchanged.
+- **AC3** — `02-configuration.tex` (en/fr): new subsection "When a change is refused" (location edit form: field refusals under their fields, conflict above the form with the approved `location.version_conflict` copy); L-code format bullet: lowercase `l`. `03-usage.tex` (en/fr): series conflict sentence (`series.version_conflict`) in "The number of volumes and expected tomes"; new bullet "L-codes in any case" in "Typing codes by hand"; duplicate-scan guard "case does not matter" (D12).
+- **AC4** — `01-installation.tex` `MYBIBLI_TRUSTED_PROXIES` row (en/fr): an IPv4-mapped peer matches the IPv6 networks as well as the IPv4 ones; the startup line *client address resolution configured* lists the networks.
+- **AC5** — CLAUDE.md: cover purge (21-2), lazy anonymous minting (21-7) and the build stamp / `X-Mybibli-Build` (21-1) were already described. Added in "E2E Test Patterns": `confirmModal` / `confirmAdminModal` and the `modal-confirm-clicks.sh` gate (HTMX wait strategies), `restoreUserLanguage` + `english-literals.sh` + `gates-selftest.sh` (i18n paragraph, replacing "sweep and CI gate: #760"), the two helpers in the helper list.
+- **AC6 (Rule #26)** — commands this story adds or changes, run once on the E2E stack (`E2E_HOST_PORT=18080`, one `flock … mem-guard` invocation: `./scripts/e2e-reset.sh` → commands → `docker compose -f tests/e2e/docker-compose.test.yml down -v`; only the compose file adapted):
+  1. `docker compose logs mybibli | grep "reconciled tracing filter"` on the stack as reset (`RUST_LOG=mybibli=debug`, stored `info`): one line `Fix #308: reconciled tracing filter to DB-persisted log_level`, `from_env: mybibli=debug`, `to_db: info`; exit 0.
+  2. `MYBIBLI_LOG_LEVEL=mybibli=debug` added (override compose file), then `docker compose up -d`: exit 0, the container recreated with the variable (`printenv` → `mybibli=debug`); the same grep: the reconcile line again (exit 0); 6 DEBUG lines before it, 0 after — the variable governs the start only, as written.
+  3. Check of the env-var-table text (no command in the manual): the startup line reads `client address resolution configured (an IPv4-mapped peer also matches the IPv6 networks)`, `networks: none`.
+  Reset exit 0 (build stamp `1da70b88…-dirty-3436e6000289` checked by the script); `down -v` exit 0. No destructive command added.
+- **AC7** — `docs/manual/build.sh` (all) run once at the end: exit 0, no undefined reference in the final passes. The build writes `docs/manual/mybibli-manual-{en,fr}.pdf` (tracked); `{en,fr}/main.pdf` are intermediate and git-ignored (`docs/manual/.gitignore`), so the committed PDFs are the two top-level ones (the AC names `main.pdf`).
+- **AC8** — no release documentation touched (chapters 1 / 8 "What's new", README status, website, ROADMAP).
+
+### Gaps and items to check
+
+- **21-8 not merged:** lowercase L-codes (catalog page, home scan field, search; `[lL]` + exactly four digits) and the case-blind duplicate-scan guard are described as approved in D12 (`03-usage.tex` typed codes + scan-existing-vcode, `02-configuration.tex` L-code bullet). Check against the code once 21-8 merges. D13 (`GET /api/v1/titles?q=%23<id>&page=2` empty page) and the prefixed-ISBN check-digit message are not described: the manual's API chapter does not document `#<id>` search, nor the prefixed-ISBN case.
+- Not described (no manual passage covers them): the tree count "1 volume" / "3 volumes" (21-4), the minimal error page in the user's language (21-4), lazy anonymous minting / dead cookie (21-7, behind the scenes).
+- `08-upgrade-migration.tex` (1.29.0 notes) still says the first cover check lists the files left by purged titles — historical, left for the release notes.
+
 ### File List
+
+- CLAUDE.md
+- README.md
+- .env.example
+- docker-compose.yml (comment only)
+- docs/manual/en/01-installation.tex, docs/manual/fr/01-installation.tex
+- docs/manual/en/02-configuration.tex, docs/manual/fr/02-configuration.tex
+- docs/manual/en/03-usage.tex, docs/manual/fr/03-usage.tex
+- docs/manual/en/07-backup-restore.tex, docs/manual/fr/07-backup-restore.tex
+- docs/manual/en/12-operations-debugging.tex, docs/manual/fr/12-operations-debugging.tex
+- docs/manual/mybibli-manual-en.pdf, docs/manual/mybibli-manual-fr.pdf
+- _bmad-output/implementation-artifacts/sprint-status.yaml
+- _bmad-output/implementation-artifacts/21-11-epic-21-documentation.md
