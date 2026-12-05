@@ -374,7 +374,7 @@ pub async fn repair_modal(
 /// pass 1 (approved copy): failed deletions and a repair stopped by a
 /// restore have their own lines, never "changed since the check".
 pub fn done_text(done: &RepairDone, path: &str, loc: &str) -> String {
-    let mut text = rust_i18n::t!(
+    let text = rust_i18n::t!(
         "admin.covers.repair.done",
         locale = loc,
         deleted = done.deleted,
@@ -382,6 +382,12 @@ pub fn done_text(done: &RepairDone, path: &str, loc: &str) -> String {
         queued = done.queued
     )
     .to_string();
+    with_more_lines(text, done, path, loc)
+}
+
+/// The lines after the first one (skipped, failed, stopped), shared by a
+/// finished and an interrupted repair.
+fn with_more_lines(mut text: String, done: &RepairDone, path: &str, loc: &str) -> String {
     let mut more = |line: String| {
         text.push(' ');
         text.push_str(&line);
@@ -398,10 +404,19 @@ pub fn done_text(done: &RepairDone, path: &str, loc: &str) -> String {
     text
 }
 
-/// Story 21-2 (D4, #752) — a repair stopped by an error: the generic
-/// error line, then the counts it reached (pure).
+/// Story 21-2 (D4, #752) — a repair stopped by an error: what stopped it,
+/// the counts it reached, what to do (copy approved 2026-12-05), then the
+/// same further lines as a finished repair (pure).
 pub fn interrupted_text(done: &RepairDone, path: &str, loc: &str) -> String {
-    format!("{} {}", t("error.internal", loc), done_text(done, path, loc))
+    let text = rust_i18n::t!(
+        "admin.covers.repair.interrupted",
+        locale = loc,
+        deleted = done.deleted,
+        cleared = done.cleared,
+        queued = done.queued
+    )
+    .to_string();
+    with_more_lines(text, done, path, loc)
 }
 
 /// The feedback variant of a repair's answer: a warning when something
@@ -661,10 +676,15 @@ mod tests {
     fn an_interrupted_repair_shows_the_counts_reached() {
         let done = RepairDone { deleted: 2, cleared: 1, ..RepairDone::default() };
         let en = interrupted_text(&done, "/app/covers", "en");
-        assert!(en.starts_with("Something went wrong on our end."), "{en}");
-        assert!(en.ends_with("Covers repaired: 2 files deleted, 1 cover addresses cleared, 0 downloads queued."), "{en}");
+        assert_eq!(
+            en,
+            "The repair stopped on an error, written to the application log. Before it stopped: 2 files deleted, 1 cover addresses cleared, 0 downloads queued. Run the check again to see what is left to repair."
+        );
         let fr = interrupted_text(&done, "/app/covers", "fr");
-        assert!(fr.starts_with("Une erreur est survenue de notre côté."), "{fr}");
+        assert!(fr.starts_with("La réparation s’est arrêtée sur une erreur"), "{fr}");
+        let stopped = RepairDone { not_handled: 3, ..done };
+        let more = interrupted_text(&stopped, "/app/covers", "en");
+        assert!(more.starts_with("The repair stopped on an error") && more.len() > en.len(), "{more}");
     }
 
     #[test]

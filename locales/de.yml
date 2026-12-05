@@ -1002,6 +1002,7 @@ admin:
       cancel: "Abbrechen"
       confirm: "Reparieren"
       done: "Cover repariert: %{deleted} Dateien gelöscht, %{cleared} Cover-Adressen geleert, %{queued} Downloads eingereiht."
+      interrupted: "Die Reparatur wurde durch einen Fehler abgebrochen, der im Anwendungsprotokoll steht. Vor dem Abbruch: %{deleted} Dateien gelöscht, %{cleared} Cover-Adressen geleert, %{queued} Downloads eingereiht. Führen Sie die Prüfung erneut aus, um zu sehen, was noch zu reparieren ist."
       skipped: "%{skipped} Einträge hatten sich seit der Prüfung geändert und wurden unverändert gelassen."
       failed: "%{failed} Dateien konnten nicht gelöscht werden: mybibli kann nicht in den Cover-Ordner %{path} schreiben. Geben Sie dem Benutzer des Containers Schreibrechte für diesen Ordner (siehe Handbuch) und prüfen Sie dann erneut."
       stopped: "Die Reparatur wurde angehalten, weil eine Wiederherstellung begonnen hat; %{left} Einträge wurden nicht bearbeitet. Prüfen Sie erneut, sobald die Wiederherstellung beendet ist."

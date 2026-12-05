@@ -115,3 +115,7 @@ Claude Opus 5.5 (claude-opus-5-5), dev agent, 2026-12-05.
 - tests/e2e/helpers/catalog.ts, tests/e2e/playwright.config.ts
 - tests/e2e/specs/journeys/purge-removes-cover.spec.ts (new), tests/e2e/specs/journeys/admin-cover-check.spec.ts
 - _bmad-output/implementation-artifacts/sprint-status.yaml
+
+### Review pass 1 (2026-12-05)
+
+Independent reviewer: no Medium or High. Fixed: the purge spec turns automatic backups off for its run (a scheduled check holding the guard would make the removal `skipped` — a clock-dependent flake, Rule #6); the Italian line's apostrophe; the refused-removal unit test reports a skip under root. Copy (Rule #25): the interrupted-repair line no longer joins `error.internal` and the "Covers repaired" line — new key `admin.covers.repair.interrupted`, EN/FR approved by the project lead on 2026-12-05 ("The repair stopped on an error, written to the application log. Before it stopped: … Run the check again to see what is left to repair."), DE/IT translated. Accepted, not changed: while the purge holds the backup guard for a few milliseconds, "Back up now" answers "already running" (as the 19-9 repair and the rotation already do); the purge removes `<id>.jpg` even if another title's address names it (no application path writes such an address). Gates: clippy clean; `routes::admin_covers` 12 passed; `cover_consistency::` + `locale_parity::` 19 passed; `purge_covers` unit 8 passed; E2E `purge-removes-cover` passed.

@@ -1017,6 +1017,7 @@ admin:
       cancel: "Cancel"
       confirm: "Repair"
       done: "Covers repaired: %{deleted} files deleted, %{cleared} cover addresses cleared, %{queued} downloads queued."
+      interrupted: "The repair stopped on an error, written to the application log. Before it stopped: %{deleted} files deleted, %{cleared} cover addresses cleared, %{queued} downloads queued. Run the check again to see what is left to repair."
       skipped: "%{skipped} items had changed since the check and were left alone."
       failed: "%{failed} files could not be deleted: mybibli cannot write in the covers folder %{path}. Give the container's user write access to that folder (see the manual), then check again."
       stopped: "The repair stopped because a restore started; %{left} items were not handled. Check again once the restore is over."

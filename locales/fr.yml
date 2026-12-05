@@ -1014,6 +1014,7 @@ admin:
       cancel: "Annuler"
       confirm: "Réparer"
       done: "Couvertures réparées : %{deleted} fichiers supprimés, %{cleared} adresses de couverture effacées, %{queued} téléchargements mis en file."
+      interrupted: "La réparation s’est arrêtée sur une erreur, notée dans le journal de l’application. Avant l’arrêt : %{deleted} fichiers supprimés, %{cleared} adresses de couverture effacées, %{queued} téléchargements mis en file. Relancez le contrôle pour voir ce qui reste à réparer."
       skipped: "%{skipped} éléments avaient changé depuis le contrôle et ont été laissés tels quels."
       failed: "%{failed} fichiers n'ont pas pu être supprimés : mybibli ne peut pas écrire dans le dossier des couvertures %{path}. Donnez au compte du conteneur le droit d'y écrire (voir le manuel), puis contrôlez à nouveau."
       stopped: "La réparation s'est arrêtée parce qu'une restauration a commencé ; %{left} éléments n'ont pas été traités. Contrôlez à nouveau une fois la restauration terminée."
