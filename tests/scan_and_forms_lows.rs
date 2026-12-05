@@ -206,3 +206,24 @@ async fn the_wish_list_refuses_a_separator_only_isbn(pool: DbPool) {
     assert_eq!(res.status(), StatusCode::SEE_OTHER);
     assert_eq!(wish_count(&pool).await, 1);
 }
+
+/// Review pass 1 (L1) — shelving the last volume on an organizational
+/// L-code is refused in the request locale (`VolumeService::assign_location`).
+#[sqlx::test(migrations = "./migrations")]
+async fn the_lcode_shelve_refusal_is_in_the_request_locale(pool: DbPool) {
+    let (router, browser) = setup(&pool, "fr").await;
+    let title = seed_title(&pool, "Lows shelve").await;
+    add_volume(&pool, title, "V0043", None).await;
+    let location = seed_location(&pool, "L0824").await;
+    sqlx::query("UPDATE storage_locations SET is_organizational = TRUE WHERE id = ?")
+        .bind(location)
+        .execute(&pool)
+        .await
+        .unwrap();
+    SessionModel::set_last_volume_label(&pool, &browser.cookie, "V0043").await.unwrap();
+
+    let (status, body) = scan(&router, &browser, "L0824").await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("est organisationnel"), "French refusal: {body}");
+}

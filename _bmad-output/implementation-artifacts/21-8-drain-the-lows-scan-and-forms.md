@@ -85,6 +85,16 @@ All under `flock` + `mem-guard`, `CARGO_TARGET_DIR=~/devel/.wt-targets/21-8`, te
 - `cd tests/e2e && npx tsc --noEmit`: clean. `waitForTimeout` grep gate: clean. `tests/e2e/vcode-literals.sh`: clean (two allow-listed literals).
 - E2E, `./scripts/e2e-reset.sh` (stamp 8f3c1fa2 checked) then the whole `chromium` project (`CI=true --workers=2 --no-deps --project=chromium`, which holds the new spec and every spec on the scan field, loans, wish list, expected tomes, title forms, API): 512 passed, 2 skipped (pre-existing `test.skip`), 0 failed, 0 flaky, 3.3 min. Instance projects (settings, session timeout, cover check, purge, restore, epic19 smoke) not run: untouched by this story.
 
+### Review pass 1 (2026-12-05) — 1 Medium, 6 Lows, all fixed
+
+- **M1 — `hx-sync="this:replace"` did not stop a stale preview.** `static/js/wishlist-new.js`: typing in `#isbn-input` sends `htmx:abort` to the form before clearing the preview, and a `htmx:beforeSwap` listener drops any `#wishlist-isbn-form` answer whose submitted ISBN differs from the field's current value. E2E "a lookup still in flight when the ISBN changes never shows its card" (route held, ISBN changed, route released, no card).
+- **L1 — `VolumeService::assign_location` takes `loc`**; its refusals (`error.not_found`, `feedback.lcode_not_found`, `feedback.location_organizational`) are in the request locale and logged at `info` in `catalog.rs` (other errors stay `error`). Integration `the_lcode_shelve_refusal_is_in_the_request_locale`.
+- **L2 — the ISBN / ISSN / UPC lines of `titles.rs` stay under the 21-4 audit:** one literal `format!` with its markup per code type, the three entries kept in `ALLOWED_FORMAT_TEXT_SITES`.
+- **L3 — `title-form.js`'s observer also resyncs slots found in `addedNodes`** (and their descendants).
+- **L4 — template id pattern `(?:^|\s)id="…"`** (no `data-…-id=` / `hx-…id=` false match); unit `template_id_pattern_reads_id_attributes_only`.
+- **L5 — the E2E proves the slot is empty while the request is in flight** (preview route held, slot asserted empty, then released).
+- **L6 — the UPC #384 refusal is logged at `info`** (`log_upc_creation_error`, both UPC arms); unit `a_upc_refusal_is_logged_below_error`.
+
 ### Open questions (Rule #25 — visible behaviour to approve)
 
 1. **Expected-tome form, wrong check digit:** shows the existing `error.isbn.invalid_checksum` ("Invalid ISBN: the check digit does not match — check for a typo", FR/DE/IT existing) instead of `expected_tome.error.invalid_isbn`. No new key.
@@ -92,6 +102,8 @@ All under `flock` + `mem-guard`, `CARGO_TARGET_DIR=~/devel/.wt-targets/21-8`, te
 3. **API `q=#<id>&page=2`:** empty `items`, `page: 2`, `total_pages: 1`, `total_items: 1` (totals describe the hit, as for any query asked past its last page). A miss is unchanged (`total_pages: 0`).
 4. **`aria-invalid` on the UPC warning:** the field is marked invalid while the "keep as entered" warning is shown too (the code is not saved as is until confirmed).
 5. **Request-start emptying:** a refusal hint disappears for the time of the request, then the answer fills it again.
+6. **L-code shelve refusals in the request locale** (review L1): "location not found" / "location is organizational" on `/catalog` now follow the user's language (they were in the instance default before).
+7. **Wish-list preview:** typing in the ISBN field cancels a lookup in progress; a card for a previous ISBN never appears.
 
 No new or reworded locale string.
 

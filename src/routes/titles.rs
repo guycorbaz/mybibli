@@ -460,20 +460,22 @@ pub(crate) fn metadata_display_html(
         .unwrap_or_default();
     // Story 21-8 (#672 item 3): the ISBN, ISSN and UPC lines of the full
     // page (`title_detail.html`), so a saved code shows without a reload.
-    // The code types' names are written the same in the four locales (as
-    // in the template), passed as arguments: no literal word in the format
-    // string (the 21-4 allowlist entry for "ISBN: {}" went with it).
-    let isbn_html: String = [("ISBN", &title.isbn), ("ISSN", &title.issn), ("UPC", &title.upc)]
-        .into_iter()
-        .filter_map(|(label, value)| {
-            value.as_ref().map(|v| {
-                format!(
-                    r#"<p class="mt-1 text-xs text-stone-500 dark:text-stone-400">{label}: {}</p>"#,
-                    html_escape(v)
-                )
-            })
-        })
-        .collect();
+    // One literal format string per code type, each allow-listed in the
+    // 21-4 audit (the code types' names are the same in the four locales).
+    let isbn_html: String = [
+        title.isbn.as_ref().map(|v| {
+            format!(r#"<p class="mt-1 text-xs text-stone-500 dark:text-stone-400">ISBN: {}</p>"#, html_escape(v))
+        }),
+        title.issn.as_ref().map(|v| {
+            format!(r#"<p class="mt-1 text-xs text-stone-500 dark:text-stone-400">ISSN: {}</p>"#, html_escape(v))
+        }),
+        title.upc.as_ref().map(|v| {
+            format!(r#"<p class="mt-1 text-xs text-stone-500 dark:text-stone-400">UPC: {}</p>"#, html_escape(v))
+        }),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     // Story 13-4 (#578): one escaped paragraph per line, as the full page.
     let desc_paragraphs = title.description_paragraphs();
     let desc_html = if desc_paragraphs.is_empty() {

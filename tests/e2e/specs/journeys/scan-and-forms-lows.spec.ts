@@ -9,6 +9,8 @@
  *   /catalog → the checksum message, not "code not recognized" (#669 item 8);
  * - the wish list's By ISBN field refused → `aria-invalid="true"`, cleared
  *   as soon as the field changes (#679 item 1);
+ * - a wish-list lookup still in flight when the ISBN changes never shows
+ *   its card (#679 item 10, review pass 1);
  * - the manual title form's UPC warning → emptied (and the field no longer
  *   invalid) when the media type changes (#679 item 3).
  *
@@ -42,6 +44,26 @@ function digits(length: number): string {
   let out = "5";
   while (out.length < length) out += Math.floor(Math.random() * 10);
   return out;
+}
+
+const PREVIEW_URL = "**/wishlist/preview-isbn";
+
+/**
+ * Holds the next wish-list preview lookups until `release()`: `started`
+ * resolves once one reached the route. A request aborted by the page
+ * meanwhile is let go quietly.
+ */
+async function holdPreview(page: Page) {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  let started!: () => void;
+  const reached = new Promise<void>((r) => (started = r));
+  await page.route(PREVIEW_URL, async (route) => {
+    started();
+    await gate;
+    await route.continue().catch(() => undefined);
+  });
+  return { started: reached, release: async () => release() };
 }
 
 async function openTitleForm(page: Page, name: string) {
@@ -115,16 +137,57 @@ test.describe("Story 21-8 — scan and forms Lows", () => {
     await expect(field).toHaveAttribute("aria-invalid", "true");
     await expect(field).toBeFocused();
 
-    // The same refusal again: still shown, still invalid.
+    // The same refusal again (#679 item 2): the slot is empty while the
+    // request is in flight — held here by a route —, then filled again.
+    const held = await holdPreview(page);
     await field.press("Enter");
+    await held.started;
+    await expect(error).toBeEmpty();
+    await expect(field).not.toHaveAttribute("aria-invalid", /.*/);
+    await held.release();
     await expect(error).toContainText(CHECK_DIGIT, { timeout: 10000 });
     await expect(field).toHaveAttribute("aria-invalid", "true");
+    await page.unroute(PREVIEW_URL);
 
     // Typing removes the refusal and the invalid mark.
     await field.press("Backspace");
     await expect(error).toBeEmpty();
     await expect(field).not.toHaveAttribute("aria-invalid", /.*/);
     await expect(field).toBeFocused();
+  });
+
+  test("a lookup still in flight when the ISBN changes never shows its card", async ({ page }) => {
+    await loginAs(page, "librarian");
+    await page.goto("/wishlist/new");
+    const form = page.locator("#wishlist-isbn-form");
+    await expectHtmxProcessed(form);
+    const field = page.locator("#isbn-input");
+    const preview = page.locator("#wishlist-preview");
+    const first = specIsbn("SF", 3);
+    const second = specIsbn("SF", 4);
+
+    const held = await holdPreview(page);
+    const settled = page.waitForEvent("requestfinished", (r) => r.url().includes("/wishlist/preview-isbn"))
+      .then(() => "finished")
+      .catch(() => "gone");
+    const failed = page.waitForEvent("requestfailed", (r) => r.url().includes("/wishlist/preview-isbn"))
+      .then(() => "failed")
+      .catch(() => "gone");
+    await field.fill(first);
+    await field.press("Enter");
+    await held.started;
+    // Typed over while the first lookup is held: it must never land.
+    await field.fill(second);
+    await held.release();
+    await Promise.race([settled, failed]);
+    await expect(preview).not.toContainText(first);
+    await page.unroute(PREVIEW_URL);
+
+    // The form still works: the new ISBN previews.
+    await expect(form.locator('button[type="submit"]')).toBeEnabled();
+    await field.press("Enter");
+    await expect(preview).toContainText(second, { timeout: 15000 });
+    await expect(preview).not.toContainText(first);
   });
 
   test("a media-type change empties the UPC warning", async ({ page }) => {

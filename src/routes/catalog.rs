@@ -917,7 +917,7 @@ pub async fn handle_scan(
                     // assign overwrites it, so the shelve can be undone.
                     let prev_volume_location_read =
                         VolumeModel::find_by_label(pool, &vol_label).await;
-                    match VolumeService::assign_location(pool, &vol_label, &code).await {
+                    match VolumeService::assign_location(pool, &vol_label, &code, loc).await {
                         Ok((volume, path)) => {
                             // Clear last_volume_label to prevent re-shelving on next L-code
                             if let Some(token) = &session.token {
@@ -971,10 +971,16 @@ pub async fn handle_scan(
                             Ok(resp.into_response())
                         }
                         Err(e) => {
-                            tracing::error!(error = %e, "L-code assignment failed");
+                            // Story 21-8 review: a refusal is logged below `error`.
                             let message = match &e {
-                                AppError::BadRequest(msg) => msg.clone(),
-                                _ => rust_i18n::t!("error.internal", locale = loc).to_string(),
+                                AppError::BadRequest(msg) => {
+                                    tracing::info!(refusal = %msg, "L-code assignment refused");
+                                    msg.clone()
+                                }
+                                _ => {
+                                    tracing::error!(error = %e, "L-code assignment failed");
+                                    rust_i18n::t!("error.internal", locale = loc).to_string()
+                                }
                             };
                             Ok(Html(feedback_html("error", &message, "")).into_response())
                         }
@@ -1190,7 +1196,7 @@ pub async fn handle_scan(
                             Ok(HtmxResponse { main, oob }.into_response())
                         }
                         Err(e) => {
-                            tracing::error!(error = %e, code = %code, "UPC scan failed");
+                            log_upc_creation_error(&e, &code);
                             let message = upc_creation_error_message(&code, loc);
                             Ok(Html(scan_error_feedback_html(&message, &code, loc)).into_response())
                         }
@@ -1426,7 +1432,7 @@ pub async fn handle_scan_with_type(
             }
         }
         Err(e) => {
-            tracing::error!(error = %e, code = %code, "UPC scan-with-type failed");
+            log_upc_creation_error(&e, &code);
             let message = upc_creation_error_message(&code, locale.0);
             Ok(Html(scan_error_feedback_html(&message, &code, locale.0)).into_response())
         }
@@ -1436,6 +1442,15 @@ pub async fn handle_scan_with_type(
 /// Story 17-4 (#643 item 2, Rule #9) — the message of a failed UPC
 /// creation: the #384 refusal for a 12-digit code with a wrong check
 /// digit, the generic creation failure otherwise.
+/// Story 21-8 review (L6) — a refused UPC (the #384 check digit) is logged
+/// at `info` like the other refusals; any other failure at `error`.
+fn log_upc_creation_error(e: &AppError, code: &str) {
+    match e {
+        AppError::BadRequest(msg) => tracing::info!(code = %code, refusal = %msg, "UPC scan refused"),
+        _ => tracing::error!(error = %e, code = %code, "UPC scan failed"),
+    }
+}
+
 fn upc_creation_error_message(code: &str, loc: &str) -> String {
     TitleService::upc_checksum_refusal(code, loc)
         .unwrap_or_else(|| rust_i18n::t!("error.title.creation_failed", locale = loc).to_string())
@@ -1704,5 +1719,17 @@ mod tests {
         let html = media_type_selector_html("123456789012", Some("bd"), None, "fr");
         assert!(html.contains("(suggéré)"), "{html}");
         assert!(!html.contains("(suggested)"));
+    }
+
+    /// Story 21-8 review (L6) — the #384 refusal is logged at `info`.
+    #[test]
+    #[tracing_test::traced_test]
+    fn a_upc_refusal_is_logged_below_error() {
+        log_upc_creation_error(&AppError::BadRequest("Invalid UPC".to_string()), "036000291453");
+        assert!(logs_contain("UPC scan refused"));
+        assert!(!logs_contain("ERROR"));
+        log_upc_creation_error(&AppError::Internal("db".to_string()), "036000291452");
+        assert!(logs_contain("UPC scan failed"));
+        assert!(logs_contain("ERROR"));
     }
 }

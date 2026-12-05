@@ -115,10 +115,19 @@
     if (typeof MutationObserver !== "undefined") {
         new MutationObserver(function (records) {
             var seen = [];
+            function add(slot) {
+                if (slot && seen.indexOf(slot) === -1) seen.push(slot);
+            }
             records.forEach(function (r) {
                 var node = r.target.nodeType === 1 ? r.target : r.target.parentElement;
-                var slot = node && node.closest ? node.closest("[data-field-slot]") : null;
-                if (slot && seen.indexOf(slot) === -1) seen.push(slot);
+                add(node && node.closest ? node.closest("[data-field-slot]") : null);
+                // A slot swapped in already filled (a form re-rendered with
+                // its refusal) is synced too (review pass 1, L3).
+                (r.addedNodes || []).forEach(function (n) {
+                    if (n.nodeType !== 1) return;
+                    if (n.hasAttribute("data-field-slot")) add(n);
+                    n.querySelectorAll("[data-field-slot]").forEach(add);
+                });
             });
             seen.forEach(syncInvalid);
         }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });

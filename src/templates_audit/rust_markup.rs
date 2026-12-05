@@ -228,6 +228,12 @@ const ALLOWED_FORMAT_TEXT_SITES: &[(&str, &str)] = &[
     // code type, written the same in the four locales (as "ISBN"); the
     // question itself is `scan.select_media_type`.
     ("src/routes/catalog.rs", "UPC {escaped_code} — {select_label}"),
+    // The title card fragment's code lines mirror `title_detail.html`
+    // ("ISBN: {{ isbn }}", ISSN, UPC): the code types' names, the same in
+    // the four locales (story 21-8 added ISSN and UPC, #672 item 3).
+    ("src/routes/titles.rs", "ISBN: {}"),
+    ("src/routes/titles.rs", "ISSN: {}"),
+    ("src/routes/titles.rs", "UPC: {}"),
 ];
 
 /// The formatting macros whose first string literal is a format string.
@@ -598,7 +604,7 @@ fn field_refusal_slot_ids_exist_in_a_template() {
         "the scan must find the known slots: {ids:?}"
     );
 
-    let id_attr = Regex::new(r#"\bid="([^"{}]+)""#).unwrap();
+    let id_attr = template_id_re();
     let mut template_ids = std::collections::BTreeSet::new();
     visit(&root.join("templates"), &mut |path| {
         if path.extension().and_then(|e| e.to_str()) != Some("html") {
@@ -619,6 +625,22 @@ fn field_refusal_slot_ids_exist_in_a_template() {
         "field_refusal slot ids that no template carries (#679 item 5) — the refusal would be lost:\n{}",
         missing.join("\n")
     );
+}
+
+/// An `id="…"` attribute of a template (literal value only): `id` after
+/// whitespace, so `data-x-id="…"` or `aria-labelledby` values never count.
+fn template_id_re() -> Regex {
+    Regex::new(r#"(?:^|\s)id="([^"{}]+)""#).unwrap()
+}
+
+#[test]
+fn template_id_pattern_reads_id_attributes_only() {
+    let re = template_id_re();
+    let ids = |html: &str| -> Vec<String> { re.captures_iter(html).map(|c| c[1].to_string()).collect() };
+    assert_eq!(ids(r#"<div id="a-slot" data-field-slot></div>"#), vec!["a-slot"]);
+    assert_eq!(ids("<div\n  id=\"b\">"), vec!["b"]);
+    assert!(ids(r#"<div data-x-id="c" data-id="d"></div>"#).is_empty());
+    assert!(ids(r#"<div id="{{ slot }}"></div>"#).is_empty(), "interpolated ids are not literal");
 }
 
 #[test]
