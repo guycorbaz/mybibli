@@ -26,6 +26,11 @@ ENV SQLX_OFFLINE=true
 # invalidate the layer cache on every commit and bloat the context), so the
 # value arrives as a build argument. Absent -> the binary reports "unknown",
 # which is the honest answer for a local build.
+# #735 — the stamp also keeps the shared target cache below honest: the
+# crate reads it with option_env!, so cargo rebuilds it whenever the stamp
+# changes, whatever mtimes another worktree left in the cache. The E2E
+# stack passes the commit (plus a digest of local changes) from
+# scripts/e2e-build-stamp.sh, and /health returns it (X-Mybibli-Build).
 ARG MYBIBLI_BUILD_SHA
 ENV MYBIBLI_BUILD_SHA=$MYBIBLI_BUILD_SHA
 # #717 — BuildKit cache mounts keep the cargo registry and the compiled

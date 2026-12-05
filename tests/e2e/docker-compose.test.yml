@@ -6,6 +6,12 @@ services:
     build:
       context: ../..
       dockerfile: Dockerfile
+      # #735 — the build's stamp (commit, or commit + "-dirty-" + a digest of
+      # the local changes), set by ./scripts/e2e-reset.sh and by the CI e2e
+      # job. /health returns it in X-Mybibli-Build, so the reset script can
+      # check that the stack serves the code it was asked to build.
+      args:
+        MYBIBLI_BUILD_SHA: ${MYBIBLI_BUILD_SHA:-unknown}
     ports:
       # Host port is overridable so a dev box with something else on 8080
       # (e.g. another container) can still run the stack:
