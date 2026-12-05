@@ -1,6 +1,6 @@
 # Story 21.4: Visible text built in Rust is translated (closes #761, #737)
 
-Status: review
+Status: done
 
 ## Story
 
