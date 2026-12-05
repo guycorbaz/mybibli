@@ -4089,7 +4089,7 @@ After v1.29.0 the tracker held 52 open issues, about 35 of them deferred review 
 - #555 item 3: of the 13 `proposals.edit_error_*` field hints, 11 start with a capital and end without a full stop ("Series name is required"); that is the convention proposed.
 - #756: the backup lists the covers after the database snapshot; a cover of a title created after the snapshot can be archived.
 
-**Decisions — draft, waiting for the project lead.** (Rule #25 checklist: (a) no new file holds a secret; (b) clocks: no new time rule — 21.2 runs inside the existing purge and backup timings; (c) thresholds: none new; (d) the new count text is visible, not an `aria-label`; (e) no new URL naming a record.)
+**Decisions (project lead, 2026-12-05, all approved as proposed).** (Rule #25 checklist: (a) no new file holds a secret; (b) clocks: no new time rule — 21.2 runs inside the existing purge and backup timings; (c) thresholds: none new; (d) the new count text is visible, not an `aria-label`; (e) no new URL naming a record.)
 - D1 (#735): the image is built with the commit (`GIT_SHA` build argument, `unknown` when absent); `/health` shows it; `scripts/e2e-reset.sh` compares it with `git rev-parse HEAD` and rebuilds `--no-cache` only on a mismatch or on `unknown`. The rule in CLAUDE.md (rebuild `--no-cache` when switching worktrees) goes.
 - D2 (#744): the purge — scheduled, at startup, and the Trash's permanent delete — removes the cover file of each title it hard-deletes: own shape only (`<id>.jpg`, a regular file at the folder root, Rule #20), after the commit, never while the backup guard is held (then left for the cover check), a failed removal logged and never failing the purge. Counted in the purge's `admin_audit` row.
 - D3 (#756): a backup archives only the covers of titles its database snapshot knows (id below the next title id read inside the snapshot); a cover downloaded during the backup goes into the next one. No change to the archive format.
@@ -4301,7 +4301,7 @@ So that I am not misled.
 **And** `CLAUDE.md` Key Patterns are updated (cover purge, lazy anonymous minting, `GIT_SHA`, `confirmModal`); the PDFs are rebuilt once
 **And** release documentation (Rule #19, v1.30.0) is done at release time, not in this story
 
-**Copy — draft for approval (EN / FR).** Field refusals are short; operation errors follow "what happened → why → what you can do". DE and IT are translated in the stories.
+**Approved copy (EN / FR, project lead, 2026-12-05).** Field refusals are short; operation errors follow "what happened → why → what you can do". DE and IT are translated in the stories.
 
 *21.2 Cover check*
 
