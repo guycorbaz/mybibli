@@ -32,23 +32,88 @@ mybibli follows [Semantic Versioning](https://semver.org/) 2.0.
 
 ## Now
 
-**Current stable: [`v1.29.0`](https://github.com/guycorbaz/mybibli/releases/tag/v1.29.0)**
-(2026-11-27) — epics 19 and 20 together: built-in backup and restore
-of the database and the covers, scheduled and rotated, a cover check,
-production watching on the Health tab, fewer bugs, and daily-use fixes
-for the wish list, series and locations. **Four additive migrations
-and one new mount, the backups folder.** The section below has the
-detail; every release before it has its own section further down, and
-this is the file that carries them — the README quotes only the current
-release, and the website tells the same story for a different audience.
+**Current stable: [`v1.30.0`](https://github.com/guycorbaz/mybibli/releases/tag/v1.30.0)**
+(2026-12-05) — epic 21, "closing the backlog": a maintenance release
+that closes issues rather than adding features — the purge removes
+cover files, forms answer on the form, text built by the server is
+translated, lowercase L-codes, anonymous sessions stored only when used,
+and the log level documented right. **No migration, no new variable.**
+The section below has the detail; every release before it has its own
+section further down, and this is the file that carries them — the
+README quotes only the current release, and the website tells the same
+story for a different audience.
 
 **Next:** the major dependency upgrades (sqlx 0.9 first) and, around
 February 2027, htmx 4, unless a bug comes first. Later candidates,
-awaiting prioritisation: the purge removing the cover files of purged
-titles ([#744](https://github.com/guycorbaz/mybibli/issues/744)), a shelving plan for comics ([#655](https://github.com/guycorbaz/mybibli/issues/655)), more
-proposable fields ([#589](https://github.com/guycorbaz/mybibli/issues/589)) and merging duplicates ([#591](https://github.com/guycorbaz/mybibli/issues/591)). The
-base-path setting for reverse proxies ([#492](https://github.com/guycorbaz/mybibli/issues/492)) comes later.
-Everything else open lives in the issue tracker.
+awaiting prioritisation: storing covers in the database ([#749](https://github.com/guycorbaz/mybibli/issues/749)), a
+shelving plan for comics ([#655](https://github.com/guycorbaz/mybibli/issues/655)), more proposable fields
+([#589](https://github.com/guycorbaz/mybibli/issues/589)) and merging duplicates ([#591](https://github.com/guycorbaz/mybibli/issues/591)). The base-path setting
+for reverse proxies ([#492](https://github.com/guycorbaz/mybibli/issues/492)) comes later. Everything else open lives
+in the issue tracker.
+
+## v1.30.0 — closing the backlog *(shipped)*
+
+Shipped 2026-12-05. The closing release of epic 21, which spent one
+epic closing issues rather than adding features: 27 issues, most
+of them deferred review findings. **No migration, no new
+environment variable, no new mount** — back up, pull the image and
+recreate the container (`docker compose up -d`).
+
+- **The purge removes cover files** ([#744](https://github.com/guycorbaz/mybibli/issues/744)). The scheduled purge,
+  the one at startup and *Delete permanently* in the Trash remove the
+  `<id>.jpg` of each title they delete, after the commit, a regular
+  file only. While a backup or a cover repair runs, or once a restore
+  has started, they leave it for the cover check; the counts are in the
+  purge's audit row. Files left by purges before 1.30.0 stay until a
+  cover check repairs them. A backup archives only the covers of titles
+  its database snapshot knows ([#756](https://github.com/guycorbaz/mybibli/issues/756)); the cover check says when it
+  cannot read the next title number, and a repair stopped by an error
+  shows the counts reached ([#752](https://github.com/guycorbaz/mybibli/issues/752)).
+- **Forms answer on the form** ([#743](https://github.com/guycorbaz/mybibli/issues/743), [#732](https://github.com/guycorbaz/mybibli/issues/732)). The series and
+  location edit forms show a change made meanwhile by someone else
+  above the form, with the latest values; every location refusal (empty
+  name, unknown type, a circular parent, organisational with volumes)
+  shows under its field, with the typed values kept.
+- **Text built by the server is translated** ([#761](https://github.com/guycorbaz/mybibli/issues/761), [#737](https://github.com/guycorbaz/mybibli/issues/737)). The
+  location tree reads "1 volume" / "3 volumes" in the user's language;
+  the minimal error page follows the request's language; an audit
+  refuses untranslated words in markup built in Rust.
+- **Error messages that say what to do** ([#759](https://github.com/guycorbaz/mybibli/issues/759), [#555](https://github.com/guycorbaz/mybibli/issues/555)). A
+  contributor name already used, a backup gone or not a backup, a
+  proposal that cannot be accepted from the page: each says what
+  happened and what to do. The style guide gains the rules for two-part
+  messages and field hints.
+- **Scan and forms** ([#661](https://github.com/guycorbaz/mybibli/issues/661), [#667](https://github.com/guycorbaz/mybibli/issues/667), [#669](https://github.com/guycorbaz/mybibli/issues/669), [#672](https://github.com/guycorbaz/mybibli/issues/672),
+  [#679](https://github.com/guycorbaz/mybibli/issues/679)). Lowercase L-codes (`l0042`) are read as `L0042` in the
+  scan fields and the search, and the double-read guard ignores the
+  case; the title page shows the ISSN and the UPC; a prefixed ISBN with
+  a wrong check digit gets the check-digit refusal; `aria-invalid`
+  follows a field's refusal; the API's `q=#<id>` answers an empty page
+  past the first.
+- **Sessions only when used** ([#699](https://github.com/guycorbaz/mybibli/issues/699), [#702](https://github.com/guycorbaz/mybibli/issues/702), [#703](https://github.com/guycorbaz/mybibli/issues/703),
+  [#704](https://github.com/guycorbaz/mybibli/issues/704)). An anonymous session row is written only when the answer
+  carries its CSRF token (a page with a form) — never for a redirect,
+  a 304, JSON, an error or `HEAD`; a dead session cookie on a
+  state-changing request gets the "session expired" refusal; a failed
+  login page has its session again, so its language switch works; an
+  IPv4-mapped peer matches the IPv6 networks of
+  `MYBIBLI_TRUSTED_PROXIES`.
+- **The log level, documented right** ([#552](https://github.com/guycorbaz/mybibli/issues/552)). The manual, the
+  README, `.env.example` and the compose comments now agree: the level
+  is set in *Admin → System → Logging*; `MYBIBLI_LOG_LEVEL` only
+  governs the start. No code change.
+- **Under the hood.** The E2E stack is stamped with the commit it was
+  built from and `/health` returns it in `X-Mybibli-Build`
+  ([#735](https://github.com/guycorbaz/mybibli/issues/735)); one test state builder and no test reading another's
+  database ([#697](https://github.com/guycorbaz/mybibli/issues/697), [#757](https://github.com/guycorbaz/mybibli/issues/757), [#758](https://github.com/guycorbaz/mybibli/issues/758)); a sturdier E2E suite —
+  language-neutral helpers, every modal Confirm waits for htmx, grep
+  gates with a self-test ([#760](https://github.com/guycorbaz/mybibli/issues/760), [#723](https://github.com/guycorbaz/mybibli/issues/723), [#713](https://github.com/guycorbaz/mybibli/issues/713)); review Lows
+  of epic 17 fixed or accepted ([#665](https://github.com/guycorbaz/mybibli/issues/665) and the lots above). An epic
+  smoke test from a blank browser.
+- **Manual** (EN + FR): chapter 7 — the purge removes cover files,
+  what a backup keeps; chapter 2 — refusals on the location form;
+  chapter 3 — lowercase L-codes, the series conflict; chapter 12 — the
+  log level rewritten; *What's new in 1.30.0* in chapter 8.
 
 ## v1.29.0 — fewer bugs, built-in backup, and daily-use fixes *(shipped)*
 
