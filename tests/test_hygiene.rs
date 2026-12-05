@@ -136,7 +136,8 @@ fn lex(src: &str) -> (String, Vec<(usize, String)>) {
         } else if ch == '\'' {
             // A char literal (`'"'`, `'\''`) or a lifetime (`'a`).
             if c.get(i + 1) == Some(&'\\') {
-                let mut j = i + 2;
+                // Skip the escaped character itself (`'\''`), then find the end.
+                let mut j = i + 3;
                 while j < c.len() && c[j] != '\'' {
                     j += 1;
                 }
@@ -179,6 +180,9 @@ fn the_lexer_reads_literals_and_skips_comments() {
     assert!(!code.contains("not a literal") && !code.contains("no"), "{code}");
     assert!(code.contains("&'static str"), "{code}");
     assert_eq!(normalized(&literals[2].1), "one two");
+    // An escaped quote char literal ends where it should.
+    let (_, after_quote) = lex("let q = ['\\'', 'x']; let t = \"after\";");
+    assert_eq!(after_quote.iter().map(|(_, t)| t.as_str()).collect::<Vec<_>>(), ["after"]);
 }
 
 /// #757 — an `information_schema` query reads every database of the

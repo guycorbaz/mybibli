@@ -213,7 +213,15 @@ async fn schema_of(pool: &DbPool) -> Vec<String> {
 #[sqlx::test(migrations = "./migrations")]
 async fn an_older_backup_is_brought_up_to_date_by_the_migrations(pool: DbPool) {
     let older = format!("mybibli_old_{}", mybibli::services::instance_id::generate());
-    sqlx::query(&format!("CREATE DATABASE `{older}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"))
+    // Same character set and collation as the test database: the schema
+    // comparison reads `COLLATION_NAME`, and the server default differs
+    // between the local container and the CI service.
+    let (charset, collation): (String, String) =
+        sqlx::query_as("SELECT @@character_set_database, @@collation_database")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    sqlx::query(&format!("CREATE DATABASE `{older}` CHARACTER SET {charset} COLLATE {collation}"))
         .execute(&pool)
         .await
         .unwrap();

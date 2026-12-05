@@ -87,3 +87,7 @@ Why: no version and no undo step is written in the test, so a new migration only
 - `tests/backup_restore.rs` (#758), `tests/api_key_revocation_lock_scope.rs` (#757)
 - `tests/{admin_api_keys_delete,admin_refdata_hx_trigger,admin_system_integration,admin_trash_modal_lifecycle,admin_trash_restore,admin_user_deactivate_modal,api_key_propose_scope,api_v1_auth,api_v1_patch_titles,audit_list_non_empty,borrower_delete_modal,connection_lost_overlay,contextual_help_tooltips,contributor_delete_modal,csrf_integration,home_scan_redirect,keyboard_shortcuts_cheat_sheet,navbar_hamburger,navbar_role_visibility,return_loan_modal,role_gating,saved_searches_integration,scan_title_context,scan_undo_integration,series_delete_modal,session_cookie_collision,setup_wizard}.rs`
 - `_bmad-output/implementation-artifacts/sprint-status.yaml`, this story file
+
+### Review pass 1 (2026-12-05)
+
+Independent reviewer: one High-if-CI finding — the older database was created with a hard-coded `utf8mb4_unicode_ci` while the CI MariaDB service may default to another collation, which `schema_of` compares. Fixed: the older database takes the test database's `@@character_set_database` / `@@collation_database`. Low fixed: the lexer skipped an escaped quote char literal wrongly (`'\''`); now skips the escaped character, with a lexer test case. Other Lows (blind spots of the three hygiene checks, `schema_of` scope) deferred to https://github.com/guycorbaz/mybibli/issues/767. Gates after the fixes: `test_hygiene::` + `backup_restore::an_older` 5 passed.
