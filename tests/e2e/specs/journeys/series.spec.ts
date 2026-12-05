@@ -18,8 +18,11 @@ test.describe("Series CRUD & Listing (Story 5-3)", () => {
     await page.goto("/series");
     await expect(page.locator("h1")).toContainText(/Series|Séries/i);
 
-    // Click "Add series" button
-    const addBtn = page.getByRole("link", { name: /add|ajouter/i });
+    // Click "Add series" button. Selected by its target, not by a text
+    // fragment: a series name from another spec can contain "add" (a
+    // base-36 timestamp such as "mxaddtn9"), which made a /add/ name
+    // match two links (strict-mode violation on PR #764).
+    const addBtn = page.locator('main a[href="/series/new"]');
     await expect(addBtn).toBeVisible();
     await addBtn.click();
     await page.waitForURL("**/series/new");
