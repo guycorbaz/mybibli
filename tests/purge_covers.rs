@@ -256,7 +256,7 @@ async fn a_backup_archives_only_covers_of_titles_its_snapshot_knows(pool: DbPool
     assert_eq!(written.covers, 2, "{written:?}");
     let members = read_members(&f.backups().join(&written.file_name));
     let names: Vec<&str> = members.iter().map(|(n, _)| n.as_str()).collect();
-    let mut want = vec![format!("covers/{live}.jpg"), format!("covers/{trashed}.jpg")];
+    let mut want = [format!("covers/{live}.jpg"), format!("covers/{trashed}.jpg")];
     want.sort();
     assert_eq!(names[1..names.len() - 1], want.iter().map(String::as_str).collect::<Vec<_>>()[..], "{names:?}");
     // The files stay in the folder for the next backup.
