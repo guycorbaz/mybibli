@@ -95,6 +95,8 @@ All under `flock` + `mem-guard`, `CARGO_TARGET_DIR=~/devel/.wt-targets/21-8`, te
 - **L5 — the E2E proves the slot is empty while the request is in flight** (preview route held, slot asserted empty, then released).
 - **L6 — the UPC #384 refusal is logged at `info`** (`log_upc_creation_error`, both UPC arms); unit `a_upc_refusal_is_logged_below_error`.
 
+Gates after the fixes and the rebase onto `origin/main` (`cc3b19ff`, 21-4 + 21-6 + 21-7): `cargo clippy --all-targets -- -D warnings` clean; `cargo test --lib` (templates_audit, i18n::audit, catalog, titles, wishlist, volume, expected_tomes, locations, api_v1): 235 passed; `cargo test --test integration` (scan_and_forms_lows, locale_parity, scan_vcode_case, scan_existing_label, scan_undo_integration, shelving, scan_title_context, wishlist, volume, upc_checksum_guard, search_isbn10): 165 passed; `tsc --noEmit`, `waitForTimeout` grep, `english-literals.sh`, `modal-confirm-clicks.sh`, `vcode-literals.sh`, `gates-selftest.sh`: clean; E2E after `e2e-reset.sh` (stamp `17de320c` checked), `CI=true --workers=2 --no-deps`, this story's spec + wish-list, series-gap, catalog title / volume / ISBN / media-type, scan duplicates, scanner-guard, shelving, phantom-volume specs: 77 passed, 0 failed, 0 flaky. One intermediate failure fixed: the first L2 version (`format!("ISBN: {}")` without markup) left the three allowlist entries stale.
+
 ### Open questions (Rule #25 — visible behaviour to approve)
 
 1. **Expected-tome form, wrong check digit:** shows the existing `error.isbn.invalid_checksum` ("Invalid ISBN: the check digit does not match — check for a typo", FR/DE/IT existing) instead of `expected_tome.error.invalid_isbn`. No new key.
