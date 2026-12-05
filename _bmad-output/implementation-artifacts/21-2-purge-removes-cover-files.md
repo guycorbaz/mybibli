@@ -1,6 +1,6 @@
 # Story 21.2: The purge takes the cover files with it (closes #744, #756, #752)
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -71,8 +71,47 @@ What exists (read on `main` at `13b9b22`):
 
 ### Agent Model Used
 
+Claude Opus 5.5 (claude-opus-5-5), dev agent, 2026-12-05.
+
 ### Debug Log References
+
+- `SQLX_OFFLINE=true cargo clippy --all-targets -- -D warnings`: clean (first run: one `useless_vec` in the new test, fixed in 5de02397).
+- `cargo test --lib -- purge_covers auto_purge admin_covers cover_consistency backup:: routes::admin`: 179 passed, 0 failed.
+- `cargo test --test integration -- purge_covers:: backup_round_trip:: backup_restore:: backup_write:: backup_schedule:: backup_rotation:: backup_restore_maintenance:: cover_consistency:: locale_parity:: admin_trash mcp_skills:: users_in_allowed_tables:: expected_tomes:: admin_audit_fk_set_null::` (MariaDB on 3317): 142 passed, 0 failed (first run: 6 failures, all expected consequences of D2–D4 on fixtures, see notes).
+- `cargo test --test integration -- purge_covers:: every_test_file_is_declared` after the clippy fix: 8 passed, 0 failed.
+- No `query!` macro added or changed: `.sqlx/` untouched, no `cargo sqlx prepare` needed.
+- `cd tests/e2e && npx tsc --noEmit`: clean. Flake grep gate: clean.
+- E2E on a fresh stack (image built `--no-cache`, then `E2E_HOST_PORT=18080 ./scripts/e2e-reset.sh`): `CI=true npx playwright test --workers=2 --no-deps purge-removes-cover admin-permanent-delete admin-cover-check` → 6 passed, 0 flaky. Stack brought down with `down -v`.
 
 ### Completion Notes List
 
+- **D2 / AC1–AC5** — new `src/services/purge_covers.rs`: `CoverRemoval` (covers dir + backup guard), `remove_covers` / `remove_cover` (guard `try_lock`, held → all `skipped` + one `info`; `write_permit()` per chunk of 200; `<id>.jpg` path built and round-tripped through `own_cover_id`; removed only when `symlink_metadata` says regular file; absent = none; error = `warn` + `failed`). `run_purge(pool, Option<&CoverRemoval>)`: the `titles` batches use `DELETE … LIMIT n RETURNING CAST(id AS SIGNED)`, files removed after the batch commit; `PurgeStats.covers`; audit gains `covers_removed` / `covers_skipped` / `covers_failed`. Startup (`main.rs`) passes `CoverRemoval::of_backup(&backup)` — the backup config already exists before the purge, so its own (free) guard is used rather than a fresh one. The scheduler gets the backup guard and now runs `run_purge` inside `maintenance::scoped`, so `write_permit()` refuses removals once a restore asks for the gate (no second gate: the admission it already held is unchanged). Trash permanent delete: `purge_covers::after_permanent_delete` (titles only) after the delete committed, `cover_file` added by `with_cover_file`. No new `FOR UPDATE`.
+- **D3 / AC6** — `dump::DumpStats.max_title_id` read with `SELECT CAST(MAX(id) AS SIGNED) FROM titles` inside the consistent snapshot; `backup::covers::known_to_snapshot(list, max)` (pure) keeps `<id>.jpg` with `id <= max`, counts the rest in `CoverList.after_snapshot` (not in the manifest; format unchanged), applied in the writer and in the skip-rule probe (same covers fingerprinted as archived).
+- **D4 / AC7** — `another_database_line` shows `admin.covers.next_id_unreadable` when `next_title_id` is `None` (block kept). `RepairError::Interrupted(RepairDone, AppError)`: the route answers 200 into `#admin-covers-result` with an error entry = existing `error.internal` line + `done_text` (counts reached), then the refreshed check and status line; the modal closes like on success. No new copy beyond the approved key (the error sentence reuses `error.internal`).
+- **AC9** — key in en/fr (approved copy) and de/it (translated here, to review in the PR).
+- **AC10** — CLAUDE.md Cover-consistency paragraph and Backups paragraph updated.
+- **Fixtures changed because of D3** (covers of ids no title had): `backup_round_trip` (title id 42 added to the seed, plus a `43.jpg` left out), `backup_write` (`AUTO_INCREMENT = 17`, an `18.jpg` left out), `backup_schedule` (cover named after a seeded title), `backup_restore` (rollback cover named after the title it belongs to). `cover_consistency::an_error_midway…` now expects the D4 answer (200, counts, refreshed list) instead of a 5xx.
+- **E2E** — new `purge-removes-cover.spec.ts` (`specIsbn("PG", 1)`, no V-code) in its own project `instance-purge-cover` (after `instance-cover-check`, before `instance-restore`): parallel specs write backups, which would make the removal `skipped`. `purgeTitleFromTrash` moved into `helpers/catalog.ts` (filters the Trash on Titles first). `admin-cover-check.spec.ts` relied on D13 (purge leaves the file): it now puts its orphan back with `docker exec e2e-mybibli-1 cp …` (the pattern of `similar-titles.spec.ts`).
+- **Not done, for the lead:** the manual still says the purge leaves cover files behind and describes the #756 after-restore case (`docs/manual/en/07-backup-restore.tex` ~l. 466–470, 514–519, 536–541; fr ~l. 530 and the matching paragraphs) — out of this story's ACs, probably story 21-11.
+
 ### File List
+
+- CLAUDE.md
+- locales/en.yml, locales/fr.yml, locales/de.yml, locales/it.yml
+- src/main.rs
+- src/routes/admin.rs
+- src/routes/admin_covers.rs
+- src/services/auto_purge.rs
+- src/services/backup/covers.rs
+- src/services/backup/dump.rs
+- src/services/backup/mod.rs
+- src/services/cover_consistency.rs
+- src/services/mod.rs
+- src/services/purge_covers.rs (new)
+- src/tasks/auto_purge_scheduler.rs
+- tests/purge_covers.rs (new), tests/integration.rs
+- tests/backup_restore.rs, tests/backup_round_trip.rs, tests/backup_schedule.rs, tests/backup_write.rs, tests/cover_consistency.rs
+- tests/admin_audit_fk_set_null.rs, tests/expected_tomes.rs, tests/mcp_skills.rs, tests/users_in_allowed_tables.rs (`run_purge(&pool, None)`)
+- tests/e2e/helpers/catalog.ts, tests/e2e/playwright.config.ts
+- tests/e2e/specs/journeys/purge-removes-cover.spec.ts (new), tests/e2e/specs/journeys/admin-cover-check.spec.ts
+- _bmad-output/implementation-artifacts/sprint-status.yaml
