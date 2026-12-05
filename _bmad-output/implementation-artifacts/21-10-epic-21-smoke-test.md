@@ -1,6 +1,6 @@
 # Story 21.10: Epic 21 smoke test (Foundation Rule #7)
 
-Status: review
+Status: done
 
 ## Story
 
