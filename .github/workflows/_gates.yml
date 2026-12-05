@@ -90,6 +90,11 @@ jobs:
       - name: Test the release version parser
         run: bash scripts/test-release-version-parser.sh
 
+      # #735 — the E2E build stamp (scripts/e2e-build-stamp.sh) on a
+      # throwaway repository: clean, edited, untracked, outside git.
+      - name: Test the E2E build stamp
+        run: bash scripts/test-e2e-build-stamp.sh
+
   db-integration:
     name: DB integration tests
     runs-on: ubuntu-latest
@@ -175,6 +180,9 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('tests/e2e/package-lock.json') }}
 
       - name: Build and start E2E stack
+        # #735 — stamp the build; /health returns it in X-Mybibli-Build.
+        env:
+          MYBIBLI_BUILD_SHA: ${{ github.sha }}
         run: docker compose -f tests/e2e/docker-compose.test.yml up -d --build --wait
 
       - name: Install E2E deps
@@ -297,6 +305,9 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('tests/e2e/package-lock.json') }}
 
       - name: Build and start E2E stack with wizard override
+        # #735 — stamp the build, as in the e2e job.
+        env:
+          MYBIBLI_BUILD_SHA: ${{ github.sha }}
         run: |
           docker compose \
             -f tests/e2e/docker-compose.test.yml \

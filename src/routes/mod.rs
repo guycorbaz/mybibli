@@ -1035,14 +1035,32 @@ async fn deny_hidden_cover_paths(
 async fn health_check(
     axum::extract::State(state): axum::extract::State<AppState>,
 ) -> axum::response::Response {
-    use axum::http::StatusCode;
+    health_response(db_is_healthy(&state.pool).await)
+}
+
+/// #735 — the header naming the build `/health` answers from: the stamp
+/// compiled in (`MYBIBLI_BUILD_SHA`, `"unknown"` when absent). Read by
+/// `scripts/e2e-reset.sh` to check that the stack serves the code it built.
+pub(crate) const BUILD_HEADER: &str = "x-mybibli-build";
+
+/// The `/health` answer for a readiness verdict. The body and status are
+/// read by outside probes and stay exactly `200 "ok"` / `503 "db
+/// unavailable"`; the build stamp travels in [`BUILD_HEADER`] on both.
+fn health_response(healthy: bool) -> axum::response::Response {
+    use axum::http::{HeaderValue, StatusCode};
     use axum::response::IntoResponse;
 
-    if db_is_healthy(&state.pool).await {
+    let mut response = if healthy {
         (StatusCode::OK, "ok").into_response()
     } else {
         (StatusCode::SERVICE_UNAVAILABLE, "db unavailable").into_response()
-    }
+    };
+    // The stamp is hex, dashes and "unknown"; a value a header cannot carry
+    // (never produced by our scripts) degrades to "unknown", never a panic.
+    let stamp = HeaderValue::from_str(crate::build_identity().commit)
+        .unwrap_or_else(|_| HeaderValue::from_static("unknown"));
+    response.headers_mut().insert(BUILD_HEADER, stamp);
+    response
 }
 
 /// Run a cheap `SELECT 1` to confirm the pool can reach the database.
@@ -1075,5 +1093,41 @@ mod tests {
             .connect_lazy("mysql://invalid:invalid@127.0.0.1:1/nonexistent")
             .expect("connect_lazy builds a pool without connecting");
         assert!(!db_is_healthy(&pool).await);
+    }
+
+    async fn body_text(response: axum::response::Response) -> String {
+        let bytes = axum::body::to_bytes(response.into_body(), 1024)
+            .await
+            .expect("health body is small");
+        String::from_utf8(bytes.to_vec()).expect("health body is UTF-8")
+    }
+
+    /// #735 — a healthy answer keeps its probe-facing body and status and
+    /// names the build it was served from.
+    #[tokio::test]
+    async fn health_ok_names_the_build_and_keeps_its_body() {
+        let response = health_response(true);
+        assert_eq!(response.status(), axum::http::StatusCode::OK);
+        assert_eq!(
+            response.headers().get(BUILD_HEADER).unwrap(),
+            crate::build_identity().commit
+        );
+        assert_eq!(body_text(response).await, "ok");
+    }
+
+    /// #735 — the 503 answer carries the stamp too, so a reset script can
+    /// tell which build is failing to reach its database.
+    #[tokio::test]
+    async fn health_unavailable_names_the_build_and_keeps_its_body() {
+        let response = health_response(false);
+        assert_eq!(
+            response.status(),
+            axum::http::StatusCode::SERVICE_UNAVAILABLE
+        );
+        assert_eq!(
+            response.headers().get(BUILD_HEADER).unwrap(),
+            crate::build_identity().commit
+        );
+        assert_eq!(body_text(response).await, "db unavailable");
     }
 }
