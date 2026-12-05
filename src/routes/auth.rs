@@ -540,28 +540,11 @@ mod language_tests {
     use axum::Router;
     use axum::body::Body;
     use axum::http::{Request, StatusCode};
-    use std::sync::{Arc, RwLock};
     use tower::ServiceExt;
 
     fn build_app(pool: crate::db::DbPool) -> Router {
         use crate::middleware::locale::locale_resolve_middleware;
-        let state = crate::AppState {
-            pool,
-            settings: Arc::new(RwLock::new(crate::config::AppSettings::default())),
-            http_client: reqwest::Client::new(),
-            registry: Arc::new(crate::metadata::registry::ProviderRegistry::new()),
-            covers_dir: std::path::PathBuf::from("/tmp"),
-            provider_health: crate::tasks::provider_health::new_provider_health_map(),
-            mariadb_version_cache: crate::services::admin_health::new_mariadb_version_cache(),
-            setup_gate: std::sync::Arc::new(std::sync::RwLock::new(
-                crate::middleware::setup_gate::SetupGateState::default(),
-            )),
-            bulk_cover_fetch: std::sync::Arc::new(std::sync::RwLock::new(
-                crate::services::bulk_cover_fetch::BulkCoverFetchStatus::default(),
-            )),
-        log_level_reloader: crate::noop_log_level_reloader(),
-        backup: Default::default(),
-        };
+        let state = crate::test_state(pool);
         Router::new()
             .route("/language", axum::routing::post(change_language))
             .layer(axum::middleware::from_fn_with_state(
@@ -792,24 +775,7 @@ mod language_tests {
         // Full router — login handler needs the main route table, which
         // `build_app` doesn't provide. Use a minimal router that mounts just
         // `/login`.
-        use std::sync::{Arc, RwLock};
-        let state = crate::AppState {
-            pool: pool.clone(),
-            settings: Arc::new(RwLock::new(crate::config::AppSettings::default())),
-            http_client: reqwest::Client::new(),
-            registry: Arc::new(crate::metadata::registry::ProviderRegistry::new()),
-            covers_dir: std::path::PathBuf::from("/tmp"),
-            provider_health: crate::tasks::provider_health::new_provider_health_map(),
-            mariadb_version_cache: crate::services::admin_health::new_mariadb_version_cache(),
-            setup_gate: std::sync::Arc::new(std::sync::RwLock::new(
-                crate::middleware::setup_gate::SetupGateState::default(),
-            )),
-            bulk_cover_fetch: std::sync::Arc::new(std::sync::RwLock::new(
-                crate::services::bulk_cover_fetch::BulkCoverFetchStatus::default(),
-            )),
-        log_level_reloader: crate::noop_log_level_reloader(),
-        backup: Default::default(),
-        };
+        let state = crate::test_state(pool.clone());
         let app = axum::Router::new()
             .route("/login", axum::routing::post(login))
             .layer(axum::middleware::from_fn_with_state(

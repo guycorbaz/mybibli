@@ -9,40 +9,14 @@
 //!     SQLX_OFFLINE=true DATABASE_URL='mysql://root:root_test@localhost:3307/mybibli_rust_test' \
 //!         cargo test --test borrower_delete_modal
 
-use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use crate::common::state::{StateExt, WEB_TEST_COVERS_DIR, state_with_pool};
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use sqlx::MySqlPool;
 use tower::ServiceExt;
 
-use mybibli::AppState;
-use mybibli::config::AppSettings;
-use mybibli::metadata::registry::ProviderRegistry;
 use mybibli::routes::build_router;
-use mybibli::services::admin_health::new_mariadb_version_cache;
-use mybibli::tasks::provider_health::new_provider_health_map;
-
-fn build_state(pool: MySqlPool) -> AppState {
-    AppState {
-        pool,
-        settings: Arc::new(RwLock::new(AppSettings::default())),
-        http_client: reqwest::Client::new(),
-        registry: Arc::new(ProviderRegistry::new()),
-        covers_dir: PathBuf::from("/tmp/mybibli-test-covers"),
-        provider_health: new_provider_health_map(),
-        mariadb_version_cache: new_mariadb_version_cache(),
-        setup_gate: Arc::new(RwLock::new(
-            mybibli::middleware::setup_gate::SetupGateState::default(),
-        )),
-        bulk_cover_fetch: Arc::new(RwLock::new(
-            mybibli::services::bulk_cover_fetch::BulkCoverFetchStatus::default(),
-        )),
-        log_level_reloader: mybibli::noop_log_level_reloader(),
-        backup: Default::default(),
-    }
-}
 
 const TEST_CSRF_TOKEN: &str = "borrower_delete_modal_test_csrf_token_abcdef1234";
 
@@ -123,7 +97,7 @@ async fn body_text(resp: axum::response::Response) -> String {
 async fn get_delete_modal_returns_200_with_dialog_for_admin_request(pool: MySqlPool) {
     let id = insert_borrower(&pool, "Alice Modal").await;
     let admin_cookie = seed_session(&pool, "admin").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -158,7 +132,7 @@ async fn get_delete_modal_returns_200_with_dialog_for_admin_request(pool: MySqlP
 async fn get_delete_modal_returns_403_for_librarian_request(pool: MySqlPool) {
     let id = insert_borrower(&pool, "Bob Librarian").await;
     let lib_cookie = seed_session(&pool, "librarian").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -179,7 +153,7 @@ async fn get_delete_modal_returns_403_for_librarian_request(pool: MySqlPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn get_delete_modal_redirects_anonymous_to_login(pool: MySqlPool) {
     let id = insert_borrower(&pool, "Carol Anonymous").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -214,7 +188,7 @@ async fn get_delete_modal_already_deleted_returns_inline_feedback(pool: MySqlPoo
     let id = insert_borrower(&pool, "Dave Trash").await;
     soft_delete_borrower(&pool, id).await;
     let admin_cookie = seed_session(&pool, "admin").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -248,7 +222,7 @@ async fn get_delete_modal_already_deleted_returns_inline_feedback(pool: MySqlPoo
 #[sqlx::test(migrations = "./migrations")]
 async fn get_delete_modal_nonexistent_id_returns_inline_feedback(pool: MySqlPool) {
     let admin_cookie = seed_session(&pool, "admin").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -270,7 +244,7 @@ async fn get_delete_modal_nonexistent_id_returns_inline_feedback(pool: MySqlPool
 async fn get_delete_modal_returns_405_for_non_htmx_request(pool: MySqlPool) {
     let id = insert_borrower(&pool, "Eve Browser").await;
     let admin_cookie = seed_session(&pool, "admin").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_plain(
@@ -295,7 +269,7 @@ async fn get_delete_modal_html_escapes_borrower_name(pool: MySqlPool) {
     // unescaped into the modal title.
     let id = insert_borrower(&pool, "<script>alert(1)</script>").await;
     let admin_cookie = seed_session(&pool, "admin").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -330,7 +304,7 @@ async fn delete_borrower_via_existing_handler_still_works(pool: MySqlPool) {
     // HX-Redirect /borrowers + soft-deleted row.
     let id = insert_borrower(&pool, "Frank Existing").await;
     let admin_cookie = seed_session(&pool, "admin").await;
-    let app = build_router(build_state(pool.clone()));
+    let app = build_router(state_with_pool(pool.clone()).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(

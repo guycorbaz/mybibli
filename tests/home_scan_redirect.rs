@@ -26,41 +26,25 @@
 //!         DATABASE_URL='mysql://root:root_test@localhost:3307/mybibli_rust_test' \
 //!         cargo test --test home_scan_redirect
 
+use crate::common::state::{StateExt, state_with_pool};
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use mybibli::AppState;
 use mybibli::db::DbPool;
 use mybibli::middleware::setup_gate::SetupGateState;
 use sqlx::MySqlPool;
-use std::sync::{Arc, RwLock};
 use tower::ServiceExt;
 
 // ─── Test app builder ──────────────────────────────────────────────
 
-fn state_with_pool(pool: DbPool) -> AppState {
-    AppState {
-        pool,
-        settings: Arc::new(RwLock::new(mybibli::config::AppSettings::default())),
-        http_client: reqwest::Client::new(),
-        registry: Arc::new(mybibli::metadata::registry::ProviderRegistry::new()),
-        covers_dir: std::path::PathBuf::from("/tmp"),
-        provider_health: mybibli::tasks::provider_health::new_provider_health_map(),
-        mariadb_version_cache: mybibli::services::admin_health::new_mariadb_version_cache(),
-        // Setup gate INACTIVE — we're not testing the wizard here.
-        setup_gate: Arc::new(RwLock::new(SetupGateState {
-            active: false,
-            bypass_via_env: true,
-        })),
-        bulk_cover_fetch: Arc::new(RwLock::new(
-            mybibli::services::bulk_cover_fetch::BulkCoverFetchStatus::default(),
-        )),
-        log_level_reloader: mybibli::noop_log_level_reloader(),
-        backup: Default::default(),
-    }
-}
+/// Setup gate INACTIVE through the env bypass — we're not testing the
+/// wizard here (#697: `with_setup_gate`).
+const ENV_BYPASS: SetupGateState = SetupGateState {
+    active: false,
+    bypass_via_env: true,
+};
 
 fn app(pool: DbPool) -> axum::Router {
-    mybibli::routes::build_router(state_with_pool(pool))
+    mybibli::routes::build_router(state_with_pool(pool).with_setup_gate(ENV_BYPASS))
 }
 
 // ─── Fixture helpers ───────────────────────────────────────────────

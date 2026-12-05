@@ -216,27 +216,6 @@ mod tests {
         r.last_insert_id()
     }
 
-    fn state_with_pool(pool: MySqlPool) -> crate::AppState {
-        use std::sync::{Arc, RwLock};
-        crate::AppState {
-            pool,
-            settings: Arc::new(RwLock::new(crate::config::AppSettings::default())),
-            http_client: reqwest::Client::new(),
-            registry: Arc::new(crate::metadata::registry::ProviderRegistry::new()),
-            covers_dir: std::path::PathBuf::from("/tmp"),
-            provider_health: crate::tasks::provider_health::new_provider_health_map(),
-            mariadb_version_cache: crate::services::admin_health::new_mariadb_version_cache(),
-            setup_gate: Arc::new(RwLock::new(
-                crate::middleware::setup_gate::SetupGateState::default(),
-            )),
-            bulk_cover_fetch: Arc::new(RwLock::new(
-                crate::services::bulk_cover_fetch::BulkCoverFetchStatus::default(),
-            )),
-        log_level_reloader: crate::noop_log_level_reloader(),
-        backup: Default::default(),
-        }
-    }
-
     async fn login(router: &axum::Router, username: &str) -> (String, String) {
         let body = format!("username={username}&password=librarian");
         let res = router
@@ -291,7 +270,7 @@ mod tests {
     async fn delete_title_with_zero_volumes_succeeds(pool: MySqlPool) {
         let username = seed_librarian(&pool).await;
         let id = seed_title(&pool, "Lone title", None).await;
-        let router = crate::routes::build_router(state_with_pool(pool.clone()));
+        let router = crate::routes::build_router(crate::test_state(pool.clone()));
         let (cookie, csrf) = login(&router, &username).await;
 
         let res = router
@@ -331,7 +310,7 @@ mod tests {
         let username = seed_librarian(&pool).await;
         let id = seed_title(&pool, "Title with vol", None).await;
         let _v = seed_volume(&pool, id).await;
-        let router = crate::routes::build_router(state_with_pool(pool.clone()));
+        let router = crate::routes::build_router(crate::test_state(pool.clone()));
         let (cookie, csrf) = login(&router, &username).await;
 
         let res = router
@@ -367,7 +346,7 @@ mod tests {
     async fn delete_modal_renders_for_zero_volume_title(pool: MySqlPool) {
         let username = seed_librarian(&pool).await;
         let id = seed_title(&pool, "Modal title", None).await;
-        let router = crate::routes::build_router(state_with_pool(pool.clone()));
+        let router = crate::routes::build_router(crate::test_state(pool.clone()));
         let (cookie, _csrf) = login(&router, &username).await;
 
         let res = router
@@ -393,7 +372,7 @@ mod tests {
         let username = seed_librarian(&pool).await;
         let id = seed_title(&pool, "Blocked title", None).await;
         let _v = seed_volume(&pool, id).await;
-        let router = crate::routes::build_router(state_with_pool(pool));
+        let router = crate::routes::build_router(crate::test_state(pool));
         let (cookie, _csrf) = login(&router, &username).await;
 
         let res = router
@@ -414,7 +393,7 @@ mod tests {
     async fn delete_modal_direct_nav_returns_405(pool: MySqlPool) {
         let username = seed_librarian(&pool).await;
         let id = seed_title(&pool, "Direct nav", None).await;
-        let router = crate::routes::build_router(state_with_pool(pool));
+        let router = crate::routes::build_router(crate::test_state(pool));
         let (cookie, _csrf) = login(&router, &username).await;
 
         // No hx-request header → direct browser nav. Per the pattern

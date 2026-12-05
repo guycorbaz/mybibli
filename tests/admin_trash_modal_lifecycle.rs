@@ -16,40 +16,14 @@
 //!     SQLX_OFFLINE=true DATABASE_URL='mysql://root:root_test@localhost:3307/mybibli_rust_test' \
 //!         cargo test --test admin_trash_modal_lifecycle
 
-use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use crate::common::state::{StateExt, WEB_TEST_COVERS_DIR, state_with_pool};
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use sqlx::MySqlPool;
 use tower::ServiceExt;
 
-use mybibli::AppState;
-use mybibli::config::AppSettings;
-use mybibli::metadata::registry::ProviderRegistry;
 use mybibli::routes::build_router;
-use mybibli::services::admin_health::new_mariadb_version_cache;
-use mybibli::tasks::provider_health::new_provider_health_map;
-
-fn build_state(pool: MySqlPool) -> AppState {
-    AppState {
-        pool,
-        settings: Arc::new(RwLock::new(AppSettings::default())),
-        http_client: reqwest::Client::new(),
-        registry: Arc::new(ProviderRegistry::new()),
-        covers_dir: PathBuf::from("/tmp/mybibli-test-covers"),
-        provider_health: new_provider_health_map(),
-        mariadb_version_cache: new_mariadb_version_cache(),
-        setup_gate: Arc::new(RwLock::new(
-            mybibli::middleware::setup_gate::SetupGateState::default(),
-        )),
-        bulk_cover_fetch: Arc::new(RwLock::new(
-            mybibli::services::bulk_cover_fetch::BulkCoverFetchStatus::default(),
-        )),
-        log_level_reloader: mybibli::noop_log_level_reloader(),
-        backup: Default::default(),
-    }
-}
 
 const TEST_CSRF_TOKEN: &str = "trash_modal_lifecycle_test_csrf_token_abcdef1234";
 
@@ -114,7 +88,7 @@ async fn trash_modal_renders_with_ux_dr8_macro_shape(pool: MySqlPool) {
     let (_admin_id, admin_token) = seed_admin_session(&pool).await;
     let (victim_id, _victim_name, version) = seed_soft_deleted_user(&pool).await;
 
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(
@@ -186,7 +160,7 @@ async fn permanent_delete_success_emits_hx_trigger_modal_close(pool: MySqlPool) 
     let _other_admin = seed_admin_session(&pool).await; // satisfies last-active-admin guard
     let (victim_id, victim_name, version) = seed_soft_deleted_user(&pool).await;
 
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     // victim_name is alphanumeric + `-` by construction (rand_suffix output)
     // so percent-encoding is a no-op here, but pin the form-encoding
@@ -233,7 +207,7 @@ async fn permanent_delete_with_wrong_name_returns_400_feedback(pool: MySqlPool) 
     let _other_admin = seed_admin_session(&pool).await;
     let (victim_id, _victim_name, version) = seed_soft_deleted_user(&pool).await;
 
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let form_body = format!(
         "_csrf_token={TEST_CSRF_TOKEN}&version={version}&confirmed_name=Wrong-Name",

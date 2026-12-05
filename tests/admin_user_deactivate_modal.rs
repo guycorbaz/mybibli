@@ -13,40 +13,14 @@
 //!     SQLX_OFFLINE=true DATABASE_URL='mysql://root:root_test@localhost:3307/mybibli_rust_test' \
 //!         cargo test --test admin_user_deactivate_modal
 
-use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use crate::common::state::{StateExt, WEB_TEST_COVERS_DIR, state_with_pool};
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use sqlx::MySqlPool;
 use tower::ServiceExt;
 
-use mybibli::AppState;
-use mybibli::config::AppSettings;
-use mybibli::metadata::registry::ProviderRegistry;
 use mybibli::routes::build_router;
-use mybibli::services::admin_health::new_mariadb_version_cache;
-use mybibli::tasks::provider_health::new_provider_health_map;
-
-fn build_state(pool: MySqlPool) -> AppState {
-    AppState {
-        pool,
-        settings: Arc::new(RwLock::new(AppSettings::default())),
-        http_client: reqwest::Client::new(),
-        registry: Arc::new(ProviderRegistry::new()),
-        covers_dir: PathBuf::from("/tmp/mybibli-test-covers"),
-        provider_health: new_provider_health_map(),
-        mariadb_version_cache: new_mariadb_version_cache(),
-        setup_gate: Arc::new(RwLock::new(
-            mybibli::middleware::setup_gate::SetupGateState::default(),
-        )),
-        bulk_cover_fetch: Arc::new(RwLock::new(
-            mybibli::services::bulk_cover_fetch::BulkCoverFetchStatus::default(),
-        )),
-        log_level_reloader: mybibli::noop_log_level_reloader(),
-        backup: Default::default(),
-    }
-}
 
 const TEST_CSRF_TOKEN: &str = "admin_user_deactivate_modal_test_csrf_abcdef";
 
@@ -183,7 +157,7 @@ async fn get_user_deactivate_modal_returns_200_with_dialog_for_admin_request(poo
     let target_id = insert_librarian_user(&pool, "alice-deactivate-target").await;
     let target_version = user_version(&pool, target_id).await;
     let admin_cookie = seed_session(&pool, "admin").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -246,7 +220,7 @@ async fn get_user_deactivate_modal_returns_403_for_librarian_request(pool: MySql
     // this endpoint must get 403 Forbidden, not 200 and not 303.
     let target_id = insert_librarian_user(&pool, "bob-deactivate-target").await;
     let lib_cookie = seed_session(&pool, "librarian").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -267,7 +241,7 @@ async fn get_user_deactivate_modal_returns_403_for_librarian_request(pool: MySql
 #[sqlx::test(migrations = "./migrations")]
 async fn get_user_deactivate_modal_redirects_anonymous_to_login(pool: MySqlPool) {
     let target_id = insert_librarian_user(&pool, "carol-deactivate-target").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -299,7 +273,7 @@ async fn get_user_deactivate_modal_returns_404_for_soft_deleted_user(pool: MySql
     let target_id = insert_librarian_user(&pool, "dave-already-dead").await;
     soft_delete_user(&pool, target_id).await;
     let admin_cookie = seed_session(&pool, "admin").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -316,7 +290,7 @@ async fn get_user_deactivate_modal_returns_404_for_soft_deleted_user(pool: MySql
 #[sqlx::test(migrations = "./migrations")]
 async fn get_user_deactivate_modal_returns_404_for_nonexistent_user(pool: MySqlPool) {
     let admin_cookie = seed_session(&pool, "admin").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -334,7 +308,7 @@ async fn get_user_deactivate_modal_returns_404_for_nonexistent_user(pool: MySqlP
 async fn get_user_deactivate_modal_returns_405_for_non_htmx_request(pool: MySqlPool) {
     let target_id = insert_librarian_user(&pool, "eve-browser-deact").await;
     let admin_cookie = seed_session(&pool, "admin").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_plain(
@@ -373,7 +347,7 @@ async fn get_user_deactivate_modal_html_escapes_username(pool: MySqlPool) {
     // like `<script>alert(1)</script>` MUST NOT round-trip unescaped.
     let target_id = insert_librarian_user(&pool, "<script>alert(1)</script>").await;
     let admin_cookie = seed_session(&pool, "admin").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -408,7 +382,7 @@ async fn get_user_deactivate_modal_renders_for_self_target(pool: MySqlPool) {
     // to flip the assertion (200 → 409) in the same chore PR.
     let admin_id = admin_user_id(&pool, "admin").await;
     let admin_cookie = seed_session(&pool, "admin").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -438,7 +412,7 @@ async fn get_user_deactivate_modal_renders_for_last_active_admin(pool: MySqlPool
     // to flip the assertion in the same chore PR.
     let other_admin_id = insert_admin_user(&pool, "garry-other-admin").await;
     let admin_cookie = seed_session(&pool, "admin").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(
@@ -464,7 +438,7 @@ async fn deactivate_user_via_existing_handler_still_works(pool: MySqlPool) {
     let target_id = insert_librarian_user(&pool, "frank-existing-deact").await;
     let target_version = user_version(&pool, target_id).await;
     let admin_cookie = seed_session(&pool, "admin").await;
-    let app = build_router(build_state(pool.clone()));
+    let app = build_router(state_with_pool(pool.clone()).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let body = format!("version={target_version}&_csrf_token={TEST_CSRF_TOKEN}");
     let resp = app
@@ -499,7 +473,7 @@ async fn deactivate_self_returns_localized_self_deactivate_conflict(pool: MySqlP
     let admin_id = admin_user_id(&pool, "admin").await;
     let admin_version = user_version(&pool, admin_id).await;
     let admin_cookie = seed_session(&pool, "admin").await;
-    let app = build_router(build_state(pool.clone()));
+    let app = build_router(state_with_pool(pool.clone()).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let body = format!("version={admin_version}&_csrf_token={TEST_CSRF_TOKEN}");
     let resp = app
@@ -549,7 +523,7 @@ async fn admin_users_panel_renders_row_target_div_for_each_active_user(pool: MyS
     // no-op. Mirror of 9-12 review patch P3 / 9-13 AC7 10ᵗʰ case.
     let target_id = insert_librarian_user(&pool, "hannah-row-target-lock").await;
     let admin_cookie = seed_session(&pool, "admin").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
 
     let resp = app
         .oneshot(req_htmx(

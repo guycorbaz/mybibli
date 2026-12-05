@@ -12,40 +12,14 @@
 //!     SQLX_OFFLINE=true DATABASE_URL='mysql://root:root_test@localhost:3307/mybibli_rust_test' \
 //!         cargo test --test admin_trash_restore
 
-use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use crate::common::state::{StateExt, WEB_TEST_COVERS_DIR, state_with_pool};
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use sqlx::MySqlPool;
 use tower::ServiceExt;
 
-use mybibli::AppState;
-use mybibli::config::AppSettings;
-use mybibli::metadata::registry::ProviderRegistry;
 use mybibli::routes::build_router;
-use mybibli::services::admin_health::new_mariadb_version_cache;
-use mybibli::tasks::provider_health::new_provider_health_map;
-
-fn build_state(pool: MySqlPool) -> AppState {
-    AppState {
-        pool,
-        settings: Arc::new(RwLock::new(AppSettings::default())),
-        http_client: reqwest::Client::new(),
-        registry: Arc::new(ProviderRegistry::new()),
-        covers_dir: PathBuf::from("/tmp/mybibli-test-covers"),
-        provider_health: new_provider_health_map(),
-        mariadb_version_cache: new_mariadb_version_cache(),
-        setup_gate: Arc::new(RwLock::new(
-            mybibli::middleware::setup_gate::SetupGateState::default(),
-        )),
-        bulk_cover_fetch: Arc::new(RwLock::new(
-            mybibli::services::bulk_cover_fetch::BulkCoverFetchStatus::default(),
-        )),
-        log_level_reloader: mybibli::noop_log_level_reloader(),
-        backup: Default::default(),
-    }
-}
 
 const TEST_CSRF_TOKEN: &str = "trash_restore_test_csrf_token_abcdef1234567890";
 
@@ -134,7 +108,7 @@ async fn restore_clears_deleted_at_and_reports_success(pool: MySqlPool) {
     let (_admin_id, admin_token) = seed_session(&pool, "admin").await;
     let (title_id, title_name, version) = seed_soft_deleted_title(&pool).await;
 
-    let app = build_router(build_state(pool.clone()));
+    let app = build_router(state_with_pool(pool.clone()).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app
         .oneshot(restore_request(
             format!("/admin/trash/titles/{title_id}/restore?version={version}"),
@@ -184,7 +158,7 @@ async fn restore_writes_an_audit_row(pool: MySqlPool) {
     let (admin_id, admin_token) = seed_session(&pool, "admin").await;
     let (title_id, _title_name, version) = seed_soft_deleted_title(&pool).await;
 
-    let app = build_router(build_state(pool.clone()));
+    let app = build_router(state_with_pool(pool.clone()).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app
         .oneshot(restore_request(
             format!("/admin/trash/titles/{title_id}/restore?version={version}"),
@@ -214,7 +188,7 @@ async fn restore_without_a_csrf_token_is_rejected(pool: MySqlPool) {
     let (_admin_id, admin_token) = seed_session(&pool, "admin").await;
     let (title_id, _name, version) = seed_soft_deleted_title(&pool).await;
 
-    let app = build_router(build_state(pool.clone()));
+    let app = build_router(state_with_pool(pool.clone()).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app
         .oneshot(restore_request(
             format!("/admin/trash/titles/{title_id}/restore?version={version}"),
@@ -244,7 +218,7 @@ async fn restore_is_refused_to_a_librarian(pool: MySqlPool) {
     let (_lib_id, lib_token) = seed_session(&pool, "librarian").await;
     let (title_id, _name, version) = seed_soft_deleted_title(&pool).await;
 
-    let app = build_router(build_state(pool.clone()));
+    let app = build_router(state_with_pool(pool.clone()).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app
         .oneshot(restore_request(
             format!("/admin/trash/titles/{title_id}/restore?version={version}"),
@@ -273,7 +247,7 @@ async fn restore_with_a_stale_version_returns_409(pool: MySqlPool) {
         .await
         .unwrap();
 
-    let app = build_router(build_state(pool.clone()));
+    let app = build_router(state_with_pool(pool.clone()).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app
         .oneshot(restore_request(
             format!("/admin/trash/titles/{title_id}/restore?version={version}"),
@@ -294,7 +268,7 @@ async fn restore_with_a_stale_version_returns_409(pool: MySqlPool) {
 async fn restore_of_a_purged_row_returns_404(pool: MySqlPool) {
     let (_admin_id, admin_token) = seed_session(&pool, "admin").await;
 
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app
         .oneshot(restore_request(
             "/admin/trash/titles/999999/restore?version=1".to_string(),
@@ -319,7 +293,7 @@ async fn restore_of_a_purged_row_returns_404(pool: MySqlPool) {
 async fn restore_rejects_a_table_outside_the_whitelist(pool: MySqlPool) {
     let (_admin_id, admin_token) = seed_session(&pool, "admin").await;
 
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app
         .oneshot(restore_request(
             "/admin/trash/sessions/1/restore?version=1".to_string(),
@@ -389,7 +363,7 @@ async fn restore_with_conflicts_returns_the_modal_and_changes_nothing(pool: MySq
     let (_admin_id, admin_token) = seed_session(&pool, "admin").await;
     let series_id = seed_series_conflict(&pool).await;
 
-    let app = build_router(build_state(pool.clone()));
+    let app = build_router(state_with_pool(pool.clone()).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app
         .oneshot(restore_request(
             format!("/admin/trash/series/{series_id}/restore?version=1"),
@@ -440,7 +414,7 @@ async fn restore_with_clear_conflicts_restores_and_drops_the_stale_link(pool: My
     let (_admin_id, admin_token) = seed_session(&pool, "admin").await;
     let series_id = seed_series_conflict(&pool).await;
 
-    let app = build_router(build_state(pool.clone()));
+    let app = build_router(state_with_pool(pool.clone()).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app
         .oneshot(restore_request(
             format!("/admin/trash/series/{series_id}/restore?version=1&clear_conflicts=1"),

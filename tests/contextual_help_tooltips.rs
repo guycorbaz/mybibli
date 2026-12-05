@@ -17,40 +17,14 @@
 //!     SQLX_OFFLINE=true DATABASE_URL='mysql://root:root_test@localhost:3307/mybibli_rust_test' \
 //!         cargo test --test contextual_help_tooltips
 
-use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use crate::common::state::{StateExt, WEB_TEST_COVERS_DIR, state_with_pool};
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use sqlx::MySqlPool;
 use tower::ServiceExt;
 
-use mybibli::AppState;
-use mybibli::config::AppSettings;
-use mybibli::metadata::registry::ProviderRegistry;
 use mybibli::routes::build_router;
-use mybibli::services::admin_health::new_mariadb_version_cache;
-use mybibli::tasks::provider_health::new_provider_health_map;
-
-fn build_state(pool: MySqlPool) -> AppState {
-    AppState {
-        pool,
-        settings: Arc::new(RwLock::new(AppSettings::default())),
-        http_client: reqwest::Client::new(),
-        registry: Arc::new(ProviderRegistry::new()),
-        covers_dir: PathBuf::from("/tmp/mybibli-test-covers"),
-        provider_health: new_provider_health_map(),
-        mariadb_version_cache: new_mariadb_version_cache(),
-        setup_gate: Arc::new(RwLock::new(
-            mybibli::middleware::setup_gate::SetupGateState::default(),
-        )),
-        bulk_cover_fetch: Arc::new(RwLock::new(
-            mybibli::services::bulk_cover_fetch::BulkCoverFetchStatus::default(),
-        )),
-        log_level_reloader: mybibli::noop_log_level_reloader(),
-        backup: Default::default(),
-    }
-}
 
 const TEST_CSRF_TOKEN: &str = "contextual_help_tooltips_fixture_csrf_token_abcd123456";
 
@@ -106,7 +80,7 @@ async fn body_text(resp: axum::response::Response) -> String {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn tooltip_js_registered_in_base_layout(pool: MySqlPool) {
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app.oneshot(req_get("/login", None, None)).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     let html = body_text(resp).await;
@@ -123,7 +97,7 @@ async fn catalog_scan_field_renders_aria_describedby_and_sr_only_help(pool: MySq
     // /catalog scan-field is gated to librarian/admin (templates/pages/
     // catalog.html:47). Use a librarian session so the include resolves.
     let cookie = seed_session(&pool, "librarian").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app
         .oneshot(req_get("/catalog", Some("en"), Some(&cookie)))
         .await
@@ -156,7 +130,7 @@ async fn catalog_scan_field_renders_aria_describedby_and_sr_only_help(pool: MySq
 
 #[sqlx::test(migrations = "./migrations")]
 async fn home_search_field_renders_aria_describedby_and_sr_only_help(pool: MySqlPool) {
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app.oneshot(req_get("/", Some("en"), None)).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     let html = body_text(resp).await;
@@ -213,7 +187,7 @@ async fn volume_condition_renders_help_icon_with_tooltip(pool: MySqlPool) {
         .await
         .expect("volume id");
 
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app
         .oneshot(req_get(
             &format!("/volume/{vol_id}/edit"),
@@ -244,7 +218,7 @@ async fn volume_condition_renders_help_icon_with_tooltip(pool: MySqlPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn series_type_renders_help_icon_with_tooltip(pool: MySqlPool) {
     let cookie = seed_session(&pool, "librarian").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app
         .oneshot(req_get("/series/new", Some("en"), Some(&cookie)))
         .await
@@ -267,7 +241,7 @@ async fn series_type_renders_help_icon_with_tooltip(pool: MySqlPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn admin_system_renders_overdue_and_provider_help_icons(pool: MySqlPool) {
     let cookie = seed_session(&pool, "admin").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app
         .oneshot(req_get("/admin?tab=system", Some("en"), Some(&cookie)))
         .await
@@ -314,7 +288,7 @@ async fn setup_wizard_step_admin_renders_help_icon(pool: MySqlPool) {
         .await
         .expect("delete seeded admin");
 
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app.oneshot(req_get("/setup", Some("en"), None)).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK, "setup wizard must serve when no admin exists");
     let html = body_text(resp).await;
@@ -334,7 +308,7 @@ async fn setup_wizard_step_admin_renders_help_icon(pool: MySqlPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn borrowers_create_form_renders_email_phone_help_icons(pool: MySqlPool) {
     let cookie = seed_session(&pool, "librarian").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app
         .oneshot(req_get("/borrowers", Some("en"), Some(&cookie)))
         .await
@@ -358,7 +332,7 @@ async fn borrowers_create_form_renders_email_phone_help_icons(pool: MySqlPool) {
 async fn tooltip_french_locale(pool: MySqlPool) {
     // Scan-field is librarian-gated; use a librarian session.
     let cookie = seed_session(&pool, "librarian").await;
-    let app = build_router(build_state(pool));
+    let app = build_router(state_with_pool(pool).with_covers_dir(WEB_TEST_COVERS_DIR));
     let resp = app
         .oneshot(req_get("/catalog", Some("fr"), Some(&cookie)))
         .await

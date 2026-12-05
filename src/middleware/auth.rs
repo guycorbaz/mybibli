@@ -1018,29 +1018,6 @@ mod tests {
     // pair through the full `session_resolve_middleware` (rather than
     // calling `resolve_or_mint` directly).
 
-    fn build_test_state(pool: crate::db::DbPool) -> AppState {
-        AppState {
-            pool,
-            settings: std::sync::Arc::new(std::sync::RwLock::new(
-                crate::config::AppSettings::default(),
-            )),
-            http_client: reqwest::Client::new(),
-            registry: std::sync::Arc::new(crate::metadata::registry::ProviderRegistry::new()),
-            covers_dir: std::path::PathBuf::from("/tmp"),
-            provider_health: crate::tasks::provider_health::new_provider_health_map(),
-            mariadb_version_cache:
-                crate::services::admin_health::new_mariadb_version_cache(),
-            setup_gate: std::sync::Arc::new(std::sync::RwLock::new(
-                crate::middleware::setup_gate::SetupGateState::default(),
-            )),
-            bulk_cover_fetch: std::sync::Arc::new(std::sync::RwLock::new(
-                crate::services::bulk_cover_fetch::BulkCoverFetchStatus::default(),
-            )),
-            log_level_reloader: crate::noop_log_level_reloader(),
-            backup: Default::default(),
-        }
-    }
-
     /// Returns true iff the row exists and `deleted_at IS NULL`.
     async fn session_row_is_live(pool: &crate::db::DbPool, token: &str) -> bool {
         let row: Option<(i64,)> =
@@ -1091,7 +1068,7 @@ mod tests {
             "precondition: the stale session row should still be live",
         );
 
-        let state = build_test_state(pool.clone());
+        let state = crate::test_state(pool.clone());
         let (session, new_cookie) =
             resolve_or_mint(&state, Some(stale_token), 7200).await;
 
@@ -1138,7 +1115,7 @@ mod tests {
         .await
         .expect("insert session");
 
-        let state = build_test_state(pool.clone());
+        let state = crate::test_state(pool.clone());
         let (session, new_cookie) = resolve_or_mint(&state, Some(stale_token), 7200).await;
 
         // Same shape as the soft-deleted-user case: anonymous + fresh
@@ -1174,7 +1151,7 @@ mod tests {
         .await
         .expect("insert anonymous session");
 
-        let state = build_test_state(pool.clone());
+        let state = crate::test_state(pool.clone());
         let (session, new_cookie) = resolve_or_mint(&state, Some(anon_token), 7200).await;
 
         assert_eq!(session.role, Role::Anonymous);
@@ -1217,7 +1194,7 @@ mod tests {
         .await
         .expect("insert session");
 
-        let state = build_test_state(pool.clone());
+        let state = crate::test_state(pool.clone());
         let (session, new_cookie) = resolve_or_mint(&state, Some(token), 7200).await;
 
         assert_eq!(session.role, Role::Admin);
@@ -1230,7 +1207,7 @@ mod tests {
     // ─── #37 — `csrf-rotated` HX-Trigger + X-CSRF-Token-Rotated ─────
 
     fn build_resolver_test_app(pool: crate::db::DbPool) -> axum::Router {
-        let state = build_test_state(pool);
+        let state = crate::test_state(pool);
         axum::Router::new()
             .route("/", axum::routing::get(|| async { "ok" }))
             .layer(axum::middleware::from_fn_with_state(
