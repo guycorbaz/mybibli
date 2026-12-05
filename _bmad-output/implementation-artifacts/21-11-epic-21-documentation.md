@@ -92,3 +92,7 @@ One Medium, six Lows, all fixed:
 - docs/manual/mybibli-manual-en.pdf, docs/manual/mybibli-manual-fr.pdf
 - _bmad-output/implementation-artifacts/sprint-status.yaml
 - _bmad-output/implementation-artifacts/21-11-epic-21-documentation.md
+
+### Review pass 2
+
+No Medium+. Two Lows fixed by hand: the stale `docker-compose.dev.yml` log-level comment (same defect as D15 fixed in `docker-compose.yml`); FR agreement "RUST_LOG … est lu" in `fr/12-operations-debugging.tex`. PDFs rebuilt after 21-8 merges (the lowercase L-code passages are checked against the merged code then).
