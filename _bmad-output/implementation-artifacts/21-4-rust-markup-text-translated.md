@@ -91,3 +91,8 @@ Claude Opus 5.5 (`claude-opus-5-5`).
 - `tests/e2e/specs/journeys/location-tree-count.spec.ts` — new spec.
 - `tests/e2e/helpers/vcode.ts` — block 38 for `TC`.
 - `_bmad-output/implementation-artifacts/sprint-status.yaml` — 21-4 → review, `last_updated`.
+
+### Decisions on the open questions (project lead, 2026-12-05)
+
+1. `error.page_title` approved: EN "Error %{code}", FR "Erreur %{code}" (DE / IT as drafted); the link reuses `nav.home`.
+2. UPC and ISBN stay untranslated (code-type names): the two allowlist entries are approved.
