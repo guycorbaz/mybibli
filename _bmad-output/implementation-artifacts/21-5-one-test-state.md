@@ -53,6 +53,7 @@ Claude Opus 5.5 (`claude-opus-5-5`), Claude Code dev agent.
   - `src/lib.rs` unit tests: **2053 passed, 0 failed, 1 ignored** (2054 test attributes under `src/`, same as on `main`).
   - `src/main.rs`: 0 tests.
   - `tests/integration.rs`: **1087 passed, 0 failed** — `main` has 1084 test attributes under `tests/`; the +3 are the new `test_hygiene` tests. No count differs otherwise, so no comparison run on the unchanged code was needed.
+- Follow-up (four `src/` copies): `cargo clippy --all-targets -- -D warnings` clean; `cargo test --lib -- routes::auth:: middleware::locale:: middleware::auth:: middleware::csrf:: routes::title_lifecycle::` **103 passed, 0 failed**; `cargo test --test integration test_hygiene::` **4 passed** (integration total now 1088: the 1087 above + `app_state_is_built_in_one_place_per_side`).
 - Negative check (then reverted): with the old `PROCESSLIST` query put back and a `20261126120000` literal added, `every_information_schema_query_names_its_database` failed naming `tests/api_key_revocation_lock_scope.rs:176` and `no_test_names_the_newest_migration_by_hand` failed naming the file.
 
 ### Completion Notes List
@@ -66,7 +67,8 @@ Claude Opus 5.5 (`claude-opus-5-5`), Claude Code dev agent.
   - `setup_wizard`: gate `{ active: true, bypass_via_env: false }` → `.with_setup_gate(WIZARD_ACTIVE)` at its 9 call sites;
   - `home_scan_redirect`: gate `{ active: false, bypass_via_env: true }` → `.with_setup_gate(ENV_BYPASS)`;
   - the 9 other files (`admin_system_integration`, `api_key_propose_scope`, `api_v1_auth`, `api_v1_patch_titles`, `csrf_integration`, `saved_searches_integration`, `scan_title_context`, `scan_undo_integration`, `session_cookie_collision`) were identical to the shared builder: no `with_*`.
-- Not changed (guardrail "no change under `src/` except the builder and the two modules"): four more `AppState` literals identical to `test_state` remain in `src/` test modules under other names — `src/routes/auth.rs` (`build_app`, twice: lines ~548 and ~796), `src/middleware/locale.rs::test_state`, `src/middleware/auth.rs::build_test_state`. They are one-line conversions to `crate::test_state`; left for the lead to assign (21-7 touches `auth.rs` tests).
+- Follow-up (lead decision, same story): the four other `AppState` literals in `src/` test modules now call `crate::test_state` too — `src/routes/auth.rs` (`language_tests::build_app` and the `/login` router of the cookie test, which passes `pool.clone()`), `src/middleware/locale.rs::test_state` (removed, 5 call sites), `src/middleware/auth.rs::build_test_state` (removed, 5 call sites). All four were identical to `test_state`: no per-test adjustment.
+- Guard against new copies: `tests/test_hygiene.rs::app_state_is_built_in_one_place_per_side` reads every `.rs` file under `src/` and `tests/` (comments and string literals skipped) and allows an `AppState { … }` literal only in `src/main.rs` (the binary), `src/lib.rs` (`test_state`) and `tests/common/state.rs` (`state_with_pool`), one each. It covers any function name, unlike the `fn (state_with_pool|build_state)` grep.
 
 **AC2 — #757.** `tests/test_hygiene.rs::every_information_schema_query_names_its_database` lexes every `.rs` file under `tests/` (comments skipped; normal, byte and raw string literals read) and requires each literal containing `information_schema.` to carry one of `TABLE_SCHEMA = DATABASE()`, `TABLE_SCHEMA = ?`, `CONSTRAINT_SCHEMA = DATABASE()`, `DB = DATABASE()` (lowercased, blanks collapsed). The exception list `INFORMATION_SCHEMA_EXCEPTIONS` (file, fragment, reason) is empty. The one offender was `tests/api_key_revocation_lock_scope.rs:176` (`AND DB = DATABASE()` added); the other places listed in the story already had a filter. A unit test pins the lexer.
 
@@ -79,7 +81,7 @@ Why: no version and no undo step is written in the test, so a new migration only
 ### File List
 
 - `src/lib.rs` (`#[cfg(test)] test_state`)
-- `src/middleware/csrf.rs`, `src/routes/title_lifecycle.rs` (test modules use `crate::test_state`)
+- `src/middleware/csrf.rs`, `src/routes/title_lifecycle.rs`, `src/routes/auth.rs`, `src/middleware/locale.rs`, `src/middleware/auth.rs` (test modules use `crate::test_state`)
 - `tests/common/state.rs` (new), `tests/common/mod.rs`, `tests/common/mcp.rs`
 - `tests/test_hygiene.rs` (new), `tests/integration.rs`
 - `tests/backup_restore.rs` (#758), `tests/api_key_revocation_lock_scope.rs` (#757)

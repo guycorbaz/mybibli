@@ -254,27 +254,6 @@ mod middleware_integration_tests {
             .with_state(state)
     }
 
-    fn test_state(pool: crate::db::DbPool) -> AppState {
-        use std::sync::{Arc, RwLock};
-        AppState {
-            pool,
-            settings: Arc::new(RwLock::new(crate::config::AppSettings::default())),
-            http_client: reqwest::Client::new(),
-            registry: Arc::new(crate::metadata::registry::ProviderRegistry::new()),
-            covers_dir: std::path::PathBuf::from("/tmp"),
-            provider_health: crate::tasks::provider_health::new_provider_health_map(),
-            mariadb_version_cache: crate::services::admin_health::new_mariadb_version_cache(),
-            setup_gate: Arc::new(RwLock::new(
-                crate::middleware::setup_gate::SetupGateState::default(),
-            )),
-            bulk_cover_fetch: Arc::new(RwLock::new(
-                crate::services::bulk_cover_fetch::BulkCoverFetchStatus::default(),
-            )),
-        log_level_reloader: crate::noop_log_level_reloader(),
-        backup: Default::default(),
-        }
-    }
-
     async fn resolved_locale(app: Router, req: HttpRequest<Body>) -> String {
         let res = app.oneshot(req).await.unwrap();
         let body = axum::body::to_bytes(res.into_body(), 1024).await.unwrap();
@@ -283,7 +262,7 @@ mod middleware_integration_tests {
 
     #[sqlx::test(migrations = "./migrations")]
     async fn query_param_wins_over_cookie_and_accept_language(pool: crate::db::DbPool) {
-        let app = router(test_state(pool));
+        let app = router(crate::test_state(pool));
         let req = HttpRequest::builder()
             .uri("/probe?lang=en")
             .header("cookie", "lang=fr")
@@ -295,7 +274,7 @@ mod middleware_integration_tests {
 
     #[sqlx::test(migrations = "./migrations")]
     async fn cookie_wins_over_accept_language(pool: crate::db::DbPool) {
-        let app = router(test_state(pool));
+        let app = router(crate::test_state(pool));
         let req = HttpRequest::builder()
             .uri("/probe")
             .header("cookie", "lang=en")
@@ -307,7 +286,7 @@ mod middleware_integration_tests {
 
     #[sqlx::test(migrations = "./migrations")]
     async fn accept_language_wins_when_no_cookie(pool: crate::db::DbPool) {
-        let app = router(test_state(pool));
+        let app = router(crate::test_state(pool));
         let req = HttpRequest::builder()
             .uri("/probe")
             .header("accept-language", "en-US,fr;q=0.5")
@@ -318,7 +297,7 @@ mod middleware_integration_tests {
 
     #[sqlx::test(migrations = "./migrations")]
     async fn defaults_to_fr_when_no_signal(pool: crate::db::DbPool) {
-        let app = router(test_state(pool));
+        let app = router(crate::test_state(pool));
         let req = HttpRequest::builder()
             .uri("/probe")
             .body(Body::empty())
@@ -357,7 +336,7 @@ mod middleware_integration_tests {
         .await
         .unwrap();
 
-        let app = router(test_state(pool));
+        let app = router(crate::test_state(pool));
         let req = HttpRequest::builder()
             .uri("/probe")
             .header("cookie", format!("session={token}"))

@@ -1,8 +1,10 @@
 //! Story 21-5 — checks on the test sources themselves, in the spirit of
-//! `every_test_file_is_declared`: no test reads another test's database
-//! (#757), no test names the newest migration by hand (#758).
+//! `every_test_file_is_declared`: one test state (#697), no test reads
+//! another test's database (#757), no test names the newest migration by
+//! hand (#758).
 //!
-//! Both read every `.rs` file under `tests/` as text; no database.
+//! They read the `.rs` files under `tests/` (and `src/` for #697) as text;
+//! no database.
 
 use std::path::{Path, PathBuf};
 
@@ -22,12 +24,18 @@ const INFORMATION_SCHEMA_EXCEPTIONS: &[(&str, &str, &str)] = &[];
 
 /// The `.rs` files under `tests/`, sorted, as paths relative to it.
 fn test_sources() -> Vec<(String, String)> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    sources_under("tests")
+}
+
+/// The `.rs` files under `dir` (relative to the crate root), sorted, as
+/// paths relative to it.
+fn sources_under(dir: &str) -> Vec<(String, String)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(dir);
     let mut files = Vec::new();
     let mut dirs: Vec<PathBuf> = vec![root.clone()];
     while let Some(dir) = dirs.pop() {
-        for entry in std::fs::read_dir(&dir).expect("a tests/ directory") {
-            let path = entry.expect("a tests/ entry").path();
+        for entry in std::fs::read_dir(&dir).expect("a source directory") {
+            let path = entry.expect("a source entry").path();
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
             if path.is_dir() {
                 if name != "node_modules" && name != "target" {
@@ -35,7 +43,7 @@ fn test_sources() -> Vec<(String, String)> {
                 }
             } else if path.extension().is_some_and(|e| e == "rs") {
                 let rel = path.strip_prefix(&root).unwrap().to_string_lossy().to_string();
-                let text = std::fs::read_to_string(&path).expect("a UTF-8 test file");
+                let text = std::fs::read_to_string(&path).expect("a UTF-8 source file");
                 files.push((rel, text));
             }
         }
@@ -223,5 +231,45 @@ fn no_test_names_the_newest_migration_by_hand() {
     assert!(
         offenders.is_empty(),
         "these test files name the newest migration ({newest}) by hand: {offenders:?}"
+    );
+}
+
+/// #697 — an `AppState` is written out (`AppState { pool, … }`) in three
+/// places only: the binary (`src/main.rs`), the `src/` test modules' builder
+/// (`src/lib.rs::test_state`) and the integration tests' builder
+/// (`tests/common/state.rs::state_with_pool`). A test needing another state
+/// adjusts one of them (`StateExt::with_*`, or a field assignment).
+#[test]
+fn app_state_is_built_in_one_place_per_side() {
+    const ALLOWED: &[(&str, usize)] =
+        &[("src/main.rs", 1), ("src/lib.rs", 1), ("tests/common/state.rs", 1)];
+    let mut found: Vec<(String, usize)> = Vec::new();
+    for dir in ["src", "tests"] {
+        for (file, text) in sources_under(dir) {
+            let code = lex(&text).0;
+            let literals = code
+                .match_indices("AppState {")
+                .filter(|(at, _)| {
+                    let before = code[..*at].trim_end();
+                    !["->", "for", "struct", "impl"].iter().any(|kw| {
+                        before.ends_with(kw)
+                            && !before[..before.len() - kw.len()]
+                                .ends_with(|ch: char| ch.is_alphanumeric() || ch == '_')
+                    })
+                })
+                .count();
+            if literals > 0 {
+                found.push((format!("{dir}/{file}"), literals));
+            }
+        }
+    }
+    let unexpected: Vec<&(String, usize)> = found
+        .iter()
+        .filter(|(file, n)| !ALLOWED.iter().any(|(f, max)| f == file && n <= max))
+        .collect();
+    assert!(
+        unexpected.is_empty(),
+        "AppState literals outside the shared builders (use `crate::test_state` in src/, \
+         `crate::common::state::state_with_pool` in tests/): {unexpected:?}"
     );
 }
