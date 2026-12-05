@@ -458,7 +458,7 @@ This document provides the complete epic and story breakdown for mybibli, decomp
 - UX-DR45, UX-DR46 → Epic 19
 - UX-DR47 → Epic 20
 
-**Coverage: 185/185 FRs, 49/49 NFRs, 31/31 ARs, 47/47 UX-DRs — ZERO orphans.** (Epic 11 added 2026-10-27; Epic 12 added 2026-10-30; Epic 13 added 2026-11-03; Epic 14 added 2026-11-04; Epic 15 added 2026-11-04; Epic 16 added 2026-11-06; Epic 17 added 2026-11-09; Epic 18 added 2026-11-11, no new requirement; Epic 19 added 2026-11-18; Epic 20 added 2026-11-26.)
+**Coverage: 185/185 FRs, 49/49 NFRs, 31/31 ARs, 47/47 UX-DRs — ZERO orphans.** (Epic 11 added 2026-10-27; Epic 12 added 2026-10-30; Epic 13 added 2026-11-03; Epic 14 added 2026-11-04; Epic 15 added 2026-11-04; Epic 16 added 2026-11-06; Epic 17 added 2026-11-09; Epic 18 added 2026-11-11, no new requirement; Epic 19 added 2026-11-18; Epic 20 added 2026-11-26; Epic 21 added 2026-12-05, no new requirement.)
 
 ## Epic List
 
@@ -4063,3 +4063,276 @@ Existing refusals shown next to their fields from now on (copy unchanged): `seri
 | `location.tree.toggle_named` (aria-label; state from `aria-expanded`) | Locations inside %{name} | Emplacements dans %{name} |
 
 `location.tree.toggle` ("Toggle subtree" / "Afficher / masquer la sous-arborescence") is removed once unused.
+
+### Epic 21: Closing the backlog
+
+After v1.29.0 the tracker held 52 open issues, about 35 of them deferred review findings. The epic 19 and 20 retrospectives (2026-11-27) sent several of them to "the next epic"; the project lead chose on 2026-12-05 to spend one epic closing issues rather than adding features. No new feature, no new dependency, no migration expected.
+
+**FRs:** none new
+**NFRs:** none new
+**UX-DRs:** none new
+**Issues:** #735, #744, #756, #752, #743, #732, #761, #737, #757, #758, #697, #760, #723, #713, #699, #702, #703, #704, #661, #665, #667, #669, #672, #679, #759, #555, #552
+
+**Release.** v1.30.0 at the close of the epic, after its retrospective.
+
+**Scope (project lead, 2026-12-05).**
+- In: the retrospective commitments (#735 first, #744, #743 + #732, #761 then #737, #757, #758, #760, #759, one "drain the Lows" story), plus the anonymous-session hardening (#699, #702, #703, #704), the latent E2E flake (#723, #713), the shared test state (#697), the manual's log-level paragraph (#552) and the error-copy outliers of #555.
+- Drain the Lows (Rule #24): the oldest lots first, the epic 17 findings (#661, #665, #667, #669, #672, #679). Each lot is closed at the end of its story: its items are fixed or explicitly accepted in a closing comment.
+- Out: feature requests (#749, #655, #591, #589, #492, #504), the major upgrades (sqlx 0.9 — #681 stays open for it), htmx 4; the review-finding lots of epics 15, 16, 19 and 20 not named above.
+- Closed by decision the same day, without code: #550 (CI on `main` and pull requests only), #627 (next-key lock on the adjacent series' tomes: waits, never cycles).
+
+**What the issues did not say.**
+- #702 (lazy minting): every full page embeds the CSRF token (`layouts/base.html`), so a cookieless GET of a page still needs a token. Lazy minting saves the row on answers that carry no token (redirects, 304, JSON, 404, `HEAD`), not on page views. A row-free anonymous token (signed, double-submit) would save those too, but it changes the threat model's § 5.12 and the #37 recovery; it is not proposed here (D10).
+- #703 falls out of lazy minting: the failed-login page carries a token, so it gets a row and a cookie again.
+- #737: the tree's count is built with `format!` in `routes/locations.rs::render_node_at_depth`; the plural convention of the locale files is the `_one` / `_other` pair (`print_count_one`).
+- #732: `LocationService` builds its refusals with `t!()` without a locale; moving them onto the form passes the request locale.
+- #555 item 3: of the 13 `proposals.edit_error_*` field hints, 11 start with a capital and end without a full stop ("Series name is required"); that is the convention proposed.
+- #756: the backup lists the covers after the database snapshot; a cover of a title created after the snapshot can be archived.
+
+**Decisions (project lead, 2026-12-05, all approved as proposed).** (Rule #25 checklist: (a) no new file holds a secret; (b) clocks: no new time rule — 21.2 runs inside the existing purge and backup timings; (c) thresholds: none new; (d) the new count text is visible, not an `aria-label`; (e) no new URL naming a record.)
+- D1 (#735): the image is built with the commit (`GIT_SHA` build argument, `unknown` when absent); `/health` shows it; `scripts/e2e-reset.sh` compares it with `git rev-parse HEAD` and rebuilds `--no-cache` only on a mismatch or on `unknown`. The rule in CLAUDE.md (rebuild `--no-cache` when switching worktrees) goes.
+- D2 (#744): the purge — scheduled, at startup, and the Trash's permanent delete — removes the cover file of each title it hard-deletes: own shape only (`<id>.jpg`, a regular file at the folder root, Rule #20), after the commit, never while the backup guard is held (then left for the cover check), a failed removal logged and never failing the purge. Counted in the purge's `admin_audit` row.
+- D3 (#756): a backup archives only the covers of titles its database snapshot knows (id below the next title id read inside the snapshot); a cover downloaded during the backup goes into the next one. No change to the archive format.
+- D4 (#752): a check that cannot read the next title id says so on its own line (copy below) instead of the "another database" line; a repair interrupted by an error refreshes the result with the counts reached.
+- D5 (#743, #732): on a version conflict, the series and location forms re-render (409 → the form, status 409) with the stored values, the new version and the conflict message above the form; every location refusal (name required, invalid type, a parent creating a cycle, organisational with volumes) re-renders the form (422) with its message under its field and the typed values kept; the page heading keeps the stored name. A location or series deleted meanwhile keeps the not-found page. Field refusal copy is unchanged.
+- D6 (#737): the tree count reads "3 volumes" / "1 volume" in full, with a plural (copy below), instead of "3 vol".
+- D7 (#761): the templates audit refuses, in production Rust markup, a literal word next to an interpolation inside an HTML text node built with `format!`; deliberate cases go through a named allowlist, empty at the start.
+- D8 (#699): a state-changing request whose `session` cookie resolves to no row is treated like a cookieless one (#696): no row, no cookie, the "session expired" refusal and `/login?next=`. `POST /login` stays exempt.
+- D9 (#702, #703): lazy minting — the anonymous row is written only when the response carries the CSRF token or sets the cookie; the three special cases of #696 are kept only where lazy minting does not cover them. A failed login page gets its row and cookie back.
+- D10: no row-free anonymous token in this epic (see above).
+- D11 (#704): an IPv4-mapped peer is matched against every trusted IPv6 network as its mapped form as well as against the IPv4 networks; nothing visible.
+- D12 (#661 item 1): a lowercase L-code (`l0042`) is read as `L0042` everywhere a V-code is already read case-blind (positive shape: `[lL]` + exactly 4 digits), never rewritten otherwise; the duplicate-scan guard compares codes case-blind.
+- D13 (#667): `GET /api/v1/titles?q=%23<id>` answers an empty page for `page > 1`; the web type-ahead is unchanged.
+- D14 (#555): `proposals.edit_error_*` field hints start with a capital and end without a full stop; `expected_tome.conflict` stays a two-part message and the style guide gets a line describing such pairs.
+- D15 (#552): the manual says the log level is set in Admin → System → Logging; `MYBIBLI_LOG_LEVEL` applies only until the first boot has stored it. No code change.
+- D16 — accepted without code, said in each closing comment: #665 (all four items), #667 (type-ahead per prefix, `#42` always an id, reading order, coverage), #669 items 1–6 (item 7 was fixed by story 19-4), #672 items 1, 4–8, #679 items 4, 8, 9.
+- D17: the copy below (EN and FR; DE and IT translated in the stories and reviewed like the others).
+
+**Sequencing.** 21.1 alone, before anything else (its fix is what makes the later local E2E gates trustworthy). Then three lines: 21.5 → 21.7 (both touch the test state of `src/middleware/csrf.rs`); 21.3 → 21.4 → 21.8 (`src/routes/locations.rs`, then `src/templates_audit.rs`); 21.2, 21.6 and 21.9 on their own. Then 21.10 (epic smoke, Rule #7) → 21.11 (documentation) → retrospective → release v1.30.0.
+
+**Couplings (Rule #24).**
+- **`src/routes/locations.rs`**: 21.3 owns the update handler and the edit page; 21.4 owns `render_node_at_depth`. Different functions; 21.4 rebases on 21.3.
+- **`src/templates_audit.rs`**: 21.4 adds the `format!` text check; 21.8 adds the `field_refusal` slot-id check (#679 item 5) after it.
+- **Test state**: 21.5 moves 29 copies of `state_with_pool` / `build_state` into `tests/common/` and `src/lib.rs`; a story adding a test crate after it uses the shared builder. 21.7 edits `src/middleware/csrf.rs` and `src/middleware/auth.rs` tests, after 21.5.
+- **E2E helpers**: 21.6 owns `tests/e2e/helpers/` (the sweep, `confirmModal`, the grep gate) and the specs listed in #723 / #713. The other stories put their cases in new specs, each with its own `specIsbn` id and `VCODE_BLOCKS` entry, and click a modal Confirm through `expectHtmxProcessed`.
+- **Locale files**: each story adds or rewords keys in its own blocks only (21.2 `admin.covers`, 21.3 `series` / `location`, 21.4 `location.tree`, 21.8 `feedback` / `error.isbn`, 21.9 `contributor.error`, `error.restore`, `proposals`). Run `cargo test --test integration locale_parity::` after each rebase.
+- **Backup code**: only 21.2 touches `src/services/backup/` (the covers listing) and the purge.
+- **`src/routes/catalog.rs` / `catalog_code.rs`**: only 21.8.
+- **`docs/auth-threat-model.md`**: only 21.7. **Manual and PDFs**: only 21.11.
+- **`sprint-status.yaml`**: the `epic-21` block is added by this planning PR (Rule #16); each story PR changes its own line plus `last_updated` (take `main`'s header on rebase and rewrite it).
+
+**Stories:**
+
+#### Story 21.1: The served build is the branch's (closes #735)
+
+As the maintainer,
+I want a local E2E gate to run the code of the branch it checks,
+So that a green gate means something, without rebuilding everything each time.
+
+**Covers:** tooling (epic 19 retro A1)
+
+**Acceptance Criteria:**
+
+**Given** the `Dockerfile` and `scripts/e2e-reset.sh`
+**Then** the image takes a `GIT_SHA` build argument (`unknown` when absent), compiled in, and `/health` shows it
+**And** `e2e-reset.sh` passes `git rev-parse HEAD` (plus a `-dirty` mark when the tree has changes), reads `/health` once the stack is up, and rebuilds with `--no-cache` then restarts on a mismatch or on `unknown`; a match leaves the cached build alone
+**And** the CI build passes the commit as well; the release image shows its tag's commit
+**And** a unit test covers the `/health` field; a shell check (`bash -n` + a dry run of the comparison) covers the script; the CLAUDE.md "build `--no-cache` when switching worktrees" sentence is replaced by the new behaviour
+**And** shown once by hand: two worktrees on different commits, each reset serves its own commit
+
+#### Story 21.2: The purge takes the cover files with it (closes #744, #756, #752)
+
+As the person running the library,
+I want purged titles to leave no cover file behind, and the cover check to say exactly what it saw,
+So that the covers folder stays in step with the database without repairs.
+
+**Covers:** D2, D3, D4
+
+**Acceptance Criteria:**
+
+**Given** a title with a cover `<COVERS_DIR>/<id>.jpg` that is hard-deleted by the scheduled purge, the startup purge or the Trash's permanent delete
+**Then** after the commit its cover file is removed when it is exactly `<id>.jpg`, a regular file at the folder root; a link, a directory, `.staging/` or any other name is never touched
+**And** a rollback removes nothing; a failed removal is logged (`warn`) and the purge still succeeds; while the backup guard is held the removal is skipped and logged, and the cover check lists that file afterwards
+**And** the purge's `admin_audit` row counts the files removed and skipped
+**And** a backup archives only covers whose id is below the next title id read inside its snapshot; the archive format and manifest are unchanged; `tests/backup_round_trip.rs` still passes and a new test covers a cover written after the snapshot
+**And** a cover check that cannot read the next title id shows the D4 line instead of "another database"; an error during a repair leaves the result showing the counts reached
+**And** unit tests cover the shape filter and the guard-held skip; DB tests cover each purge path removing the file and a rollback keeping it; an E2E case permanently deletes a title with a cover and then gets 404 on its `/covers/<id>.jpg`
+
+#### Story 21.3: Series and location forms answer on the form (closes #743, #732)
+
+As a librarian,
+I want every refusal of the series and location forms on the form, next to what caused it,
+So that I see why my change was not saved, and my typing is not lost.
+
+**Covers:** D5
+
+**Acceptance Criteria:**
+
+**Given** the series edit form and the location edit form
+**When** the stored version changed since the form was opened
+**Then** the form re-renders with the stored values and the new version, the conflict message above the form (copy below), status 409; a series or location deleted meanwhile keeps the not-found page
+**And** on the location form, an empty name, an invalid type, a parent creating a cycle and an organisational flag on a location holding volumes each re-render the form (422) with the message under its field, the typed values kept and the heading showing the stored name
+**And** every location refusal is rendered in the request locale; `find_all_tree` / `find_children` propagate a decode error instead of `.unwrap_or(None)`
+**And** unit tests cover each refusal's field placement; an E2E spec (`forms-on-form.spec.ts`) submits each refused value and a stale version for both forms and asserts the message next to its field (Rule #3)
+
+#### Story 21.4: Visible text built in Rust is translated (closes #761, #737)
+
+As a librarian reading mybibli in French, German or Italian,
+I want no English left in markup built by the server,
+So that every page reads in my language.
+
+**Covers:** D6, D7
+
+**Acceptance Criteria:**
+
+**Given** `src/templates_audit.rs`
+**Then** a new check refuses, in the production part of `src/**/*.rs`, a `format!` string holding an HTML text node in which a literal word sits next to an interpolation; a named allowlist holds deliberate cases (empty at the start, each entry commented)
+**And** the check is run on today's tree; every hit is fixed in this story or listed with its reason in the story file
+**And** the location tree's count uses `location.tree.volume_count_one` / `_other` (copy below)
+**And** the audit's own test proves it refuses a planted case and accepts a translated one; an E2E case reads the count on `/locations` in English and French
+
+#### Story 21.5: One test state, and no test reading another test's database (closes #757, #758, #697)
+
+As the maintainer,
+I want tests that build the application one way and cannot be broken by another test or another epic's migration,
+So that a red test points at real code.
+
+**Covers:** epic 19 retro A2, A3; Rule #1
+
+**Acceptance Criteria:**
+
+**Given** the test crates under `tests/` and the two `src/` unit modules
+**Then** `state_with_pool` / `build_state` exist once in `tests/common/` (adjustments as `with_*` helpers) and once as `#[cfg(test)]` in `src/lib.rs`; no other copy remains
+**And** a test reads every file under `tests/` and refuses an `information_schema` query without a database filter (`DATABASE()`, `TABLE_SCHEMA = ?`, `DB =`); `tests/api_key_revocation_lock_scope.rs` gets `AND DB = DATABASE()`
+**And** `tests/backup_restore.rs` derives the newest migration from `sqlx::migrate!("./migrations")`; no test names it by hand
+**And** no test changes behaviour: the full unit and DB integration suites are the gate (under `mem-guard`)
+
+#### Story 21.6: A sturdier E2E suite (closes #760, #723, #713)
+
+As the maintainer,
+I want the E2E helpers language-proof and every modal Confirm clicked once HTMX has wired it,
+So that the suite does not fail for reasons unrelated to the code.
+
+**Covers:** epic 20 retro B1
+
+**Acceptance Criteria:**
+
+**Given** `tests/e2e/helpers/` and the specs listed in #723 and #713
+**Then** every helper selects by id or role, and any text matcher accepts EN and FR; a CI grep gate in the e2e job refuses English-only literals in helpers (`getByText("…")`, `name: "…"`), regexes naming both languages pass
+**And** one helper `confirmModal(page)` (`expectHtmxProcessed` + click) is used by every spec that clicks a `#modal-slot` Confirm; a grep gate refuses a bare click on `[data-modal-confirm]` in specs
+**And** the five #713 items are fixed: the pending-proposal reads go by id; the auto-proposed L-code cases use their own codes; the false-green branches assert something or go; `vcode-literals.sh` reads single-quoted constants; specs with fixed non-V data are listed in the story file, and those cheap to convert derive their data from `vcodeSlot()`
+**And** `npx tsc --noEmit` passes; three full runs under `CI=true npx playwright test --workers=2` are green with no flaky test
+
+#### Story 21.7: Anonymous sessions only when used (closes #699, #702, #703, #704)
+
+As the person running the library,
+I want a visitor or a probe to create a session row only when the answer needs one,
+So that a client looping without cookies cannot grow the sessions table or starve the pool.
+
+**Covers:** D8, D9, D11
+
+**Acceptance Criteria:**
+
+**Given** `src/middleware/auth.rs` and `src/middleware/csrf.rs`
+**Then** a state-changing request whose cookie resolves to no row (bogus, purged, replayed) mints nothing and gets the same refusal as a cookieless one (`no_session_cookie`, `/login?next=`); `POST /login` stays exempt
+**And** a cookieless GET writes its anonymous row only when the response carries the CSRF token or sets the cookie; a redirect, a 304, a JSON or a 404 answer writes none; a failed login page sets a cookie and stores its row
+**And** the special cases of #696 that lazy minting covers are removed, the others are kept with a comment saying why
+**And** an IPv4-mapped peer matches a broad trusted IPv6 network (`::/0`, `::ffff:0:0/80`); a startup `info` line lists the networks as understood
+**And** `docs/auth-threat-model.md` § 5.12 and the #37 notes describe the new behaviour
+**And** unit and router tests count `sessions` rows for each case; an E2E case deletes its own session row (through a purged cookie) and checks that the next form submit leads to the login page with the "session expired" entry
+
+#### Story 21.8: Drain the Lows — scan and forms (closes #661, #665, #667, #669, #672, #679)
+
+As a librarian,
+I want the small faults found in the epic 17 reviews fixed,
+So that scanning and typing codes behave the same in every case.
+
+**Covers:** D12, D13, D16 (Rule #24 "drain the Lows")
+
+**Acceptance Criteria:**
+
+**Given** the items of the six issues
+**Then** fixed: #661 items 1, 2, 3, 5 (lowercase L-codes read as L-codes; the duplicate-scan guard case-blind; a `POST /loans` route test with `v0042`; the catalog scan's code messages in the request locale); #667 API answer for `page > 1`; #669 items 8 (a prefixed ISBN with a wrong check digit reaches the checksum message), 9 (that message in the request locale), 10 (the expected-tome form names a check-digit error), 11 (refusals logged below `error`), 12 (a separator-only ISBN refused on the wish list); #672 items 2 and 3 (`create_from_code` takes the request locale; the post-save display shows ISSN and UPC); #679 items 1, 2, 3, 5, 10 (`aria-invalid` on a refused field; the slot emptied when a request starts, the "keep as entered" box kept; the UPC slot emptied on a media-type change; the audit checks every `field_refusal` slot id exists in a template; `hx-sync="this:replace"` on the wish list preview)
+**And** the other items are accepted (D16), each named in its issue's closing comment
+**And** each fix has its unit test; the visible ones have an E2E case (lowercase L-code on `/catalog`, the prefixed ISBN with a wrong check digit, `aria-invalid` set and cleared)
+
+#### Story 21.9: Error messages that say what to do (closes #759, #555)
+
+As a librarian,
+I want every error to say what happened, why, and what I can do,
+So that I am never left with a dead end.
+
+**Covers:** D14, D17, Rule #9
+
+**Acceptance Criteria:**
+
+**Given** the keys below in the four locales
+**Then** they read as approved; `proposals.edit_error_*` follow D14; `docs/error-message-style.md` gains the line on two-part messages
+**And** the unit tests that pin copy are updated; `locale_parity` passes
+
+#### Story 21.10: Epic 21 smoke test (Foundation Rule #7)
+
+As the project,
+I want one end-to-end journey from a blank browser over what the epic changed,
+So that the epic is proven done.
+
+**Covers:** Foundation Rule #7
+
+**Acceptance Criteria:**
+
+**Given** a blank browser with no injected cookie
+**When** the test runs
+**Then** it chains: `loginAs` → a series created by the spec, edited in a second tab, then saved from the first: the conflict shows above the form → a location created by the spec, edited with an empty name: the refusal shows under the field → its row on `/locations` reads the volume count in full → a title with a cover created by the spec, moved to the Trash and permanently deleted: its `/covers/<id>.jpg` answers 404 → a lowercase L-code scanned on `/catalog` activates the location
+**And** it asserts only on its own rows (Rule #23); no `waitForTimeout`; green under `CI=true npx playwright test --workers=2`; if it fails, the epic is not done (`epic21-smoke.spec.ts`, its own `specIsbn` id)
+
+#### Story 21.11: Documentation
+
+As a reader of the manual,
+I want it to match what v1.30.0 does,
+So that I am not misled.
+
+**Covers:** D15, documentation
+
+**Acceptance Criteria:**
+
+**Given** the user manual (English and French)
+**Then** `12-operations-debugging.tex` says where the log level is set (D15), README and `.env.example` agree; the troubleshooting section on covers says the purge now removes cover files and drops the "cover downloaded during a backup" case; the forms and lowercase L-codes are described where the manual covers them
+**And** every command the manual asks to copy that this epic touches is run once as written on the E2E stack (Rule #26)
+**And** `CLAUDE.md` Key Patterns are updated (cover purge, lazy anonymous minting, `GIT_SHA`, `confirmModal`); the PDFs are rebuilt once
+**And** release documentation (Rule #19, v1.30.0) is done at release time, not in this story
+
+**Approved copy (EN / FR, project lead, 2026-12-05).** Field refusals are short; operation errors follow "what happened → why → what you can do". DE and IT are translated in the stories.
+
+*21.2 Cover check*
+
+| Key | EN | FR |
+|---|---|---|
+| `admin.covers.next_id_unreadable` | mybibli could not read the database’s next title number, so it cannot tell whether these %{count} files belong to this library. No repair is offered. Run the check again; if this persists, look at the application log. | mybibli n’a pas pu lire le prochain numéro de titre de la base : il ne peut donc pas savoir si ces %{count} fichiers appartiennent à cette bibliothèque. Aucune réparation n’est proposée. Relancez la vérification ; si le problème persiste, consultez le journal de l’application. |
+
+*21.3 Forms*
+
+| Key | EN | FR |
+|---|---|---|
+| `series.version_conflict` | Your changes were not saved: someone changed this series after you opened the form. The form now shows the latest version; make your change again. | Vos modifications n’ont pas été enregistrées : quelqu’un a modifié cette série après l’ouverture du formulaire. Le formulaire affiche maintenant la dernière version ; refaites votre modification. |
+| `location.version_conflict` | Your changes were not saved: someone changed this location after you opened the form. The form now shows the latest version; make your change again. | Vos modifications n’ont pas été enregistrées : quelqu’un a modifié cet emplacement après l’ouverture du formulaire. Le formulaire affiche maintenant la dernière version ; refaites votre modification. |
+
+Shown under their fields from now on, copy unchanged: `validation.required`, `location.invalid_node_type`, `location.cycle_detected`, `location.organizational_blocked_has_volumes`.
+
+*21.4 Location tree*
+
+| Key | EN | FR |
+|---|---|---|
+| `location.tree.volume_count_one` | %{count} volume | %{count} volume |
+| `location.tree.volume_count_other` | %{count} volumes | %{count} volumes |
+
+*21.9 Error messages*
+
+| Key | EN | FR |
+|---|---|---|
+| `contributor.error.name_taken` | Nothing was saved: another contributor already has this name. Choose a different name, or use the existing contributor instead. | Rien n’a été enregistré : un autre contributeur porte déjà ce nom. Choisissez un autre nom, ou utilisez le contributeur existant. |
+| `error.restore.gone` | This backup is no longer in the folder. Nothing was changed. Reload the list, then choose another backup. | Cette sauvegarde n’est plus dans le dossier. Rien n’a été modifié. Rechargez la liste, puis choisissez une autre sauvegarde. |
+| `error.restore.not_a_backup` | This file cannot be restored: its name or its content is not that of a backup this version of mybibli can read. Nothing was changed. Choose another backup from the list. | Ce fichier ne peut pas être restauré : son nom ou son contenu n’est pas celui d’une sauvegarde que cette version de mybibli sait lire. Rien n’a été modifié. Choisissez une autre sauvegarde dans la liste. |
+| `proposals.error_accept_kind` | This proposal cannot be accepted from this page. Nothing was changed; reload the page and try again. | Cette proposition ne peut pas être acceptée depuis cette page. Rien n’a été modifié ; rechargez la page et réessayez. |
+| `proposals.edit_error_same_as_current` (D14) | This is already the title’s value; remove the line instead | C’est déjà la valeur du titre ; retirez plutôt la ligne |
+
+The other lower-case `proposals.edit_error_*` hints are capitalised the same way in 21.9 (EN and FR, no change of meaning).
