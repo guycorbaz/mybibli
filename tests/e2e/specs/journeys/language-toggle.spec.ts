@@ -60,15 +60,15 @@ test.describe("Story 7-3 — language toggle FR/EN", () => {
   // more account to keep alive.
   test.describe.configure({ mode: "serial" });
 
-  // Ensure a clean `preferred_language` baseline BEFORE each authenticated
-  // run — a prior aborted run may have left EN stored.
-  // Story 21-6 (#760) — the FR baseline above is this spec's own: once it
+  // Story 21-6 (#760) — the FR baseline below is this spec's own: once it
   // is done, the librarian goes back to the language the other specs
   // expect (fresh context).
   test.afterAll(async ({ browser }) => {
     await restoreUserLanguage(browser, "librarian");
   });
 
+  // Ensure a clean `preferred_language` baseline BEFORE each authenticated
+  // run — a prior aborted run may have left EN stored.
   test.beforeEach(async ({ browser }) => {
     const ctx = await browser.newContext();
     const page = await ctx.newPage();

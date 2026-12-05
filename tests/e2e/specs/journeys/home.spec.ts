@@ -377,7 +377,7 @@ test.describe("Home page — Series with gaps indicator", () => {
     await page.locator("#series-name").fill(`HO-Gaps-${Date.now()}`);
     await page.locator("#series-type").selectOption("closed");
     await page.locator("#series-total").fill("3");
-    await page.locator('main button[type="submit"]').last().click();
+    await page.locator("#series-form-submit").click();
     await page.waitForURL(/\/series\/\d+$/);
     await page.goto("/");
 

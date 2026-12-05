@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Story 21-6 — self-test of the E2E grep gates (english-literals.sh,
-# modal-confirm-clicks.sh, vcode-literals.sh).
+# modal-confirm-clicks.sh, vcode-literals.sh; gate-lib.pl through the first two).
 #
 # Each case plants files in a throwaway tree shaped like tests/e2e (specs/,
 # helpers/) and checks the gate's verdict: a planted offence must be refused
@@ -40,6 +40,25 @@ case_() {
   fi
 }
 
+# case_root <gate> <description> <expected text> <setup> — a root missing a
+# directory or holding no .ts file must be refused (a gate reading nothing
+# passes nothing).
+case_root() {
+  local gate=$1 what=$2 expected=$3 setup=$4
+  local root="$work/case$((n += 1))"
+  mkdir -p "$root"
+  (cd "$root" && eval "$setup")
+  local out status=0
+  out=$("$here/$gate" "$root" 2>&1) || status=$?
+  if [[ $status -eq 1 && $out == *"$expected"* ]]; then
+    echo "ok   $gate — $what"
+  else
+    echo "FAIL $gate — $what (expected a refusal naming \"$expected\", exit $status)"
+    sed 's/^/     /' <<<"$out"
+    fails=$((fails + 1))
+  fi
+}
+
 # --- english-literals.sh (#760) ---------------------------------------------
 G=english-literals.sh
 case_ $G refuse 'getByText with an English literal' \
@@ -70,6 +89,33 @@ case_ $G pass 'bilingual regexes, variables, interpolations and letterless liter
   // getByText("Delete") in a comment is ignored
 };'
 
+case_ $G refuse 'text= after a selector chain' \
+  'helpers/planted.ts=export const f = (p) => p.locator("li >> text=Edit");'
+case_ $G refuse 'unquoted :has-text()' \
+  'helpers/planted.ts=export const f = (p) => p.locator("button:has-text(Edit)");'
+case_ $G refuse 'new RegExp from a one-language string' \
+  'helpers/planted.ts=export const f = (p) => p.getByText(new RegExp("Delete", "i"));'
+case_ $G refuse 'an array of English strings' \
+  'helpers/planted.ts=export const f = async (l) => expect(l).toHaveText(["Done", "Saved"]);'
+case_ $G refuse 'getByAltText with an English literal' \
+  'helpers/planted.ts=export const f = (p) => p.getByAltText("Cover");'
+case_ $G refuse 'a quote inside a regex does not hide the next matcher' \
+  "helpers/planted.ts=export const f = async (p) => {
+  await p.getByText(/Nom d'utilisateur|User name/).click();
+  await p.getByText(\"Delete\").click();
+};"
+case_ $G pass 'bilingual RegExp and arrays, comments trailing or in blocks' \
+  "helpers/planted.ts=export const f = async (p, l) => {
+  await p.getByText(new RegExp(\"Delete|Supprimer\", \"i\")).click();
+  await expect(l).toHaveText([/Done|Fait/, /Saved|Enregistré/]);
+  await p.getByText(/Nom d'utilisateur|User name/).click(); // getByText(\"Delete\")
+  /* getByRole('button', { name: 'Save' })
+     toHaveText(\"Done\") */
+  await p.locator(\"li >> text=\${name}\").click();
+};"
+case_root $G 'a root without helpers/' 'no helpers/ directory' 'mkdir specs'
+case_root $G 'a helpers/ holding no .ts file' 'no .ts file read' 'mkdir helpers && touch helpers/readme.md'
+
 # --- modal-confirm-clicks.sh (#723) -----------------------------------------
 G=modal-confirm-clicks.sh
 case_ $G refuse 'click chained on [data-modal-confirm]' \
@@ -91,8 +137,40 @@ await expect(dialog.locator("[data-modal-confirm]")).toHaveText(/Accept|Accepter
 await confirmModal(page, dialog);
 // await page.locator("[data-modal-confirm]").click(); in a comment is ignored'
 case_ $G pass 'the helper itself' \
+  'specs/journeys/other.spec.ts=await confirmModal(page);' \
   'helpers/modal.ts=const confirm = dialog.locator("[data-modal-confirm]");
 await confirm.click();'
+
+case_ $G refuse 'click through a constant holding the Confirm selector' \
+  'specs/journeys/planted.spec.ts=const CONFIRM = "#modal-slot dialog[open] [data-modal-confirm]";
+test("t", async ({ page }) => {
+  await page.locator(CONFIRM).click();
+});'
+case_ $G refuse 'submit of a bound #admin-modal-slot dialog' \
+  "specs/journeys/planted.spec.ts=const modal = page.locator('#admin-modal-slot dialog[open]');
+await expect(modal).toBeVisible();
+await modal.locator('button[type=\"submit\"]').click();"
+case_ $G refuse 'press Enter on a bound Confirm' \
+  'specs/journeys/planted.spec.ts=const confirm = dialog.locator("[data-modal-confirm]");
+await confirm.press("Enter");'
+case_ $G refuse 'tap on a bound Confirm' \
+  'specs/journeys/planted.spec.ts=const confirm = dialog.locator("[data-modal-confirm]");
+await confirm.tap();'
+case_ $G refuse 'dispatchEvent on a bound Confirm' \
+  'specs/journeys/planted.spec.ts=const confirm = dialog.locator("[data-modal-confirm]");
+await confirm.dispatchEvent("click");'
+case_ $G pass 'a name reused for another button in a later test' \
+  'specs/journeys/planted.spec.ts=test("a", async ({ page }) => {
+  const confirm = page.locator("#modal-slot dialog[open] [data-modal-confirm]");
+  await expect(confirm).toBeVisible();
+  await confirmModal(page);
+});
+test("b", async ({ page }) => {
+  const confirm = page.locator("#save-button");
+  await confirm.click();
+});'
+case_root $G 'a root without specs/' 'no specs/ directory' 'mkdir helpers'
+case_root $G 'no .ts file at all' 'no .ts file read' 'mkdir specs helpers'
 
 # --- vcode-literals.sh (#674, #713 item 4) ----------------------------------
 G=vcode-literals.sh
@@ -112,6 +190,9 @@ case_ $G refuse "two specs sharing an id, single-quoted call" \
 case_ $G pass 'two specs with their own ids' \
   'specs/journeys/a.spec.ts=specVcode("QQ", 0);' \
   "specs/journeys/planted.spec.ts=const SPEC = 'QR'; specVcode(SPEC, 0);"
+
+case_root $G 'a root without helpers/' 'no helpers/ directory' 'mkdir specs'
+case_root $G 'no .ts file at all' 'no .ts file read' 'mkdir specs helpers'
 
 echo "$n cases, $fails wrong verdict(s)"
 [[ $fails -eq 0 ]]

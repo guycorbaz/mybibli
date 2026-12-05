@@ -103,13 +103,15 @@ test.describe("Story 8-2 smoke — CSRF", () => {
     await expect(page).toHaveURL(/\/$|\/login$/);
   });
 
-  test("FR locale renders the localized CSRF rejection message", async ({ page, context }) => {
+  test("FR locale renders the localized CSRF rejection message", async ({ page, context, baseURL }) => {
     await page.context().clearCookies();
-    await context.addCookies([
-      { name: "lang", value: "fr", url: "http://localhost:8080" },
-    ]);
     await loginAs(page, "admin");
+    // Story 21-6 (review) — after the login, which writes the `lang` cookie
+    // from the admin's stored language: the cookie set before it was
+    // overwritten whenever that language is stored.
+    await context.addCookies([{ name: "lang", value: "fr", url: baseURL! }]);
     await page.goto("/catalog");
+    await expect(page.locator("html")).toHaveAttribute("lang", "fr");
 
     const tamperedResponse = await page.evaluate(async () => {
       const r = await fetch("/session/keepalive", {

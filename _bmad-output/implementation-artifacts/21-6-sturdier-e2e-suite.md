@@ -44,7 +44,7 @@ Claude Opus 5.5 (`claude-opus-5-5`), Claude Code dev agent.
 - `catalog-volume`'s `dismissPhantomConfirm` probed the modal with `isVisible({ timeout })` (does not wait, #458): replaced by `confirmAnotherCopy`, which awaits the modal (it always opens there) and the second volume's success entry.
 - Gate `tests/e2e/modal-confirm-clicks.sh [root]`: in specs and helpers (`helpers/modal.ts` aside), refuses a `.click(` in a statement naming `data-modal-confirm` (multi-line statements included), a `.click(` on a variable bound to such a locator in the same file, and the same for an `#admin-modal-slot … type="submit"` locator. Wired in `_gates.yml`. Limit: a Confirm reached by role (`dialog.getByRole("button", { name: CONFIRM })`) is not seen by the grep; none is left.
 
-**Gate self-test.** `tests/e2e/gates-selftest.sh` plants files in a throwaway tree and checks each gate's verdict: 20 cases (8 english-literals, 6 modal-confirm-clicks, 6 vcode-literals), each offence refused with its file named, each compliant file accepted. Run in CI (`_gates.yml`, "Self-test of the E2E grep gates"). Locally: 20 cases, 0 wrong verdicts.
+**Gate self-test.** `tests/e2e/gates-selftest.sh` plants files in a throwaway tree and checks each gate's verdict: 20 cases at first (39 after review pass 1) (8 english-literals, 6 modal-confirm-clicks, 6 vcode-literals), each offence refused with its file named, each compliant file accepted. Run in CI (`_gates.yml`, "Self-test of the E2E grep gates"). Locally: 20 cases, 0 wrong verdicts.
 
 **AC3 (#713).**
 1. Pending-proposal reads: `helpers/proposals.ts::proposalListRow(page, id, query)` follows the list's `rel="next"` links until the row is there (a row only moves to later pages). `proposals-epic12-smoke` (list checks of 12.4 through it; 12.2 now opens `/proposals/{metaId}` and checks it is still pending), `epic13-smoke`, and the same pattern found in `proposals-review` (two reads) and `proposals-access` (`status=all`).
@@ -75,10 +75,22 @@ Claude Opus 5.5 (`claude-opus-5-5`), Claude Code dev agent.
 - `home.spec.ts` "Stats by genre" test still returns early on a library without genres (same pattern as the gaps test, not in #713).
 - During `language-toggle`'s own run the librarian is stored in French (its baseline); parallel specs logging in as librarian then see French. Helpers are now language-proof; a spec-level English-only matcher would still be exposed. Moving the spec to its own chained project would remove the window (not done: a config change beyond the AC).
 
+### Review pass 1 (no Medium+; Lows fixed)
+
+- L1 `proposalListRow`: a row can also move to an earlier page (a newer pending proposal decided meanwhile): a walk that misses it starts once more from page 1; comment fixed.
+- L2 `modal-confirm-clicks.sh` rewritten: activations `.click(` / `.dblclick(` / `.press(` / `.tap(` / `.dispatchEvent(`; a constant holding a `[data-modal-confirm]` selector (`page.locator(CONFIRM).click()`); a name bound to an `#admin-modal-slot` dialog then `.locator('button[type="submit"]')` activated; a use refers to the nearest binding of its name above it, so a name reused for a non-modal button in another test is not flagged.
+- L3 `english-literals.sh` rewritten: `text=` anywhere in a string (`li >> text=Edit`), unquoted `:has-text(Edit)`, `new RegExp("…")` from a one-language string (no `|`), arrays given to `toHaveText` / `toContainText`, `getByAltText`. Both gates read the source through `tests/e2e/gate-lib.pl` (new): comments — trailing `//` and `/* */` bodies included — and regex-literal bodies blanked, so a quote inside a regex (`/Nom d'utilisateur/`) no longer shifts string reading.
+- L4 `security/csrf.spec.ts` "FR locale…": the `lang=fr` cookie is set after `loginAs` (from `baseURL`), and the page is checked to be French before the assertion; `language-toggle.spec.ts`: the "clean baseline BEFORE each…" comment is back above its `beforeEach`.
+- L5 `home.spec.ts` gaps test submits through `#series-form-submit`.
+- L6 `cover-image.spec.ts`: ISBN bases 1000 / 2000 + slot (no overlap between its tests); test 2 renamed "title detail page shows an uploaded cover".
+- L7 the three gates (`vcode-literals.sh` too) refuse a root missing `specs/` or `helpers/`, or one where no `.ts` file was read.
+- Nit: the four grep-gate steps (vcode-literals + the three new ones) run before "Build and start E2E stack" in `_gates.yml`.
+- Gates after the fixes: `npx tsc --noEmit` clean; `waitForTimeout` gate clean; `vcode-literals.sh`, `english-literals.sh`, `modal-confirm-clicks.sh` exit 0; `gates-selftest.sh` 39 cases, 0 wrong verdicts (new cases for every L2 / L3 / L7 item). Targeted run (reset, `CI=true --workers=2 --no-deps`: proposals-epic12-smoke, epic13-smoke, proposals-review, proposals-access, security/csrf, language-toggle, home, cover-image): 36 passed, 0 failed, 0 flaky. No new full run (as asked).
+
 ### File List
 
 - `.github/workflows/_gates.yml` — three new steps in the e2e job.
-- `tests/e2e/english-literals.sh`, `tests/e2e/modal-confirm-clicks.sh`, `tests/e2e/gates-selftest.sh` — new.
+- `tests/e2e/english-literals.sh`, `tests/e2e/modal-confirm-clicks.sh`, `tests/e2e/gates-selftest.sh`, `tests/e2e/gate-lib.pl` — new.
 - `tests/e2e/vcode-literals.sh` — single quotes, optional root.
 - `tests/e2e/helpers/modal.ts`, `tests/e2e/helpers/language.ts` — new.
 - `tests/e2e/helpers/{api-keys,catalog,loans,locations,proposals,vcode}.ts`.

@@ -119,21 +119,25 @@ export async function shownPendingCount(page: Page): Promise<number> {
  * list (`query`, pending by default), wherever it is. The list is
  * library-wide, newest first, 25 a page: a spec's own row leaves page 1 once
  * 25 proposals are filed after it by parallel specs. Follows the "next"
- * links (a row only moves to later pages) until the row is there; the page
- * stays on it.
+ * links until the row is there; the page stays on it. A row can move either
+ * way while the walk runs (later when proposals are filed, earlier on a
+ * pending list when a newer one is decided), so a walk that misses it starts
+ * once more from page 1.
  */
 export async function proposalListRow(
   page: Page,
   id: number,
   query = "status=pending",
 ): Promise<Locator> {
-  let href: string | null = `/proposals?${query}`;
-  for (let pages = 0; href && pages < 40; pages++) {
-    await page.goto(href);
-    const row = page.locator(`tr[data-proposal-id="${id}"]`);
-    if ((await row.count()) > 0) return row;
-    const next = page.locator('a[rel="next"]');
-    href = (await next.count()) > 0 ? await next.first().getAttribute("href") : null;
+  const row = page.locator(`tr[data-proposal-id="${id}"]`);
+  for (let walk = 0; walk < 2; walk++) {
+    let href: string | null = `/proposals?${query}`;
+    for (let pages = 0; href && pages < 40; pages++) {
+      await page.goto(href);
+      if ((await row.count()) > 0) return row;
+      const next = page.locator('a[rel="next"]');
+      href = (await next.count()) > 0 ? await next.first().getAttribute("href") : null;
+    }
   }
-  throw new Error(`proposal #${id} is on no page of /proposals?${query}`);
+  throw new Error(`proposal #${id} is on no page of /proposals?${query} (two walks)`);
 }

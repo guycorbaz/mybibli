@@ -13,6 +13,18 @@
 set -euo pipefail
 cd "${1:-$(dirname "$0")}"
 
+# Story 21-6 — a gate that reads nothing passes nothing.
+for d in specs helpers; do
+  if [[ ! -d $d ]]; then
+    echo "vcode-literals.sh: no $d/ directory under $(pwd)" >&2
+    exit 1
+  fi
+done
+if [[ -z $(find specs helpers -name '*.ts' -print -quit) ]]; then
+  echo "vcode-literals.sh: no .ts file read under $(pwd)" >&2
+  exit 1
+fi
+
 ALLOWED=(
   # Refused by the client (V0000 is never a valid label).
   "specs/journeys/catalog-volume.spec.ts:V0000"

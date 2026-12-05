@@ -6,6 +6,12 @@ import { scanTitleWithMetadata, titleIdFromSkeleton, uploadCoverByHand } from ".
 import { vcodeSlot } from "../../helpers/vcode";
 
 const COVER_ISBN = "9780201633610"; // Google Books mock — Design Patterns, has thumbnail URL
+/**
+ * Story 21-6 — one ISBN per attempt (`base + vcodeSlot()`), each test in its
+ * own range of 1000 seqs, so no attempt of one meets a title of the other.
+ */
+const UPLOADED_COVER_BASE = 1000;
+const NO_COVER_BASE = 2000;
 /** `cover.no_cover`, the placeholder's accessible name (EN | FR). */
 const NO_COVER = /No cover available|Pas de couverture disponible/;
 
@@ -42,8 +48,8 @@ test.describe("Cover Image Journey", () => {
   // Story 21-6 (#713 item 3, Rule #23): both tests below used to click the
   // library's first row behind `count() > 0` — someone else's title, or no
   // check at all. Each now opens its own title.
-  test("title detail page shows cover at detail size", async ({ page }) => {
-    const id = await scanTitleWithMetadata(page, specIsbn("CI", 100 + vcodeSlot()));
+  test("title detail page shows an uploaded cover", async ({ page }) => {
+    const id = await scanTitleWithMetadata(page, specIsbn("CI", UPLOADED_COVER_BASE + vcodeSlot()));
     await uploadCoverByHand(page, id);
     await page.goto(`/title/${id}`);
     const cover = page.locator(`img[src*="/covers/${id}.jpg"]`).first();
@@ -58,7 +64,7 @@ test.describe("Cover Image Journey", () => {
     await page.goto("/catalog");
     const scanField = page.locator("[data-mybibli-scan-field]");
     // Synthetic metadata — no cover; one ISBN per attempt (#713 item 5).
-    await scanField.fill(specIsbn("CI", 1 + 10 * vcodeSlot()));
+    await scanField.fill(specIsbn("CI", NO_COVER_BASE + vcodeSlot()));
     await scanField.press("Enter");
     const id = await titleIdFromSkeleton(page);
 
