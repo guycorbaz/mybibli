@@ -26,7 +26,7 @@ import { expectReallySeen } from "../../helpers/visibility";
  *
  * specId "RS". **This spec replaces the whole database and logs everyone
  * out**: it runs in its own Playwright project, chained after every other
- * one (`instance-restore`, after `instance-session-timeout`), alone. It
+ * one (`instance-restore`; see `dependencies` in `playwright.config.ts`), alone. It
  * leaves the stack usable: the backup it restores was written moments
  * before by the spec itself, so the library afterwards is the one it found
  * (plus its own title, back from the Trash); the seeded users are kept

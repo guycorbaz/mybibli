@@ -67,3 +67,7 @@ Order differs from the AC letters on purpose: the lowercase activation (e) runs 
 - `tests/e2e/specs/journeys/purge-removes-cover.spec.ts` (uses the shared helper)
 - `tests/e2e/helpers/vcode.ts` (block 39 for `E2`)
 - `_bmad-output/implementation-artifacts/sprint-status.yaml` (21-10 → review, `last_updated`)
+
+### Review pass 1
+
+No Medium+. Low 4 fixed (stale project-order comment in `admin-backup-restore.spec.ts`, now points at `playwright.config.ts`). Low 1 and 2 left: the `/locations` "1 volume" assertion already proves the shelving, and the series name proves the latest values. Low 3 (sprint-status header) resolved at the rebase on `main`.
