@@ -423,11 +423,14 @@ fn response_carries_token(
 
 /// An error answer from the session layer, shaped as the inner layers shape
 /// theirs (the HTMX fragment, or the minimal page for a direct navigation).
+/// The resolver runs before the locale layer: the page reads in English,
+/// as the `AppError` message it wraps already does.
 async fn error_answer(request_was_htmx: bool, error: AppError) -> Response {
     use axum::response::IntoResponse;
     crate::middleware::non_htmx_error_wrapper::wrap_error_response(
         request_was_htmx,
         error.into_response(),
+        "en",
     )
     .await
 }
