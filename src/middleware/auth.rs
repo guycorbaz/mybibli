@@ -337,6 +337,19 @@ async fn serve_unstored(state: &AppState, mut request: Request, next: Next) -> R
     }
     let (parts, body) = response.into_parts();
     if axum::body::HttpBody::size_hint(&body).exact().is_none() {
+        let is_html = parts
+            .headers
+            .get(axum::http::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|ct| ct.trim_start().to_ascii_lowercase().starts_with("text/html"));
+        if is_html {
+            // Every body this app builds is sized; an unsized HTML body means
+            // an inner layer wrapped or streamed it, and its token (if any)
+            // goes out unstored — its forms will meet the refusal.
+            tracing::warn!(
+                "unsized text/html body passed through the session resolver unread: an inner layer made the body unsized, so a CSRF token in it could be unstored"
+            );
+        }
         return Response::from_parts(parts, body);
     }
     let bytes = match axum::body::to_bytes(body, usize::MAX).await {
@@ -404,8 +417,8 @@ fn response_carries_token(
     if needle.is_empty() {
         return false;
     }
-    let contains = |hay: &[u8]| hay.windows(needle.len()).any(|w| w == needle);
-    contains(body) || headers.values().any(|v| contains(v.as_bytes()))
+    let finder = memchr::memmem::Finder::new(needle);
+    finder.find(body).is_some() || headers.values().any(|v| finder.find(v.as_bytes()).is_some())
 }
 
 /// An error answer from the session layer, shaped as the inner layers shape

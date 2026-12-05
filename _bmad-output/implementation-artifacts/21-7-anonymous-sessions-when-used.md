@@ -1,6 +1,6 @@
 # Story 21.7: Anonymous sessions only when used (closes #699, #702, #703, #704)
 
-Status: review
+Status: done
 
 ## Story
 
@@ -28,13 +28,13 @@ What exists (on `main`, after story 21-5 — the test state is `crate::test_stat
 
 ## Acceptance Criteria
 
-1. A state-changing request whose cookie resolves to no row mints nothing (no `sessions` row, no `Set-Cookie`) and gets the same refusal as a cookieless one (`no_session_cookie` log reason, 303/HX-Redirect to `/login?next=` as today for the cookieless case); `POST /login` stays exempt (a login with a dead cookie still works).
+1. A state-changing request whose cookie resolves to no row mints nothing (no `sessions` row, no `Set-Cookie`) and gets the same refusal as a cookieless one (`no_session_cookie` log reason; the #696 refusal as today for the cookieless case: HTMX gets the 403 "Session expired" entry and the page stays, a plain form gets the 303 to `/login` — no `?next=`, no new copy); `POST /login` stays exempt (a login with a dead cookie still works).
 2. A cookieless GET writes its anonymous row only when the response carries the CSRF token (the page embeds it — decide how the middleware learns it: e.g. a response extension set by the base-page render path or a lazily-minted handle the template asks for; prefer a design where "the template read the token" ⇒ "the row is stored", so no page can embed an unstored token) or sets the cookie; a redirect, a 304, a JSON answer or a 404 writes none.
 3. A failed `POST /login` (cookieless or dead cookie) answers the login page with a stored row and its `Set-Cookie`, so the next form on that page (language toggle) passes CSRF (#703).
 4. The #696 special cases covered by lazy minting are removed; any kept has a comment saying why.
 5. `client_addr`: an IPv4-mapped peer matches a broad trusted IPv6 network (`::/0`, `::ffff:0:0/80`) as well as IPv4 networks; a startup `info` line lists the networks as understood (no secrets in it).
 6. `docs/auth-threat-model.md` § 5.12 and the #37 notes describe the new behaviour; CLAUDE.md's "No anonymous row where none can be used (#696)" paragraph is updated to match.
-7. Tests: unit and router tests counting `sessions` rows for each case (cookieless GET page → 1 row; cookieless GET redirect / 304 / JSON / 404 → 0; dead-cookie POST → 0 + redirect; dead-cookie `POST /login` failed → 1 row + cookie; successful login unchanged); `client_addr` unit tests for `::/0` and `::ffff:0:0/80` with a mapped peer; existing tests (`middleware_emits_csrf_rotated_on_first_visit` and siblings) adapted, each change explained in the record. An E2E case (own spec, e.g. `session-dead-cookie.spec.ts`, own `specIsbn` id if any data) that logs in, replaces its `session` cookie value with a bogus one (or deletes its own row through a purged cookie — whichever is reachable from Playwright without DB access; `context.addCookies` with a random value is fine), submits a state-changing form and checks it lands on the login page with the "session expired" entry (EN/FR matcher). Prefer a form whose submit is a full POST if the HTMX path behaves differently, and cover the HTMX path too if it exists on that page.
+7. Tests: unit and router tests counting `sessions` rows for each case (cookieless GET page → 1 row; cookieless GET redirect / 304 / JSON / 404 → 0; dead-cookie POST → 0 + redirect; dead-cookie `POST /login` failed → 1 row + cookie; successful login unchanged); `client_addr` unit tests for `::/0` and `::ffff:0:0/80` with a mapped peer; existing tests (`middleware_emits_csrf_rotated_on_first_visit` and siblings) adapted, each change explained in the record. An E2E case (own spec, e.g. `session-dead-cookie.spec.ts`, own `specIsbn` id if any data) that logs in, replaces its `session` cookie value with a bogus one (or deletes its own row through a purged cookie — whichever is reachable from Playwright without DB access; `context.addCookies` with a random value is fine), submits a state-changing form and checks what each path shows: an HTMX action gets the "session expired" entry (EN/FR matcher) on the page, a plain form lands on the login page. Prefer a form whose submit is a full POST if the HTMX path behaves differently, and cover the HTMX path too if it exists on that page.
 
 ## Dev Notes
 
@@ -60,6 +60,7 @@ Claude Opus 5.5 (`claude-opus-5-5`), Claude Code.
 ### Design
 
 - **One rule, read from the bytes that leave.** `session_resolve_middleware` resolves the cookie through `resolve_stored` (the old `resolve_or_mint` minus the minting: a live row → `Session`; no row / expired authenticated row / soft-deleted user → `None`, the #41 soft-delete kept). With no cookie, two cookies (anti-shadowing) or a cookie naming no live row, the request goes to `serve_unstored`: a session token and a CSRF token are drawn in memory, the request carries `Session::anonymous_with_token(csrf)` plus the `UnstoredSession` marker (renamed from `CookielessRequest`, it now covers dead cookies too). After the handler, the response body is read (it is always an in-memory body in this app) and searched, with its header values, for that CSRF token. Only if it is there is the row inserted (with that very token) and the `Set-Cookie` (`HttpOnly`, `SameSite=Lax`, `Max-Age` 7 days, unchanged) plus the #37 `csrf-rotated` / `X-CSRF-Token-Rotated` pair appended. No template, handler or extension has to remember anything: "an answer carries the token ⇒ the row is stored" holds for every page, fragment, error page or future surface, because the check is on the output. The token is URL-safe base64, which HTML escaping, JSON and URL encoding leave unchanged, so a byte search finds every embedding.
+- **What #702 settles, and what it does not.** Page views still store one row each: a client looping on `/`, `/login` or `/catalog` without a cookie still costs one row per page served (D10: no row-free anonymous token in this epic). Only the answers that are not pages — redirects, 304s, JSON, error fragments, refusals, `HEAD` — are settled.
 - **If the row cannot be written**, the answer is replaced by the existing internal-error answer (HTMX fragment, or the minimal page of `non_htmx_error_wrapper` for a direct navigation — its body was factored into `wrap_error_response` for this), with no cookie. Before, a failed insert rendered the page with an unstored token. See open question 3.
 - **CSRF**: any state-changing request carrying `UnstoredSession` is refused first, reason `no_session_cookie`, whatever token it sends (it can only know an in-memory one); the refusal bodies carry no token, so they store nothing. `POST /login` stays exempt (list frozen, untouched): a success sets its own cookie (#81 guard → nothing stored), a failure renders the login page, which carries the token → row + cookie (#703).
 - **Special cases of #696**: the cookieless non-GET early return and `persists_nothing_without_cookie` are gone (lazy minting covers them: a refused request carries no token). Kept, each with a comment: the `/api/*`, `/health` and static skips (no session at all), the 404 fallback after the layers, `HEAD` (its body is never delivered: storing for it would be a row per probe), a body of unknown size (a stream — none today — is not read and stores nothing: fail closed), a handler's own `session=` cookie.
@@ -87,7 +88,11 @@ Claude Opus 5.5 (`claude-opus-5-5`), Claude Code.
 
 - AC1 / AC7 name a refusal "to `/login?next=`" and an E2E landing "on the login page with the session expired entry". Today's cookieless refusal — which D8 says to reuse, and the AC says "as today" — has no `?next=` (hotfix-696 D3: review passes 1–3 tried `/login?next=` and pass 4 removed it for losing typed text, dropping `no-store` and letting a cross-site `Referer` choose `next=`), and the "session expired" entry exists only on the HTMX path (403 on the page); a plain form gets the 303 to `/login`, which shows no entry. I kept the existing refusal exactly and the E2E checks each path for what it really shows. No new copy.
 
-### Open questions
+### Decisions on the open questions (project lead, 2026-12-05)
+
+Approved as implemented: (1) the refusal stays the #696 one — no `?next=`, no new copy; HTMX shows "Session expired", a plain form lands on `/login` (AC1 / AC7 wording corrected above); (2) D11 read strictly: only IPv4-mapped addresses are matched against IPv6 networks; (3) a row that cannot be stored → the internal-error answer; (4) a tab whose row was purged gets "session expired, reload" on its next action.
+
+### Open questions (as raised; settled above)
 
 1. Should a plain-form refusal for an unstored session land on `/login?next=…` and/or show the "session expired" entry on the login page (AC wording)? That is new behaviour (and, for the entry, possibly new copy); not implemented.
 2. D11 literal reading: only an address that *is* IPv4-mapped matches IPv6 networks; a native IPv4 peer on an IPv4-only listener is not matched by `::/0`. Confirm this is the intended reading.
@@ -95,6 +100,8 @@ Claude Opus 5.5 (`claude-opus-5-5`), Claude Code.
 4. A long-lived tab whose row was purged: an HTMX fragment that does not carry a token no longer re-mints and rotates (before 21-7 every request did); the tab's next action meets the "session expired, reload" refusal, which is what D8 describes. Noted for the record.
 
 ### Completion Notes List
+
+- Review pass 1 (no Medium+), Lows applied: a `warn!` when an unsized `text/html` body passes the resolver unread, and a sentence in the `src/routes/mod.rs` layer comment (no compression / body-wrapping layer inside the session resolver); `response_carries_token` uses `memchr::memmem` (`memchr = "2.8.3"` declared, the version already in Cargo.lock); stale `resolve_or_mint` / "minted on first hit" references fixed; § 5.12 says what `::/0` trusts; the #702 note above states that page views still store one row each. Gates after the Lows: clippy `--all-targets -D warnings` clean; `cargo test --lib -- middleware::auth middleware::client_addr` 62 passed; `cargo test --test integration -- cookieless_requests::` 13 passed.
 
 - Implemented D8–D11 as above; CSRF exempt list unchanged (`[("POST", "/login")]`); cookie attributes unchanged; threat model § 4 (new row) and § 5.12 rewritten; CLAUDE.md "No anonymous row where none can be used" paragraph and the client-address sentence updated; `static/js/csrf.js` comment updated (no behaviour change).
 
