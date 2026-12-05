@@ -1,6 +1,6 @@
 # Story 21.3: Series and location forms answer on the form (closes #743, #732)
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -65,8 +65,45 @@ What exists (read on `main` at `8d76f1b4`):
 
 ### Agent Model Used
 
+Claude Opus 5.5 (`claude-opus-5-5`), Claude Code subagent.
+
 ### Debug Log References
+
+- `cargo clippy --all-targets -- -D warnings` (station lock + mem-guard): clean.
+- `cargo test --lib -- routes::series routes::locations services::locations services::series models::location templates_audit`: 190 passed, 0 failed.
+- `cargo test --test integration -- location_edit_refusals:: location_description:: series_total_tomes:: locale_parity:: expected_tomes_web:: location_delete_modal:: every_test_file`: 53 passed, 0 failed (DB on 3317).
+- Neighbouring DB tests `admin_trash_restore:: tome_number:: proposals_page:: proposal_accept_series:: series_delete_modal:: series_`: 180 passed, 0 failed.
+- `cargo sqlx prepare --check`: not run — no `query!` macro changed (only dynamic `sqlx::query` readers in `models/location.rs`).
+- `cd tests/e2e && npx tsc --noEmit`: clean; `waitForTimeout` grep gate: clean; `vcode-literals.sh`: clean.
+- E2E (`E2E_HOST_PORT=18080 ./scripts/e2e-reset.sh`, then `CI=true npx playwright test --workers=2 --no-deps`): `forms-on-form`, `series`, `series-total-tomes`, `series-expected-tomes`, `series-feedback-region`, `locations`, `location-description`, `location-contents`, `location-full-path`, `epic20-smoke` — 48 passed, 0 failed, 0 flaky. Stack brought down afterwards.
 
 ### Completion Notes List
 
+- AC1 (#743): `routes/series.rs` — a `VersionMismatch` from `SeriesService::update_series` is answered by `series_version_conflict`: the series re-read (`active_find_by_id`; gone → not-found page), `SeriesFormState::stored` (shared with the edit GET), `series.version_conflict` in `#series-form-error` (`role="alert"`, above the form, the 20-2 expected-tome pattern), status 409, rendered at the GET address. The stale-and-deleted case still answers 404.
+- AC2/AC3 (#732): `routes/locations.rs` — `EditFormState` carries one message per field plus `form_error`; `EditFormState::typed` / `place`; every refusal goes through `location_form_refused` (422, typed values, stored row for the heading); the conflict through `location_version_conflict` (409, stored values + `get_version`). A location — or the chosen parent — deleted meanwhile answers the not-found page in the request locale. The template rendering is now a pure `edit_template(...)` (unit tested); the tree rendering (`render_node_at_depth`) is untouched.
+- AC3 heading / tab title: the template gets `stored_name`; the heading and the `<title>` read `{edit_title}: {stored_name}`. Before this story the `<title>` held no name at all ("Edit location — mybibli"); the AC asks for the stored name there, so the GET page's tab title now also carries it (see Open questions).
+- AC4: `services/locations.rs` — `LocationEditError` (`NameRequired`, `InvalidNodeType`, `Cycle`, `OrganizationalHasVolumes { count }`, `App`) with `field()` / `localized(loc)`; `update_location` and `validate_parent_chain` return it; copy unchanged, now in the request locale.
+- AC5: `models/location.rs` — one row mapper `location_from_row` (`?` on every column) used by `find_by_id`, `find_by_label`, `find_all_tree`, `find_children`; `is_organizational` keeps its `unwrap_or(0)` as before in `find_by_id`.
+- AC6: each field message is `<p id="edit-<field>-error">` under its control, which carries `aria-invalid` + `aria-describedby`; no `autofocus` on the location form (as its 20-4 description error); the series form keeps its 20-3 autofocus on field refusals and adds none for the conflict.
+- AC7: unit tests (placement per refusal, conflict above the form, locale of each refusal); DB tests `tests/location_edit_refusals.rs` (each refusal under its field in English for an English user on a French instance, one French check, conflict re-render + second submit + deleted → 404) and the reworked `series_total_tomes::a_stale_version_re_renders_the_stored_form_and_a_gone_series_is_not_found`; E2E `forms-on-form.spec.ts` (spec id `FO`, `VCODE_BLOCKS` FO = 37, L-codes drawn free in bucket 9, 700–848 / 850–998).
+- AC8: `series.version_conflict` and `location.version_conflict` in the four locales (EN/FR as approved; DE/IT translated here, to review in the PR).
+- AC9: `templates_audit` passes.
+
+### Open questions
+
+1. Tab title of the location edit page: it now shows the stored name on the GET too ("Edit location: Salon — mybibli"), since the AC asks for the stored name in the `<title>` and the title had no name before. If the lead wants the GET title unchanged, the title block would show the name only on a refusal.
+2. A parent location deleted between the form opening and the submit answers the not-found page (unchanged behaviour), not a refusal under the parent field — D5 does not settle it.
+3. `forms-on-form.spec.ts` takes V-code block 37 and L-code bucket 9 (700–998): to check against the other epic-21 branches at rebase.
+
 ### File List
+
+- `src/routes/series.rs`
+- `src/routes/locations.rs`
+- `src/services/locations.rs`
+- `src/models/location.rs`
+- `templates/pages/series_form.html`
+- `templates/pages/location_edit.html`
+- `locales/en.yml`, `locales/fr.yml`, `locales/de.yml`, `locales/it.yml`
+- `tests/location_edit_refusals.rs` (new), `tests/integration.rs`, `tests/location_description.rs`, `tests/series_total_tomes.rs`
+- `tests/e2e/specs/journeys/forms-on-form.spec.ts` (new), `tests/e2e/helpers/vcode.ts`
+- `_bmad-output/implementation-artifacts/sprint-status.yaml`

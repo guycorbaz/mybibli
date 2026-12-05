@@ -18,11 +18,11 @@ use common::web::{Browser, body_string, seed_admin};
 use mybibli::db::DbPool;
 use mybibli::models::api_key::ApiKeyScope;
 use mybibli::models::location::LocationModel;
-use mybibli::services::locations::LocationService;
+use mybibli::services::locations::{LocationEditError, LocationService};
 use mybibli::utils::url_encode;
 use tower::ServiceExt;
 
-async fn node_type(pool: &DbPool) -> String {
+pub(crate) async fn node_type(pool: &DbPool) -> String {
     sqlx::query_scalar(
         "SELECT name FROM location_node_types WHERE deleted_at IS NULL ORDER BY id LIMIT 1",
     )
@@ -31,7 +31,7 @@ async fn node_type(pool: &DbPool) -> String {
     .unwrap()
 }
 
-async fn seed_location(pool: &DbPool, name: &str, label: &str) -> u64 {
+pub(crate) async fn seed_location(pool: &DbPool, name: &str, label: &str) -> u64 {
     let nt = node_type(pool).await;
     sqlx::query("INSERT INTO storage_locations (name, node_type, label) VALUES (?, ?, ?)")
         .bind(name)
@@ -44,7 +44,7 @@ async fn seed_location(pool: &DbPool, name: &str, label: &str) -> u64 {
 }
 
 /// `(name, description, version)` as stored.
-async fn stored(pool: &DbPool, id: u64) -> (String, Option<String>, i32) {
+pub(crate) async fn stored(pool: &DbPool, id: u64) -> (String, Option<String>, i32) {
     sqlx::query_as("SELECT name, description, version FROM storage_locations WHERE id = ?")
         .bind(id)
         .fetch_one(pool)
@@ -53,7 +53,7 @@ async fn stored(pool: &DbPool, id: u64) -> (String, Option<String>, i32) {
 }
 
 /// Save through the service, as the route does after the check.
-async fn save(pool: &DbPool, id: u64, version: i32, raw: &str) -> Result<LocationModel, mybibli::error::AppError> {
+async fn save(pool: &DbPool, id: u64, version: i32, raw: &str) -> Result<LocationModel, LocationEditError> {
     let nt = node_type(pool).await;
     let description = LocationService::normalize_description(raw).expect("within the limit");
     LocationService::update_location(pool, id, version, "Salon", &nt, None, false, description.as_deref()).await
@@ -85,11 +85,14 @@ async fn a_stale_version_is_refused_and_the_row_left_alone(pool: DbPool) {
     let before = stored(&pool, id).await;
 
     let err = save(&pool, id, v0, "Second").await.expect_err("stale version");
-    assert!(matches!(err, mybibli::error::AppError::VersionMismatch { .. }), "{err:?}");
+    assert!(
+        matches!(err, LocationEditError::App(mybibli::error::AppError::VersionMismatch { .. })),
+        "{err:?}"
+    );
     assert_eq!(stored(&pool, id).await, before, "row unchanged");
 }
 
-async fn signed_in(pool: &DbPool, language: &str) -> (Router, Browser) {
+pub(crate) async fn signed_in(pool: &DbPool, language: &str) -> (Router, Browser) {
     seed_admin(pool, "location_desc_admin").await;
     sqlx::query("UPDATE users SET preferred_language = ? WHERE username = 'location_desc_admin'")
         .bind(language)

@@ -13,6 +13,74 @@ pub const DESCRIPTION_MAX_CHARS: usize = 500;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DescriptionTooLong;
 
+/// Story 21-3 (D5, #732) — the edit-form field a location refusal belongs
+/// to, so the form shows the message under it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LocationField {
+    Name,
+    NodeType,
+    Parent,
+    Organizational,
+}
+
+/// Story 21-3 (#732) — why [`LocationService::update_location`] did not
+/// save. The refusals are worded by the route in the request locale
+/// ([`Self::localized`]); `App` is any other error (not found, version
+/// conflict, database), propagated as itself.
+#[derive(Debug)]
+pub enum LocationEditError {
+    NameRequired,
+    InvalidNodeType,
+    /// The chosen parent is the location itself or one of its descendants.
+    Cycle,
+    /// Organisational asked while volumes are shelved here.
+    OrganizationalHasVolumes { count: u64 },
+    App(AppError),
+}
+
+impl From<AppError> for LocationEditError {
+    fn from(e: AppError) -> Self {
+        Self::App(e)
+    }
+}
+
+impl From<sqlx::Error> for LocationEditError {
+    fn from(e: sqlx::Error) -> Self {
+        Self::App(AppError::from(e))
+    }
+}
+
+impl LocationEditError {
+    /// The field this refusal is about (pure); `None` for `App`.
+    pub fn field(&self) -> Option<LocationField> {
+        match self {
+            Self::NameRequired => Some(LocationField::Name),
+            Self::InvalidNodeType => Some(LocationField::NodeType),
+            Self::Cycle => Some(LocationField::Parent),
+            Self::OrganizationalHasVolumes { .. } => Some(LocationField::Organizational),
+            Self::App(_) => None,
+        }
+    }
+
+    /// The message a librarian reads, in `loc` (copy unchanged since
+    /// before story 21-3); `None` for `App`, which answers as itself.
+    pub fn localized(&self, loc: &str) -> Option<String> {
+        use rust_i18n::t;
+        let message = match self {
+            Self::NameRequired => t!("validation.required", locale = loc),
+            Self::InvalidNodeType => t!("location.invalid_node_type", locale = loc),
+            Self::Cycle => t!("location.cycle_detected", locale = loc),
+            Self::OrganizationalHasVolumes { count } => t!(
+                "location.organizational_blocked_has_volumes",
+                locale = loc,
+                count = count
+            ),
+            Self::App(_) => return None,
+        };
+        Some(message.to_string())
+    }
+}
+
 impl LocationService {
     /// Story 20-4 (#716) — the description typed in the edit form, ready to
     /// store: trimmed; blank (empty or whitespace only) is `None`; anything
@@ -180,8 +248,9 @@ impl LocationService {
     /// Update a location with optimistic locking and cycle detection.
     ///
     /// CR #280 — if the form flips `is_organizational` from FALSE to
-    /// TRUE on a row that still has volumes attached, refuse with a
-    /// 400 + the volume count. Silent re-parenting of the volumes is
+    /// TRUE on a row that still has volumes attached, refuse with the
+    /// volume count (story 21-3: a typed refusal the route shows under the
+    /// checkbox). Silent re-parenting of the volumes is
     /// explicitly rejected (the user must re-shelve them first; that
     /// also gives them a chance to think about WHERE the volumes
     /// should land instead of getting auto-orphaned).
@@ -195,28 +264,26 @@ impl LocationService {
         parent_id: Option<u64>,
         is_organizational: bool,
         description: Option<&str>,
-    ) -> Result<LocationModel, AppError> {
+    ) -> Result<LocationModel, LocationEditError> {
         let name = name.trim();
         if name.is_empty() {
-            return Err(AppError::BadRequest(
-                rust_i18n::t!("validation.required").to_string(),
-            ));
+            return Err(LocationEditError::NameRequired);
         }
 
         // Validate node_type exists in reference table
         let node_types = LocationModel::find_node_types(pool).await?;
         if !node_types.iter().any(|(_, nt)| nt == node_type) {
-            return Err(AppError::BadRequest(
-                rust_i18n::t!("location.invalid_node_type").to_string(),
-            ));
+            return Err(LocationEditError::InvalidNodeType);
         }
 
         // Validate parent exists and detect cycles
         if let Some(pid) = parent_id {
             if LocationModel::find_by_id(pool, pid).await?.is_none() {
-                return Err(AppError::NotFound(
+                // The route answers it as the not-found page, in the
+                // request locale.
+                return Err(LocationEditError::App(AppError::NotFound(
                     rust_i18n::t!("error.not_found").to_string(),
-                ));
+                )));
             }
             Self::validate_parent_chain(pool, id, pid).await?;
         }
@@ -229,13 +296,7 @@ impl LocationService {
         if is_organizational {
             let attached = LocationModel::count_assigned_volumes(pool, id).await?;
             if attached > 0 {
-                return Err(AppError::BadRequest(
-                    rust_i18n::t!(
-                        "location.organizational_blocked_has_volumes",
-                        count = attached
-                    )
-                    .to_string(),
-                ));
+                return Err(LocationEditError::OrganizationalHasVolumes { count: attached });
             }
         }
 
@@ -300,11 +361,9 @@ impl LocationService {
         pool: &DbPool,
         target_id: u64,
         new_parent_id: u64,
-    ) -> Result<(), AppError> {
+    ) -> Result<(), LocationEditError> {
         if target_id == new_parent_id {
-            return Err(AppError::BadRequest(
-                rust_i18n::t!("location.cycle_detected").to_string(),
-            ));
+            return Err(LocationEditError::Cycle);
         }
 
         const MAX_DEPTH: usize = 20;
@@ -312,15 +371,8 @@ impl LocationService {
         let mut depth = 0;
 
         while let Some(cid) = current_id {
-            if depth >= MAX_DEPTH {
-                return Err(AppError::BadRequest(
-                    rust_i18n::t!("location.cycle_detected").to_string(),
-                ));
-            }
-            if cid == target_id {
-                return Err(AppError::BadRequest(
-                    rust_i18n::t!("location.cycle_detected").to_string(),
-                ));
+            if depth >= MAX_DEPTH || cid == target_id {
+                return Err(LocationEditError::Cycle);
             }
             let row: Option<(Option<i64>,)> = sqlx::query_as(
                 "SELECT CAST(parent_id AS SIGNED) as parent_id FROM storage_locations WHERE id = ? AND deleted_at IS NULL",
@@ -361,6 +413,43 @@ impl LocationService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // ─── Story 21-3 — typed edit refusals ──────────────────────────
+
+    #[test]
+    fn each_edit_refusal_names_its_field() {
+        use LocationField::*;
+        assert_eq!(LocationEditError::NameRequired.field(), Some(Name));
+        assert_eq!(LocationEditError::InvalidNodeType.field(), Some(NodeType));
+        assert_eq!(LocationEditError::Cycle.field(), Some(Parent));
+        assert_eq!(LocationEditError::OrganizationalHasVolumes { count: 1 }.field(), Some(Organizational));
+        let app = LocationEditError::App(AppError::Internal("x".into()));
+        assert_eq!(app.field(), None);
+        assert_eq!(app.localized("en"), None);
+    }
+
+    /// AC4 — the refusal is worded in the locale asked for, not the
+    /// instance language; copy unchanged.
+    #[test]
+    fn edit_refusals_follow_the_requested_locale() {
+        let refusals = [
+            LocationEditError::NameRequired,
+            LocationEditError::InvalidNodeType,
+            LocationEditError::Cycle,
+            LocationEditError::OrganizationalHasVolumes { count: 3 },
+        ];
+        for err in &refusals {
+            let en = err.localized("en").unwrap();
+            let fr = err.localized("fr").unwrap();
+            assert_ne!(en, fr, "{err:?}");
+            for loc in ["en", "fr", "de", "it"] {
+                let text = err.localized(loc).unwrap();
+                assert!(!text.starts_with("location.") && !text.starts_with("validation."), "{loc}: {text}");
+            }
+        }
+        assert_eq!(LocationEditError::Cycle.localized("en").unwrap(), "Cannot move: would create a circular hierarchy.");
+        assert!(LocationEditError::OrganizationalHasVolumes { count: 3 }.localized("fr").unwrap().contains('3'));
+    }
 
     // ─── Story 20-4 — description check ────────────────────────────
 

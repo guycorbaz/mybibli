@@ -399,6 +399,9 @@ pub struct SeriesFormTemplate {
     /// already HTML-escaped by the handler.
     pub name_error_html: Option<String>,
     pub total_error_html: Option<String>,
+    /// Story 21-3 (D5) — the message above the form (a version conflict),
+    /// plain text, escaped by Askama.
+    pub form_error: Option<String>,
 }
 
 /// Story 20-3 — what the series form shows: the stored values (GET) or
@@ -414,9 +417,24 @@ pub struct SeriesFormState {
     pub total: Option<i32>,
     pub name_error_html: Option<String>,
     pub total_error_html: Option<String>,
+    /// Story 21-3 (D5) — the message above the form.
+    pub form_error: Option<String>,
 }
 
 impl SeriesFormState {
+    /// The form as `series` is stored (the edit GET, a version conflict).
+    fn stored(series: SeriesModel) -> Self {
+        Self {
+            series_id: Some(series.id),
+            version: series.version,
+            name: series.name,
+            description: series.description.unwrap_or_default(),
+            series_type: Some(series.series_type),
+            total: series.total_volume_count,
+            ..Self::default()
+        }
+    }
+
     /// The refusal `err` placed under its field (escaped); `false` when
     /// it belongs to no field (`SeriesFormError::App`).
     fn place(&mut self, err: &SeriesFormError, loc: &str) -> bool {
@@ -471,6 +489,7 @@ fn form_template_labels(base: crate::utils::BaseContextFields, loc: &str) -> Ser
         ),
         name_error_html: None,
         total_error_html: None,
+        form_error: None,
     }
 }
 
@@ -507,13 +526,15 @@ fn series_form_template(
     template.total_value = form.total.map(|n| n.to_string()).unwrap_or_default();
     template.name_error_html = form.name_error_html;
     template.total_error_html = form.total_error_html;
+    template.form_error = form.form_error;
     template
 }
 
 /// Story 20-3 (AC3) — the answer to a refused submit: the form again at
 /// its GET address, 422, the typed values kept and the message under its
 /// field in the request locale. Any other error propagates (a series
-/// gone → the not-found page, a stale version → today's 409).
+/// gone → the not-found page; a stale version is answered by
+/// [`series_version_conflict`] before this is reached).
 fn series_form_refused(
     state: &AppState,
     session: &Session,
@@ -679,16 +700,29 @@ pub async fn edit_series_form(
         .await?
         .ok_or_else(|| AppError::NotFound(rust_i18n::t!("error.not_found", locale = loc).to_string()))?;
 
-    let stored = SeriesFormState {
-        series_id: Some(series.id),
-        version: series.version,
-        name: series.name,
-        description: series.description.unwrap_or_default(),
-        series_type: Some(series.series_type),
-        total: series.total_volume_count,
-        ..SeriesFormState::default()
-    };
-    render_series_form(&state, &session, loc, &uri, stored, StatusCode::OK)
+    render_series_form(&state, &session, loc, &uri, SeriesFormState::stored(series), StatusCode::OK)
+}
+
+/// Story 21-3 (D5, #743) — the answer to a stale edit: the form again at
+/// its GET address, 409, with the series as it is now stored (its new
+/// version in the hidden field) and `series.version_conflict` above the
+/// form. A series deleted meanwhile answers the not-found page.
+async fn series_version_conflict(
+    state: &AppState,
+    session: &Session,
+    loc: &'static str,
+    id: u64,
+) -> Result<Response, AppError> {
+    let series = SeriesModel::active_find_by_id(&state.pool, id)
+        .await?
+        .ok_or_else(|| AppError::NotFound(rust_i18n::t!("error.not_found", locale = loc).to_string()))?;
+    let mut form = SeriesFormState::stored(series);
+    form.form_error = Some(rust_i18n::t!("series.version_conflict", locale = loc).to_string());
+    let uri: axum::http::Uri = form
+        .page()
+        .parse()
+        .map_err(|e| AppError::Internal(format!("series form uri: {e}")))?;
+    render_series_form(state, session, loc, &uri, form, StatusCode::CONFLICT)
 }
 
 #[derive(Deserialize)]
@@ -732,6 +766,9 @@ pub async fn update_series(
     .await
     {
         Ok(_) => Ok(Redirect::to(&format!("/series/{id}")).into_response()),
+        Err(SeriesFormError::App(AppError::VersionMismatch { .. })) => {
+            series_version_conflict(&state, &session, locale.0, id).await
+        }
         Err(err) => {
             let typed = SeriesFormState {
                 series_id: Some(id),
@@ -951,6 +988,32 @@ mod tests {
             assert!(!html.contains(r#"id="total-count-group" class="hidden""#));
             assert!(html.contains(r#"action="/series/9""#));
         }
+    }
+
+    /// Story 21-3 (AC1) — a version conflict: the message above the form as
+    /// an alert, the stored values and the new version, no field marked,
+    /// nothing autofocused.
+    #[test]
+    fn a_version_conflict_sits_above_the_form_with_the_stored_values() {
+        let mut form = SeriesFormState {
+            series_id: Some(9),
+            version: 5,
+            name: "Neptune".into(),
+            series_type: Some(SeriesType::Closed),
+            total: Some(6),
+            ..SeriesFormState::default()
+        };
+        form.form_error = Some(rust_i18n::t!("series.version_conflict", locale = "en").to_string());
+        let html = form_html(form);
+        let alert = html.find(r#"<div id="series-form-error" role="alert""#).expect("alert");
+        assert!(alert < html.find(r#"action="/series/9""#).unwrap(), "above the form");
+        assert!(html.contains("someone changed this series after you opened the form"), "{html}");
+        assert!(html.contains(r#"name="version" value="5""#));
+        assert!(html.contains(r#"value="Neptune""#) && html.contains(r#"value="6""#));
+        for absent in ["aria-invalid", "autofocus", "series-name-error\"", "series-total-error\""] {
+            assert!(!html.contains(absent), "{absent}");
+        }
+        assert!(!form_html(SeriesFormState::default()).contains("series-form-error"));
     }
 
     #[test]

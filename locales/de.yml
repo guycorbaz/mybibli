@@ -381,6 +381,7 @@ series:
   total_required_for_closed: Die Gesamtzahl ist für abgeschlossene Serien erforderlich.
   total_below_owned: "Die Gesamtzahl (%{total}) darf nicht kleiner sein als die Anzahl im Besitz (%{owned})."
   total_below_expected: "Die Gesamtzahl muss mindestens %{position} betragen: An Position %{position} ist ein erwarteter Band erfasst."
+  version_conflict: "Ihre Änderungen wurden nicht gespeichert: Jemand hat diese Serie geändert, nachdem Sie das Formular geöffnet haben. Das Formular zeigt jetzt die neueste Version; nehmen Sie Ihre Änderung erneut vor."
   detail_title: Seriendetails
   save: Speichern
   cancel: Abbrechen
@@ -623,6 +624,7 @@ location:
   delete_modal_body: "Der Standort kommt in den Papierkorb und kann dort 30 Tage lang wiederhergestellt werden."
   delete_modal_confirm: "Standort löschen"
   cycle_detected: "Verschieben nicht möglich: Würde eine zyklische Hierarchie erzeugen."
+  version_conflict: "Ihre Änderungen wurden nicht gespeichert: Jemand hat diesen Standort geändert, nachdem Sie das Formular geöffnet haben. Das Formular zeigt jetzt die neueste Version; nehmen Sie Ihre Änderung erneut vor."
   lcode_invalid: "Ungültiges L-Code-Format. Erwartet wird L gefolgt von 4 Ziffern (z. B. L0042)."
   lcode_duplicate: "Dieser L-Code wird bereits verwendet."
   lcode_in_trash: "Dieser L-Code gehört zu einem Standort im Papierkorb. Stellen Sie diesen Standort wieder her oder löschen Sie ihn endgültig aus dem Papierkorb, um den Code freizugeben."

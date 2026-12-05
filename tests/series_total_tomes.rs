@@ -255,20 +255,58 @@ async fn each_refusal_of_the_edit_form_sits_under_its_field(pool: DbPool) {
     assert_eq!(series_row(&pool, s).await, before, "nothing written");
 }
 
+/// Story 21-3 (D5, #743) — a stale version re-renders the form (409)
+/// with the stored values, the new version and the conflict above the
+/// form; a second submit from it saves. A series deleted meanwhile keeps
+/// the not-found page.
 #[sqlx::test(migrations = "./migrations")]
-async fn a_stale_version_keeps_the_bare_conflict_and_a_gone_series_is_not_found(pool: DbPool) {
-    // Q3 (a): unchanged answers.
+async fn a_stale_version_re_renders_the_stored_form_and_a_gone_series_is_not_found(pool: DbPool) {
     let s = add_series(&pool, "Thorgal", "closed", Some(8)).await;
     let (app, browser) = librarian(&pool).await;
-    let stale = series_row(&pool, s).await.2 - 1;
+    let seen = series_row(&pool, s).await.2;
+    sqlx::query("UPDATE series SET name = 'Thorgal (intégrale)', total_volume_count = 9, version = version + 1 WHERE id = ?")
+        .bind(s)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let current = series_row(&pool, s).await;
+
     let res = browser
-        .send(&app, "POST", &format!("/series/{s}"), &form(&browser.csrf, "Thorgal", "closed", "8", Some(stale)), false)
+        .send(&app, "POST", &format!("/series/{s}"), &form(&browser.csrf, "Mine", "closed", "12", Some(seen)), false)
         .await;
     assert_eq!(res.status(), StatusCode::CONFLICT);
+    let html = body_string(res).await;
+    let alert = html.find(r#"<div id="series-form-error" role="alert""#).unwrap_or_else(|| panic!("{html}"));
+    assert!(alert < html.find(&format!(r#"action="/series/{s}""#)).unwrap(), "above the form");
+    assert!(
+        html.contains(
+            "Vos modifications n’ont pas été enregistrées : quelqu’un a modifié cette série après \
+             l’ouverture du formulaire. Le formulaire affiche maintenant la dernière version ; refaites \
+             votre modification."
+        ),
+        "{html}"
+    );
+    assert!(html.contains(&format!(r#"name="version" value="{}""#, current.2)), "the new version");
+    assert!(input_tag(&html, "series-name").contains(r#"value="Thorgal (intégrale)""#), "stored name");
+    assert!(input_tag(&html, "series-total").contains(r#"value="9""#), "stored total");
+    assert!(!html.contains("aria-invalid"), "no field refused");
+    assert!(html.contains(&format!(r#"name="next" value="/series/{s}/edit""#)), "GET address");
+    assert_eq!(series_row(&pool, s).await, current, "nothing written");
+
+    // From that form, a second submit saves.
+    let res = browser
+        .send(&app, "POST", &format!("/series/{s}"), &form(&browser.csrf, "Mine", "closed", "12", Some(current.2)), false)
+        .await;
+    assert_eq!(res.status(), StatusCode::SEE_OTHER);
+    assert_eq!(series_row(&pool, s).await.1, Some(12));
 
     soft_delete(&pool, "series", s).await;
     let (status, _) = edit(&app, &browser, &pool, s, "Thorgal", "closed", "8").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    let res = browser
+        .send(&app, "POST", &format!("/series/{s}"), &form(&browser.csrf, "Thorgal", "closed", "8", Some(seen)), false)
+        .await;
+    assert_eq!(res.status(), StatusCode::NOT_FOUND, "stale and deleted");
 }
 
 /// Review pass 1 (L1) — a stale form whose values would also be refused
@@ -294,6 +332,7 @@ async fn a_stale_form_gets_the_conflict_before_the_total_rule(pool: DbPool) {
     assert_eq!(res.status(), StatusCode::CONFLICT);
     let html = body_string(res).await;
     assert!(!html.contains("series-total-error"), "{html}");
+    assert!(html.contains(r#"id="series-form-error""#), "{html}");
     assert_eq!(series_row(&pool, s).await, before);
 }
 
