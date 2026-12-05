@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 
@@ -124,7 +125,7 @@ test.describe("Expected tomes on the series page (story 11-11)", () => {
     const dialog = page.locator("dialog[open]");
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText(`Final ${RUN}`);
-    await dialog.locator("[data-modal-confirm]").click();
+    await confirmModal(page, dialog);
     await page.waitForURL((url) => url.pathname === seriesPath);
     await expect(page.locator("[data-expected-tome]")).toHaveCount(0);
   });

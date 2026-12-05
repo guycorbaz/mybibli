@@ -25,12 +25,12 @@
  * (Rule #23).
  */
 import { test, expect } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import { vcodeSlot } from "../../helpers/vcode";
 import { simulateScan } from "../../helpers/scanner";
 import { titleIdFromSkeleton } from "../../helpers/catalog";
-import { expectHtmxProcessed } from "../../helpers/htmx";
 import {
   createLocation,
   createChildLocation,
@@ -127,9 +127,7 @@ test.describe("Epic 20 smoke — wish list, series and locations", () => {
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText(wishTitle);
     await expect(dialog).not.toContainText(/Trash|Corbeille/i);
-    const confirm = dialog.locator("[data-modal-confirm]");
-    await expectHtmxProcessed(confirm);
-    await confirm.click();
+    await confirmModal(page, dialog);
     await page.waitForURL(/\/wishlist(\?.*)?$/);
     // /wishlist → /wishlist: the URL wait resolves at once (V1).
     await expect(page.locator(DIALOG)).toHaveCount(0);

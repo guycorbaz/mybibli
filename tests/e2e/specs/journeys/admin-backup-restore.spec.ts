@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import {
   backUpNow,
@@ -95,9 +96,7 @@ test.describe("Story 19-8 — restoring a backup", () => {
       await released;
       await route.fulfill({ response });
     });
-    const confirm = dialog.locator("[data-modal-confirm]");
-    await expectHtmxProcessed(confirm);
-    await confirm.click();
+    await confirmModal(page, dialog);
     await expectReallySeen(page.locator("#admin-backups-restoring"));
     await expect(dialog.locator("[data-modal-cancel]")).toBeDisabled();
     await page.keyboard.press("Escape");

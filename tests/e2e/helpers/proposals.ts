@@ -3,12 +3,13 @@
  * created and revoked by an admin, a scanned title whose background
  * metadata fetch has settled, acceptance through the UX-DR8 modal.
  */
-import { expect, Page, APIRequestContext } from "@playwright/test";
+import { expect, Page, APIRequestContext, type Locator } from "@playwright/test";
 import { loginAs } from "./auth";
 import { specIsbn } from "./isbn";
 import { titleIdFromSkeleton } from "./catalog";
 import { createApiKey, revokeApiKey } from "./api-keys";
 import { mcpCallTool } from "./mcp";
+import { confirmModal } from "./modal";
 
 export const ACCEPTED =
   /Proposal #\d+ accepted|Proposition n° \d+ acceptée|Vorschlag Nr\. \d+ angenommen|Proposta n\. \d+ accettata/i;
@@ -60,7 +61,7 @@ export async function acceptFromDetail(page: Page) {
   await page.locator("#proposal-accept-button").click();
   const dialog = page.locator("#modal-slot dialog");
   await expect(dialog).toBeVisible();
-  await dialog.locator("[data-modal-confirm]").click();
+  await confirmModal(page, dialog);
   await expect(dialog).toBeHidden({ timeout: 10000 });
   await expect(page.locator("#proposal-detail-body")).toHaveAttribute(
     "data-proposal-status",
@@ -111,4 +112,28 @@ export async function shownPendingCount(page: Page): Promise<number> {
     await expect(pill).toContainText(PILL_LABEL);
   }
   return n;
+}
+
+/**
+ * Story 21-6 (#713 item 1) — the row of proposal `id` on the `/proposals`
+ * list (`query`, pending by default), wherever it is. The list is
+ * library-wide, newest first, 25 a page: a spec's own row leaves page 1 once
+ * 25 proposals are filed after it by parallel specs. Follows the "next"
+ * links (a row only moves to later pages) until the row is there; the page
+ * stays on it.
+ */
+export async function proposalListRow(
+  page: Page,
+  id: number,
+  query = "status=pending",
+): Promise<Locator> {
+  let href: string | null = `/proposals?${query}`;
+  for (let pages = 0; href && pages < 40; pages++) {
+    await page.goto(href);
+    const row = page.locator(`tr[data-proposal-id="${id}"]`);
+    if ((await row.count()) > 0) return row;
+    const next = page.locator('a[rel="next"]');
+    href = (await next.count()) > 0 ? await next.first().getAttribute("href") : null;
+  }
+  throw new Error(`proposal #${id} is on no page of /proposals?${query}`);
 }

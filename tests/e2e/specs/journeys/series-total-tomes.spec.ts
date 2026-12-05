@@ -14,6 +14,7 @@
  * this spec's rows (Rule #23).
  */
 import { test, expect, type Page } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import { vcodeSlot } from "../../helpers/vcode";
@@ -146,7 +147,7 @@ test.describe("Story 20-3 — expected tomes and the series total", () => {
     await page.locator("#title-delete-button").click();
     const dialog = page.locator("#modal-slot dialog[open]");
     await expect(dialog).toBeVisible({ timeout: 10000 });
-    await dialog.locator("[data-modal-confirm]").click();
+    await confirmModal(page, dialog);
     await page.waitForURL((url) => url.pathname === "/", { timeout: 10000 });
 
     // An expected tome is recorded there meanwhile (no ISBN).

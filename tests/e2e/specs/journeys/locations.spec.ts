@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import AxeBuilder from "@axe-core/playwright";
 import { loginAs } from "../../helpers/auth";
 import { createChildLocation, createLocation } from "../../helpers/locations";
@@ -218,7 +219,7 @@ test.describe("Location Hierarchy CRUD (Story 2-1)", () => {
     await expect(confirmBtn).toBeFocused();
     expect(deletes, "the scanner's Enter must not send the delete").toHaveLength(0);
 
-    await confirmBtn.click();
+    await confirmModal(page, dialog);
     await expect(dialog).toHaveCount(0, { timeout: 5000 });
     expect(deletes).toHaveLength(1);
     await expect(page.locator(ROW).filter({ hasText: "LO-ToDelete" })).toHaveCount(0, {
@@ -258,7 +259,7 @@ test.describe("Location Hierarchy CRUD (Story 2-1)", () => {
     await parentRow.locator("button[data-modal-trigger]").click();
     const dialog = page.locator("#modal-slot dialog[open]");
     await expect(dialog).toBeVisible({ timeout: 5000 });
-    await page.locator("[data-modal-confirm]").click();
+    await confirmModal(page);
 
     await expect(dialog.locator("[data-modal-error]")).toContainText(
       /has child locations|contient des emplacements enfants/,
@@ -274,7 +275,7 @@ test.describe("Location Hierarchy CRUD (Story 2-1)", () => {
     const childRow = page.locator(ROW).filter({ hasText: "LO-698-Child" }).first();
     await childRow.locator("button[data-modal-trigger]").click();
     await expect(dialog).toBeVisible({ timeout: 5000 });
-    await page.locator("[data-modal-confirm]").click();
+    await confirmModal(page);
     await expect(dialog).toHaveCount(0, { timeout: 5000 });
     await expect(page.locator(ROW).filter({ hasText: "LO-698-Child" })).toHaveCount(0);
     await expect(parentRow.locator('a[href^="/location/"]')).toBeFocused();
@@ -332,7 +333,7 @@ test.describe("Location Hierarchy CRUD (Story 2-1)", () => {
       .locator('button[aria-label="Supprimer LO-698-FR"]')
       .click();
     await expect(dialog).toBeVisible({ timeout: 5000 });
-    await page.locator("[data-modal-confirm]").click();
+    await confirmModal(page);
     await expect(dialog.locator("[data-modal-error]")).toContainText("Suppression impossible", {
       timeout: 5000,
     });
@@ -387,7 +388,7 @@ test.describe("Location Hierarchy CRUD (Story 2-1)", () => {
     );
     await row.locator("button[data-modal-trigger]").click();
     await expect(page.locator("#modal-slot dialog[open]")).toBeVisible({ timeout: 5000 });
-    await page.locator("[data-modal-confirm]").click();
+    await confirmModal(page);
     // Shown inside the modal, where the user is looking — not behind it.
     const region = page.locator("#modal-slot dialog[open] [data-modal-error]");
     await expect(region).toBeVisible({ timeout: 5000 });
@@ -519,28 +520,35 @@ test.describe("Location Hierarchy CRUD (Story 2-1)", () => {
   // one the deleted row still held, and accepting it failed on the database
   // index with no explanation. This is the exact cycle that broke the
   // accessibility spec's seed on every run after the first.
+  // Story 21-6 (#713 item 2): this is the one spec that takes the proposed
+  // code (the regression is about it); every other spec types its own, so
+  // no parallel creation races it for the same code. Its names carry a
+  // per-run suffix so a retry never finds the first attempt's rows.
   test("creating a location after deleting one reuses no code and succeeds", async ({
     page,
   }) => {
+    const run = crypto.randomUUID().slice(0, 8);
+    const firstName = `L457 First ${run}`;
+    const secondName = `L457 Second ${run}`;
     await page.goto("/locations");
 
     // 1. Create, taking whatever the form proposes.
     await page.locator("summary").filter({ hasText: /add root|ajouter/i }).click();
-    await page.locator("#new-name").fill("L457 First");
+    await page.locator("#new-name").fill(firstName);
     const firstCode = await page.locator("#new-lcode").inputValue();
     expect(firstCode).toMatch(/^L\d{4}$/);
     await page.locator("#add-root-submit").click();
 
     const firstRow = page
       .locator(ROW)
-      .filter({ hasText: "L457 First" })
+      .filter({ hasText: firstName })
       .first();
     await expect(firstRow).toBeVisible({ timeout: 10000 });
 
     // 2. Delete it (soft delete — the row keeps its label).
     await firstRow.locator("button[data-modal-trigger]").first().click();
     await expect(page.locator("#modal-slot dialog[open]")).toBeVisible({ timeout: 5000 });
-    await page.locator("[data-modal-confirm]").click();
+    await confirmModal(page);
     await expect(firstRow).toHaveCount(0, { timeout: 10000 });
 
     // 3. Create again. The proposal must have moved on, not back.
@@ -552,10 +560,10 @@ test.describe("Location Hierarchy CRUD (Story 2-1)", () => {
       "the proposal must not hand back the code the deleted row still holds",
     ).not.toBe(firstCode);
 
-    await page.locator("#new-name").fill("L457 Second");
+    await page.locator("#new-name").fill(secondName);
     await page.locator("#add-root-submit").click();
     await expect(
-      page.locator(ROW).filter({ hasText: "L457 Second" }).first(),
+      page.locator(ROW).filter({ hasText: secondName }).first(),
     ).toBeVisible({ timeout: 10000 });
   });
 
@@ -633,7 +641,7 @@ test.describe("Location Hierarchy CRUD (Story 2-1)", () => {
     const dialog = page.locator("#modal-slot dialog[open]");
     await page.locator(`#tree-node-${cid} > div button[data-modal-trigger]`).click();
     await expect(dialog).toBeVisible({ timeout: 5000 });
-    await page.locator("[data-modal-confirm]").click();
+    await confirmModal(page);
     await expect(dialog).toHaveCount(0, { timeout: 5000 });
 
     await expect(page.locator(`#tree-node-${cid}`)).toHaveCount(0);
@@ -654,7 +662,7 @@ test.describe("Location Hierarchy CRUD (Story 2-1)", () => {
     const aid = await idOf(page, "LO-700-TwoChildA");
     await page.locator(`#tree-node-${aid} > div button[data-modal-trigger]`).click();
     await expect(dialog).toBeVisible({ timeout: 5000 });
-    await page.locator("[data-modal-confirm]").click();
+    await confirmModal(page);
     await expect(dialog).toHaveCount(0, { timeout: 5000 });
     await expect(page.locator(`#tree-node-${aid}`)).toHaveCount(0);
     await expect(page.locator(`#tree-toggle-${pid2}`)).toHaveAttribute("aria-expanded", "true");

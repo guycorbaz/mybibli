@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { createBorrower } from "../../helpers/loans";
 import { simulateScan } from "../../helpers/scanner";
@@ -75,7 +76,7 @@ test.describe("Borrower delete modal (Story 9-10)", () => {
     await expect(cancelBtn).toBeFocused({ timeout: 1000 });
 
     // Click Confirm → submits hx-delete → HX-Redirect to /borrowers.
-    await confirmBtn.click();
+    await confirmModal(page);
     await page.waitForURL(/\/borrowers(\?|$)/, { timeout: 5000 });
 
     // Borrower must no longer appear in the list.

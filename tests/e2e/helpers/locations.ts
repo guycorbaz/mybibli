@@ -82,3 +82,14 @@ export async function freeLcodePair(
   }
   throw new Error(`no free L-code pair left in bucket ${bucket}`);
 }
+
+/**
+ * Story 21-6 (#713) — the id of the live location holding `lcode`, through
+ * `/scan?code=` (which opens `/location/{id}` for a known L-code). Leaves the
+ * page on that location.
+ */
+export async function locationIdByLcode(page: Page, lcode: string): Promise<string> {
+  await page.goto(`/scan?code=${encodeURIComponent(lcode)}`);
+  await expect(page, `${lcode} opens its location page`).toHaveURL(/\/location\/\d+$/);
+  return /\/location\/(\d+)$/.exec(page.url())![1]!;
+}

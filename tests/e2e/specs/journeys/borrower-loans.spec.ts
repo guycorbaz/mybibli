@@ -8,7 +8,7 @@ import {
   scanTitleAndVolume,
   borrowerIdByName,
 } from "../../helpers/loans";
-import { specVcode } from "../../helpers/vcode";
+import { specVcode, slotName } from "../../helpers/vcode";
 
 // CR #300: per-test unique ISBNs so the V-code scan never hits the
 // phantom-volume confirmation modal (each test gets a fresh title).
@@ -20,11 +20,11 @@ test.describe("Borrower Detail & Loan History (Story 4-4)", () => {
 
   // AC1: Borrower detail shows active loans section
   test("borrower detail page shows active loans section", async ({ page }) => {
-    await createBorrower(page, "BL-Detail Borrower");
+    await createBorrower(page, slotName("BL-Detail Borrower"));
 
     // Navigate to borrower detail
-    await page.locator("tbody").getByText("BL-Detail Borrower").click();
-    await expect(page.locator("h1")).toContainText("BL-Detail Borrower", {
+    await page.locator("tbody").getByText(slotName("BL-Detail Borrower")).click();
+    await expect(page.locator("h1")).toContainText(slotName("BL-Detail Borrower"), {
       timeout: 3000,
     });
 
@@ -42,14 +42,14 @@ test.describe("Borrower Detail & Loan History (Story 4-4)", () => {
   // AC2: Loan details shown on borrower page
   test("borrower with loan shows loan details", async ({ page }) => {
     const vcode = specVcode("BL", 0);
-    await createBorrower(page, "BL-Loan Detail Borrower");
+    await createBorrower(page, slotName("BL-Loan Detail Borrower"));
     await scanTitleAndVolume(page, specIsbn("BL", 3), vcode);
-    await createLoan(page, vcode, "BL-Loan Detail Borrower");
+    await createLoan(page, vcode, slotName("BL-Loan Detail Borrower"));
 
     // Navigate to borrower detail
     // Story 19-2: by id — the /borrowers list is paginated by name.
-    await page.goto(`/borrower/${await borrowerIdByName(page, "BL-Loan Detail Borrower")}`);
-    await expect(page.locator("h1")).toContainText("BL-Loan Detail Borrower", {
+    await page.goto(`/borrower/${await borrowerIdByName(page, slotName("BL-Loan Detail Borrower"))}`);
+    await expect(page.locator("h1")).toContainText(slotName("BL-Loan Detail Borrower"), {
       timeout: 3000,
     });
 
@@ -67,13 +67,13 @@ test.describe("Borrower Detail & Loan History (Story 4-4)", () => {
   // AC3: Return loan from borrower detail
   test("return loan from borrower detail → loan disappears", async ({ page }) => {
     const vcode = specVcode("BL", 1);
-    await createBorrower(page, "BL-Return Detail Borrower");
+    await createBorrower(page, slotName("BL-Return Detail Borrower"));
     await scanTitleAndVolume(page, specIsbn("BL", 4), vcode);
-    await createLoan(page, vcode, "BL-Return Detail Borrower");
+    await createLoan(page, vcode, slotName("BL-Return Detail Borrower"));
 
     // Navigate to borrower detail
     // Story 19-2: by id — the /borrowers list is paginated by name.
-    await page.goto(`/borrower/${await borrowerIdByName(page, "BL-Return Detail Borrower")}`);
+    await page.goto(`/borrower/${await borrowerIdByName(page, slotName("BL-Return Detail Borrower"))}`);
     await expect(page.locator("#active-loans-section")).toContainText(vcode, {
       timeout: 5000,
     });
@@ -103,13 +103,13 @@ test.describe("Borrower Detail & Loan History (Story 4-4)", () => {
     await loginAs(page);
 
     // Create borrower + title + volume + loan
-    await createBorrower(page, "BL-Smoke Detail Borrower");
+    await createBorrower(page, slotName("BL-Smoke Detail Borrower"));
     await scanTitleAndVolume(page, specIsbn("BL", 5), vcode);
-    await createLoan(page, vcode, "BL-Smoke Detail Borrower");
+    await createLoan(page, vcode, slotName("BL-Smoke Detail Borrower"));
 
     // Navigate to borrower detail — should see loan
     // Story 19-2: by id — the /borrowers list is paginated by name.
-    await page.goto(`/borrower/${await borrowerIdByName(page, "BL-Smoke Detail Borrower")}`);
+    await page.goto(`/borrower/${await borrowerIdByName(page, slotName("BL-Smoke Detail Borrower"))}`);
     const activeLoans = page.locator("#active-loans-section");
     await expect(activeLoans).toContainText(vcode, { timeout: 5000 });
 

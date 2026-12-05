@@ -1,24 +1,25 @@
 import { test, expect, type Page } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import { createLocation } from "../../helpers/locations";
-import { specVcode } from "../../helpers/vcode";
+import { slotLcode, slotName, specVcode, vcodeSlot } from "../../helpers/vcode";
 
 const COUNTER_ISBN = specIsbn("CV", 2);
 
 // CR #300: when a test intentionally adds a second volume to the same title,
-// the V-code scan returns the phantom-volume confirmation modal. Click
-// Confirm to bypass the guard (the multi-copy flow). No-op if no modal is
-// open — only the "two V-codes" test below needs it.
-async function dismissPhantomConfirm(page: Page) {
-  const confirm = page
-    .locator("#modal-slot dialog[open]")
-    .getByRole("button", {
-      name: /Add another copy|Ajouter un exemplaire|Exemplar hinzufügen|Aggiungi una copia/i,
-    });
-  if (await confirm.isVisible({ timeout: 2000 }).catch(() => false)) {
-    await confirm.click();
-  }
+// the V-code scan returns the phantom-volume confirmation modal. Confirm it
+// (the multi-copy flow) and wait for the volume's success entry. Story 21-6:
+// the modal always opens here (the title has a volume), so it is awaited,
+// not probed with `isVisible({ timeout })`, which does not wait (#458).
+async function confirmAnotherCopy(page: Page, vcode: string) {
+  await expect(page.locator("#modal-slot dialog[open]")).toBeVisible({ timeout: 10000 });
+  await confirmModal(page);
+  await expect(
+    page
+      .locator('.feedback-entry[data-feedback-variant="success"]')
+      .filter({ hasText: vcode }),
+  ).toBeVisible({ timeout: 10000 });
 }
 
 test.describe("Volume Management", () => {
@@ -173,7 +174,7 @@ test.describe("Volume Management", () => {
     await scanField.fill(second);
     await scanField.press("Enter");
     // 2nd volume on a title that already has the first → confirm modal opens.
-    await dismissPhantomConfirm(page);
+    await confirmAnotherCopy(page, second);
 
     const banner = page.locator("#context-banner");
     await expect(banner).toContainText("vol", { timeout: 5000 });
@@ -202,9 +203,10 @@ test.describe("Volume Management", () => {
   // AC6: L-code assigns location (needs location data in DB)
   test("scan V-code then L-code shelves volume", async ({ page }) => {
     const vcode = specVcode("CV", 5);
-    const isbn = specIsbn("CV", 6);
+    // One title, location name and L-code per attempt (#713 item 5).
+    const isbn = specIsbn("CV", 6 + 100 * vcodeSlot());
     // Create a location and capture its L-code dynamically
-    const lcode = await createLocation(page, "CV-ShelveLoc", "L3001");
+    const lcode = await createLocation(page, slotName("CV-ShelveLoc"), slotLcode(3, 1));
 
     await page.goto("/catalog");
     const scanField = page.locator("#scan-field");
@@ -234,7 +236,7 @@ test.describe("Volume Management", () => {
     page,
   }) => {
     // Create a location and capture its L-code dynamically
-    const lcode = await createLocation(page, "CV-InfoStub", "L3002");
+    const lcode = await createLocation(page, slotName("CV-InfoStub"), slotLcode(3, 2));
 
     await page.goto("/catalog");
     const scanField = page.locator("#scan-field");

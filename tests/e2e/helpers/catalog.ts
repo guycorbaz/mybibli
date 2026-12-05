@@ -9,6 +9,7 @@
  */
 import { Page, Locator, expect } from "@playwright/test";
 import { expectHtmxProcessed } from "./htmx";
+import { confirmModal } from "./modal";
 import { simulateScan } from "./scanner";
 
 /**
@@ -124,8 +125,6 @@ export async function trashVolumeFromTitlePage(page: Page, vcode: string): Promi
   await expect(volumeRow).toBeVisible();
   await volumeRow.getByRole("button", { name: /Delete|Supprimer/i }).click();
 
-  const confirm = page.locator("#modal-slot dialog[open] [data-modal-confirm]");
-  await expectHtmxProcessed(confirm);
   await Promise.all([
     page.waitForResponse(
       (r) =>
@@ -134,7 +133,7 @@ export async function trashVolumeFromTitlePage(page: Page, vcode: string): Promi
         r.ok(),
     ),
     page.waitForEvent("framenavigated", { predicate: (f) => f === page.mainFrame() }),
-    confirm.click(),
+    confirmModal(page),
   ]);
   await page.waitForLoadState("load");
   await expect(page.locator("#title-volumes")).toBeVisible();
@@ -181,9 +180,7 @@ export async function uploadCoverByHand(page: Page, id: string): Promise<void> {
   const fileInput = page.locator('#modal-slot input[type="file"]');
   await expect(fileInput).toBeVisible();
   await fileInput.setInputFiles({ name: "cover.png", mimeType: "image/png", buffer: PNG_1X1 });
-  const confirm = page.locator("#modal-slot [data-modal-confirm]");
-  await expectHtmxProcessed(confirm);
-  await confirm.click();
+  await confirmModal(page);
   await expect(async () => {
     await page.goto(`/title/${id}`);
     await expect(page.locator(`img[src*="/covers/${id}.jpg"]`).first()).toBeVisible();
@@ -197,11 +194,8 @@ export async function uploadCoverByHand(page: Page, id: string): Promise<void> {
 export async function deleteTitleFromPage(page: Page, id: string): Promise<void> {
   await page.goto(`/title/${id}`);
   await page.locator("#title-delete-button").click();
-  const dialog = page.locator("#modal-slot dialog[open]");
-  await expect(dialog).toBeVisible({ timeout: 10000 });
-  const confirm = dialog.locator("[data-modal-confirm]");
-  await expectHtmxProcessed(confirm);
-  await confirm.click();
+  await expect(page.locator("#modal-slot dialog[open]")).toBeVisible({ timeout: 10000 });
+  await confirmModal(page);
   await page.waitForURL((url) => url.pathname === "/", { timeout: 10000 });
 }
 
@@ -232,10 +226,8 @@ export async function purgeTitleFromTrash(page: Page, id: string, isbn: string):
   const modal = page.locator("#modal-slot dialog[open]");
   await expect(modal).toBeVisible({ timeout: 10000 });
   await modal.locator('input[type="text"]').fill(name);
-  const confirm = modal.locator("[data-modal-confirm]");
-  await expect(confirm).toBeEnabled();
-  await expectHtmxProcessed(confirm);
-  await confirm.click();
+  await expect(modal.locator("[data-modal-confirm]")).toBeEnabled();
+  await confirmModal(page, modal);
   await expect(page.locator("#modal-slot dialog[open]")).toHaveCount(0, { timeout: 10000 });
   await expect(page.locator(`button[hx-get^="/admin/trash/titles/${id}/permanent-delete"]`)).toHaveCount(0);
 }

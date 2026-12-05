@@ -207,6 +207,24 @@ jobs:
         working-directory: tests/e2e
         run: ./vcode-literals.sh
 
+      # Story 21-6 (#760) — helpers select by id or role; a text matcher
+      # names EN and FR (a regex), never an English-only string literal.
+      - name: Grep gate — no English-only text matcher in helpers
+        working-directory: tests/e2e
+        run: ./english-literals.sh
+
+      # Story 21-6 (#723) — a modal's Confirm is clicked through
+      # `confirmModal` (helpers/modal.ts), once HTMX has wired its form.
+      - name: Grep gate — no bare modal Confirm click
+        working-directory: tests/e2e
+        run: ./modal-confirm-clicks.sh
+
+      # Story 21-6 — the three gates above refuse a planted offence and
+      # accept a compliant file (a gate that stops matching fails here).
+      - name: Self-test of the E2E grep gates
+        working-directory: tests/e2e
+        run: ./gates-selftest.sh
+
       # Fix #106 — story 9-2 added `#recent-additions` above
       # `#browse-results` on the home page. Both render
       # `<a href="/title/N">` blocks. Any spec using

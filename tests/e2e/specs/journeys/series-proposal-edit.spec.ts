@@ -17,6 +17,7 @@
  * Spec ID "PE". Series names carry a per-run stamp.
  */
 import { test, expect, request as playwrightRequest, Page, APIRequestContext, Locator } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import { titleIdFromSkeleton } from "../../helpers/catalog";
@@ -80,9 +81,7 @@ async function acceptFromDetail(page: Page) {
   await page.locator("#proposal-accept-button").click();
   const dialog = page.locator("#modal-slot dialog");
   await expect(dialog).toBeVisible();
-  const confirm = dialog.locator("[data-modal-confirm]");
-  await expectHtmxProcessed(confirm);
-  await confirm.click();
+  await confirmModal(page, dialog);
   await expect(dialog).toBeHidden({ timeout: 10000 });
   await expect(page.locator("#proposal-detail-body")).toHaveAttribute(
     "data-proposal-status",
@@ -169,9 +168,7 @@ test.describe("Story 11-19 — edit a proposal before accepting it", () => {
       const dialog = page.locator("#modal-slot dialog");
       await expect(dialog).toBeVisible();
       await expect(dialog).toContainText("PE tome retiré");
-      const confirm = dialog.locator("[data-modal-confirm]");
-      await expectHtmxProcessed(confirm);
-      await confirm.click();
+      await confirmModal(page, dialog);
       await expect(dialog).toBeHidden({ timeout: 10000 });
       await expect(
         page.locator("#feedback-list .feedback-entry").filter({ hasText: REMOVED }),

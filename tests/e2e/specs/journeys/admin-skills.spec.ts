@@ -1,4 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { checkAccessibility } from "../../helpers/accessibility";
 
@@ -87,7 +88,7 @@ test.describe("Story 15-2 — MCP skills admin tab", () => {
     await rowOf(page, name).locator('button[id^="admin-skill-delete-"]').click();
     const modal = page.locator("#modal-slot dialog[open]");
     await expect(modal).toBeVisible({ timeout: 5000 });
-    await modal.locator("[data-modal-confirm]").click();
+    await confirmModal(page, modal);
     await expect(modal).toHaveCount(0, { timeout: 10000 });
     await expect(rowOf(page, name)).toHaveCount(0, { timeout: 10000 });
 

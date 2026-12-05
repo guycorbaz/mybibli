@@ -17,6 +17,7 @@
  * Spec ID "WL" — generated ISBN never collides with other specs.
  */
 import { test, expect } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 
 test.describe("CR #242 — Wish list", () => {
@@ -75,7 +76,7 @@ test.describe("CR #242 — Wish list", () => {
     await expect(dialog).toContainText(TITLE);
 
     // Step 7: confirm → HX-Redirect → /wishlist; entry is gone.
-    await dialog.locator("[data-modal-confirm]").click();
+    await confirmModal(page, dialog);
     await page.waitForURL(/\/wishlist(\?.*)?$/);
     await expect(
       page.locator(`a[href^="/wishlist/"]`).filter({ hasText: TITLE }),

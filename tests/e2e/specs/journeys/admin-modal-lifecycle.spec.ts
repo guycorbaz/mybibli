@@ -16,6 +16,7 @@
  * seeds via admin user form + deactivate flow to populate trash).
  */
 import { test, expect, Page } from "@playwright/test";
+import { confirmAdminModal, confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { borrowerIdByName } from "../../helpers/loans";
 
@@ -149,7 +150,7 @@ test.describe("polish-1 — admin modal lifecycle (Pattern A trash modal)", () =
     await modal.locator("input[data-confirm-name]").fill(name);
     // Confirm enables.
     await expect(modal.locator("[data-modal-confirm]")).toBeEnabled();
-    await modal.locator("[data-modal-confirm]").click();
+    await confirmModal(page, modal);
 
     // Modal closes via HX-Trigger: modal-close (AC2), trash row gone.
     await expect(page.locator("#modal-slot dialog[open]")).toHaveCount(0, {
@@ -200,7 +201,7 @@ test.describe("polish-1 — admin modal lifecycle (Pattern A trash modal)", () =
     await modal.locator("[data-modal-confirm]").evaluate((btn: HTMLButtonElement) => {
       btn.disabled = false;
     });
-    await modal.locator("[data-modal-confirm]").click();
+    await confirmModal(page, modal);
 
     // The middleware strips HX-Retarget (AC4.b), modal.js's afterRequest
     // failed-path injects xhr.responseText into data-modal-error (AC4.c).
@@ -215,7 +216,7 @@ test.describe("polish-1 — admin modal lifecycle (Pattern A trash modal)", () =
     await modal.locator("input[data-confirm-name]").fill(name);
     // Wait for the button to re-enable via the mybibli.js sync listener.
     await expect(modal.locator("[data-modal-confirm]")).toBeEnabled({ timeout: 2000 });
-    await modal.locator("[data-modal-confirm]").click();
+    await confirmModal(page, modal);
 
     // On a NEW Confirm request, modal.js's beforeRequest listener clears
     // data-modal-error (AC4.d clear-on-retry). The success path closes
@@ -331,7 +332,7 @@ test.describe("polish-1 — admin ref-data modal lifecycle (Pattern B, #admin-mo
 
     // Confirm → server emits HX-Trigger: modal-close, inline-form.js
     // listener empties #admin-modal-slot.innerHTML.
-    await modal.locator('button[type="submit"]').click();
+    await confirmAdminModal(page);
     await expect(page.locator("#admin-modal-slot dialog[open]")).toHaveCount(0, {
       timeout: 5000,
     });

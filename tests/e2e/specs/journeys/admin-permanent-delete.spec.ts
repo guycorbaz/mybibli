@@ -1,4 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { expectHtmxProcessed } from "../../helpers/htmx";
 
@@ -30,7 +31,7 @@ async function seedSoftDeletedSeries(page: Page, slug: string): Promise<string> 
   const deleteBtn = page.getByRole("button", { name: /delete|supprimer/i });
   await deleteBtn.click();
   await expect(page.locator("#modal-slot dialog[open]")).toBeVisible();
-  await page.locator("[data-modal-confirm]").click();
+  await confirmModal(page);
   // Series delete success redirects to /series
   await page.waitForURL("**/series", { timeout: 5000 });
   return name;
@@ -113,7 +114,7 @@ test.describe("Story 8-7: Permanent Delete & Auto-Purge", () => {
     await modal.locator('input[type="text"]').fill(name);
     const confirmBtn = modal.locator("[data-modal-confirm]");
     await expect(confirmBtn).toBeEnabled();
-    await confirmBtn.click();
+    await confirmModal(page, modal);
 
     // Success path: server returns a fresh trash panel without our row
     // (and may also emit a feedback entry).

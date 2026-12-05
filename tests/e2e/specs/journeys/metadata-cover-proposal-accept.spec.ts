@@ -21,6 +21,7 @@
  * spec's own titles. The key is revoked at the end.
  */
 import { test, expect, request as playwrightRequest, Page, APIRequestContext } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import { selectFirstRealOption, titleIdFromSkeleton } from "../../helpers/catalog";
@@ -101,7 +102,7 @@ async function acceptProposal(page: Page, id: number) {
   await expect(dialog).toBeVisible();
   await expect(dialog.locator("[data-modal-confirm]")).toHaveText(ACCEPT);
   await expectHtmxProcessed(dialog.locator("[data-modal-confirm]"));
-  await dialog.locator("[data-modal-confirm]").click();
+  await confirmModal(page, dialog);
   await expect(dialog).toBeHidden({ timeout: 10000 });
   // Story 19-4 (#538) — the decision swapped the Accept button away:
   // focus goes to the back link above the heading, not to <body>.

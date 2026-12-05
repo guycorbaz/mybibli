@@ -15,6 +15,7 @@
  * Spec ID "VL" — generated ISBN never collides with other specs.
  */
 import { test, expect } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import { specVcode } from "../../helpers/vcode";
@@ -62,7 +63,7 @@ test.describe("CR #209 — per-volume table on /title/:id", () => {
         name: /Add another copy|Ajouter un exemplaire|Exemplar hinzufügen|Aggiungi una copia/i,
       });
     await expect(phantomConfirm).toBeVisible({ timeout: 10000 });
-    await phantomConfirm.click();
+    await confirmModal(page);
     await expect(
       page.locator('.feedback-entry[data-feedback-variant="success"]').filter({ hasText: V_DROP }),
     ).toBeVisible({ timeout: 10000 });
@@ -100,7 +101,7 @@ test.describe("CR #209 — per-volume table on /title/:id", () => {
     await expect(dialog).toContainText(V_DROP);
 
     // Step 5: confirm → handler returns HX-Redirect to /title/:id.
-    await dialog.locator("[data-modal-confirm]").click();
+    await confirmModal(page, dialog);
     // The page reloads (full HTMX nav). Wait for the title-detail page
     // to settle and verify the volumes section now has one row.
     await page.waitForURL(/\/title\/\d+/);

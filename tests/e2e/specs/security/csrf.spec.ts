@@ -18,10 +18,17 @@
  */
 import { test, expect } from "@playwright/test";
 import { loginAs } from "../../helpers/auth";
+import { restoreUserLanguage } from "../../helpers/language";
 import { simulateScan } from "../../helpers/scanner";
 import { specIsbn } from "../../helpers/isbn";
 
 test.describe("Story 8-2 smoke — CSRF", () => {
+  // Story 21-6 (#760) — the logged-in toggle below stores the admin's
+  // language: put it back for the specs after this one.
+  test.afterAll(async ({ browser }) => {
+    await restoreUserLanguage(browser, "admin");
+  });
+
   test("logged-in language toggle with a valid token succeeds", async ({ page }) => {
     await page.context().clearCookies();
     await loginAs(page, "admin");

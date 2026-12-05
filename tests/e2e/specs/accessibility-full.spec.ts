@@ -23,6 +23,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { loginAs } from "../helpers/auth";
 import { specIsbn } from "../helpers/isbn";
 import { createBorrower } from "../helpers/loans";
+import { freeLcodePair } from "../helpers/locations";
 
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag22aa"];
 
@@ -154,6 +155,7 @@ test.describe("Issue #424 — populated home + locations WCAG 2.2 AA", () => {
       //    retires one. A spec that created and deleted a shelf on every run
       //    would burn codes for nothing. Leaving one behind is harmless — no
       //    sibling spec asserts an empty locations tree.
+      const [ownCode] = await freeLcodePair(page, 9, 300, 398);
       await page.goto("/locations");
       const existing = page
         .locator("li[data-tree-node-id]")
@@ -171,6 +173,11 @@ test.describe("Issue #424 — populated home + locations WCAG 2.2 AA", () => {
           proposed,
           `add-root form must pre-fill a valid L-code, got "${proposed}"`,
         ).toMatch(/^L\d{4}$/);
+        // Story 21-6 (#713 item 2) — the shelf takes a code of its own, not
+        // the proposed one: the proposal is the lowest free code, the same
+        // for every spec creating a location at that moment (the #457 case
+        // in locations.spec.ts takes it on purpose).
+        await page.locator("#new-lcode").fill(ownCode);
         await page.locator("#add-root-submit").click();
       }
       await expect(existing).toBeVisible({ timeout: 10000 });

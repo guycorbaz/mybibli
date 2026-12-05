@@ -20,12 +20,14 @@
  * its rejection blocks nothing elsewhere.
  */
 import { test, expect, request as playwrightRequest } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { openDrawer } from "../../helpers/drawer";
 import { mcpCallTool } from "../../helpers/mcp";
 import {
   NAV,
   newProposeKey,
+  proposalListRow,
   revokeProposeKey,
   scanSettledTitle,
   shownPendingCount as shownCount,
@@ -101,7 +103,7 @@ test.describe("Story 11-21 — access to the proposals page", () => {
       await page.getByRole("button", { name: REJECT_BUTTON }).click();
       const dialog = page.locator("#modal-slot dialog");
       await expect(dialog).toBeVisible();
-      await dialog.locator("[data-modal-confirm]").click();
+      await confirmModal(page, dialog);
       await expect(dialog).toBeHidden({ timeout: 10000 });
       await expect(page.locator("#proposal-detail-body")).toHaveAttribute(
         "data-proposal-status",
@@ -125,8 +127,7 @@ test.describe("Story 11-21 — access to the proposals page", () => {
       // #545 — the list (this decided proposal at least) fits a phone:
       // no horizontal page scroll, the row and its proposal link visible.
       await page.setViewportSize({ width: 360, height: 740 });
-      await page.goto("/proposals?status=all");
-      const row = page.locator(`tr[data-proposal-id="${proposalId}"]`);
+      const row = await proposalListRow(page, proposalId, "status=all");
       await expect(row).toBeVisible();
       // The list may be long (shared DB): bring the row into view, then
       // its proposal link must not sit beyond the right edge.

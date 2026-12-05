@@ -22,12 +22,13 @@
  * non-zero (11-15's spec moves it between 45 and 90).
  */
 import { test, expect, request as playwrightRequest, Page } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
-import { expectHtmxProcessed } from "../../helpers/htmx";
 import { specIsbn } from "../../helpers/isbn";
 import { titleIdFromSkeleton } from "../../helpers/catalog";
 import { createApiKey, revokeApiKey } from "../../helpers/api-keys";
 import { mcpCallTool } from "../../helpers/mcp";
+import { proposalListRow } from "../../helpers/proposals";
 import { checkAccessibility } from "../../helpers/accessibility";
 
 const SOURCE = "https://example.org/revue?x=1";
@@ -73,9 +74,7 @@ async function rejectFromDetail(page: Page, reason: string) {
   if (reason) {
     await dialog.locator("textarea[name=reason]").fill(reason);
   }
-  const confirm = dialog.locator("[data-modal-confirm]");
-  await expectHtmxProcessed(confirm);
-  await confirm.click();
+  await confirmModal(page, dialog);
   await expect(dialog).toBeHidden({ timeout: 10000 });
   await expect(page.locator("#feedback-list").getByText(REJECTED)).toBeVisible({
     timeout: 10000,
@@ -129,9 +128,9 @@ test.describe("Story 11-16 — proposals page", () => {
       expect(filed.isError, JSON.stringify(filed.content)).toBe(false);
       const proposalId = filed.structuredContent.proposal_id as number;
 
-      // The list shows it among the pending proposals.
-      await page.goto("/proposals");
-      const row = page.locator(`tr[data-proposal-id="${proposalId}"]`);
+      // The list shows it among the pending proposals (on whichever page
+      // holds it, #713).
+      const row = await proposalListRow(page, proposalId);
       await expect(row).toBeVisible();
       await expect(row).toContainText(key.label);
       await expect(row.locator("[data-proposal-status]")).toHaveAttribute(
@@ -201,8 +200,7 @@ test.describe("Story 11-16 — proposals page", () => {
       expect(filed.isError, JSON.stringify(filed.content)).toBe(false);
       const proposalId = filed.structuredContent.proposal_id as number;
 
-      await page.goto(`/proposals?status=pending&kind=cover`);
-      const coverRow = page.locator(`tr[data-proposal-id="${proposalId}"]`);
+      const coverRow = await proposalListRow(page, proposalId, "status=pending&kind=cover");
       // Story 12-4: a pending cover row shows its thumbnail.
       const thumb = coverRow.locator(`img[src="/proposals/${proposalId}/cover"]`);
       await expect(thumb).toBeVisible();

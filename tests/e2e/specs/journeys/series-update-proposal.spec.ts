@@ -15,6 +15,7 @@
  * Spec ID "SU". Series names carry a per-run stamp.
  */
 import { test, expect, request as playwrightRequest, Page } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { createApiKey, revokeApiKey } from "../../helpers/api-keys";
 import { mcpCallTool } from "../../helpers/mcp";
@@ -32,7 +33,7 @@ async function acceptFromDetail(page: Page) {
   const dialog = page.locator("#modal-slot dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog.locator("[data-modal-confirm]")).toHaveText(ACCEPT);
-  await dialog.locator("[data-modal-confirm]").click();
+  await confirmModal(page, dialog);
   await expect(dialog).toBeHidden({ timeout: 10000 });
   await expect(page.locator("#proposal-detail-body")).toHaveAttribute(
     "data-proposal-status",

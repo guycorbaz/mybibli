@@ -1,4 +1,5 @@
 import { test } from "@playwright/test";
+import { specLcode } from "./isbn";
 
 /**
  * Per-spec V-code (volume label) generator for E2E data isolation
@@ -168,4 +169,24 @@ export function vcodeSlot(): number {
  */
 export function specVcode(specId: VcodeSpecId, seq: number): string {
   return formatVcode(vcodeNumber(VCODE_BLOCKS[specId], vcodeSlot(), seq));
+}
+
+/**
+ * Story 21-6 (#713 item 5) — a name or code of the running attempt, for the
+ * fixed non-V data a spec creates (a borrower's name, an L-code): like the
+ * V-code slots, a CI retry or a `--repeat-each` repetition gets its own, so it
+ * never meets the row its earlier attempt created on the same database.
+ * Inside a test or a hook only (it reads `test.info()`).
+ */
+export function slotName(base: string): string {
+  return `${base} (${vcodeSlot()})`;
+}
+
+/**
+ * The L-code `specLcode(bucket, seq + stride * slot)` of the running attempt.
+ * `stride` must leave the spec's other codes of that bucket alone; an attempt
+ * past the bucket's end throws (lower `--repeat-each`).
+ */
+export function slotLcode(bucket: number, seq: number, stride = 100): string {
+  return specLcode(bucket, seq + stride * vcodeSlot());
 }

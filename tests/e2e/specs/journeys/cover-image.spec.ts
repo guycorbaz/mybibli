@@ -2,9 +2,12 @@ import { test, expect } from "@playwright/test";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import { waitForDuplicateScanWindow } from "../../helpers/scanner";
+import { scanTitleWithMetadata, titleIdFromSkeleton, uploadCoverByHand } from "../../helpers/catalog";
+import { vcodeSlot } from "../../helpers/vcode";
 
 const COVER_ISBN = "9780201633610"; // Google Books mock — Design Patterns, has thumbnail URL
-const NO_COVER_ISBN = specIsbn("CI", 1); // Synthetic metadata — no cover
+/** `cover.no_cover`, the placeholder's accessible name (EN | FR). */
+const NO_COVER = /No cover available|Pas de couverture disponible/;
 
 test.describe("Cover Image Journey", () => {
   test.beforeEach(async ({ page }) => {
@@ -36,45 +39,31 @@ test.describe("Cover Image Journey", () => {
     await expect(coverOrPlaceholder).toBeVisible({ timeout: 5000 });
   });
 
+  // Story 21-6 (#713 item 3, Rule #23): both tests below used to click the
+  // library's first row behind `count() > 0` — someone else's title, or no
+  // check at all. Each now opens its own title.
   test("title detail page shows cover at detail size", async ({ page }) => {
-    // Navigate to a title that should have a cover
-    await page.goto("/");
-
-    // Look for any title link in the list
-    const titleRow = page.locator("#browse-results table tbody tr").first(); // scoped: #recent-additions (13-5) also renders a table
-    if ((await titleRow.count()) > 0) {
-      await titleRow.click();
-      await page.waitForSelector('img[alt^="Cover of"], [role="img"][aria-label="No cover available"]', { timeout: 5000 });
-
-      // Check for either a cover image or a placeholder
-      const cover = page.locator(
-        'img[alt^="Cover of"], [role="img"][aria-label="No cover available"]'
-      );
-      await expect(cover).toBeVisible({ timeout: 5000 });
-    }
+    const id = await scanTitleWithMetadata(page, specIsbn("CI", 100 + vcodeSlot()));
+    await uploadCoverByHand(page, id);
+    await page.goto(`/title/${id}`);
+    const cover = page.locator(`img[src*="/covers/${id}.jpg"]`).first();
+    await expect(cover).toBeVisible({ timeout: 5000 });
+    await expect
+      .poll(() => cover.evaluate((el) => (el as HTMLImageElement).naturalWidth))
+      .toBeGreaterThan(0);
   });
 
   test("title without cover shows placeholder SVG", async ({ page }) => {
     // Scan an ISBN that won't have a cover from mock server
+    await page.goto("/catalog");
     const scanField = page.locator("[data-mybibli-scan-field]");
-    await scanField.fill(NO_COVER_ISBN);
+    // Synthetic metadata — no cover; one ISBN per attempt (#713 item 5).
+    await scanField.fill(specIsbn("CI", 1 + 10 * vcodeSlot()));
     await scanField.press("Enter");
+    const id = await titleIdFromSkeleton(page);
 
-    // Wait for feedback
-    await page.waitForSelector(".feedback-skeleton, .feedback-entry", { timeout: 10000 });
-
-    // Navigate to title detail
-    await page.goto("/");
-    const titleLink = page.locator("#browse-results table tbody tr").first(); // scoped: #recent-additions (13-5) also renders a table
-    if ((await titleLink.count()) > 0) {
-      await titleLink.click();
-      await page.waitForSelector('img[alt^="Cover of"], [role="img"][aria-label="No cover available"]', { timeout: 5000 });
-
-      // Should show either cover or placeholder - both are valid
-      const visual = page.locator(
-        'img[alt^="Cover of"], [role="img"][aria-label="No cover available"]'
-      );
-      await expect(visual).toBeVisible({ timeout: 5000 });
-    }
+    await page.goto(`/title/${id}`);
+    await expect(page.locator('main [role="img"]').filter({ has: page.locator('img[src^="/static/icons/"]') }).first())
+      .toHaveAttribute("aria-label", NO_COVER);
   });
 });

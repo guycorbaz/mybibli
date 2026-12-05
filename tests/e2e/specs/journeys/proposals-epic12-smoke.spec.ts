@@ -29,7 +29,7 @@ import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import { titleIdFromSkeleton } from "../../helpers/catalog";
 import { mcpCallTool, mcpPost } from "../../helpers/mcp";
-import { acceptFromDetail, newProposeKey } from "../../helpers/proposals";
+import { acceptFromDetail, newProposeKey, proposalListRow } from "../../helpers/proposals";
 
 const SPEC = "EZ";
 // Seconds stamp, kept small enough for specIsbn's five-digit sequence.
@@ -140,26 +140,26 @@ test.describe("Epic 12 smoke — proposals, after a first real use", () => {
       const coverId = cover.structuredContent.proposal_id as number;
 
       // 12.4 — the list shows what each proposes; the subject opens it.
-      await page.goto("/proposals?status=pending");
-      const coverRow = page.locator(`tr[data-proposal-id="${coverId}"]`);
+      // Story 21-6 (#713) — the rows are found on whichever page holds them.
+      const metaRow = await proposalListRow(page, metaId);
+      await expect(metaRow.locator("[data-proposed-fields]")).toHaveText(PROPOSED_FIELDS);
+      const coverRow = await proposalListRow(page, coverId);
       const thumb = coverRow.locator(`img[src="/proposals/${coverId}/cover"]`);
       await expect(thumb).toBeVisible();
       await expect
         .poll(() => thumb.evaluate((el) => (el as HTMLImageElement).naturalWidth))
         .toBeGreaterThan(0);
-      const metaRow = page.locator(`tr[data-proposal-id="${metaId}"]`);
-      await expect(metaRow.locator("[data-proposed-fields]")).toHaveText(PROPOSED_FIELDS);
       await coverRow.getByRole("link", { name: PROPOSAL_LINK(coverId) }).click();
       await expect(page).toHaveURL(new RegExp(`/proposals/${coverId}$`));
       await acceptFromDetail(page);
 
-      // 12.2 — the accepted cover does not outdate the metadata proposal.
-      await page.goto("/proposals?status=pending");
-      await page
-        .locator(`tr[data-proposal-id="${metaId}"]`)
-        .getByRole("link", { name: PROPOSAL_LINK(metaId) })
-        .click();
-      await expect(page).toHaveURL(new RegExp(`/proposals/${metaId}$`));
+      // 12.2 — the accepted cover does not outdate the metadata proposal:
+      // its page (by id, #713) still offers the acceptance.
+      await page.goto(`/proposals/${metaId}`);
+      await expect(page.locator("#proposal-detail-body")).toHaveAttribute(
+        "data-proposal-status",
+        "pending",
+      );
       await expect(page.locator("#proposal-detail-body")).toContainText(corrected);
       await acceptFromDetail(page);
 

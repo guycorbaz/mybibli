@@ -8,9 +8,10 @@
 # that must be swallowed — and must be listed in ALLOWED below as
 # `file:literal`. Comment lines (`//`, `*`) are ignored.
 #
-# Usage: tests/e2e/vcode-literals.sh   (from anywhere; exit 1 on an unlisted literal)
+# Usage: tests/e2e/vcode-literals.sh [root]   (root defaults to this
+# directory; exit 1 on an unlisted literal). Self-test: gates-selftest.sh.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "${1:-$(dirname "$0")}"
 
 ALLOWED=(
   # Refused by the client (V0000 is never a valid label).
@@ -58,12 +59,13 @@ done < <(grep -rnE '`V[0-9]*\$\{' specs helpers --include='*.ts' | grep -v '^hel
 # One block per spec file: a spec copied from another must not keep its id
 # (`specVcode("SH", …)` in two files recreates the #499 collision). The id
 # is read from `specVcode("XX"` or, for `specVcode(SPEC…)`, from the
-# file's `const SPEC… = "XX"`.
+# file's `const SPEC… = "XX"` — double or single quotes (story 21-6, #713).
+q="[\"']"
 declare -A owner=()
 while IFS= read -r f; do
-  ids=$( { grep -oE 'specVcode\("[A-Z0-9]{2}"' "$f" | grep -oE '[A-Z0-9]{2}' || true
+  ids=$( { grep -oE "specVcode\\(${q}[A-Z0-9]{2}${q}" "$f" | grep -oE '[A-Z0-9]{2}' || true
            if grep -qE 'specVcode\(SPEC' "$f"; then
-             grep -oE 'const SPEC[A-Z_]* = "[A-Z0-9]{2}"' "$f" | grep -oE '"[A-Z0-9]{2}"' | tr -d '"' || true
+             grep -oE "const SPEC[A-Z_]* = ${q}[A-Z0-9]{2}${q}" "$f" | grep -oE "${q}[A-Z0-9]{2}${q}" | tr -d "\"'" || true
            fi; } | sort -u )
   for id in $ids; do
     if [[ -n "${owner[$id]:-}" && "${owner[$id]}" != "$f" ]]; then

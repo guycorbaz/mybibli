@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import { scanTitleAndVolume } from "../../helpers/loans";
@@ -93,7 +94,7 @@ test.describe("Cover decode limits (#479)", () => {
       mimeType: "image/png",
       buffer: bomb,
     });
-    await page.locator("#modal-slot [data-modal-confirm]").click();
+    await confirmModal(page);
 
     // The refusal lands in the modal's own error region (polish-1 AC4.d),
     // and says something the librarian can act on.

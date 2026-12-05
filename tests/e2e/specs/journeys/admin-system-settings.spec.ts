@@ -19,12 +19,19 @@
  */
 import { test, expect } from "@playwright/test";
 import { loginAs, logout } from "../../helpers/auth";
+import { restoreUserLanguage } from "../../helpers/language";
 
 function uniqueSlug(prefix: string): string {
   return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
 }
 
 test.describe("Story 8-5 — Admin System Settings", () => {
+  // Story 21-6 (#760) — "preferred_language wins over default" stores the
+  // admin's language (fr): put it back for the projects after this one.
+  test.afterAll(async ({ browser }) => {
+    await restoreUserLanguage(browser, "admin");
+  });
+
   // CR #88 + #89: tests in this describe mutate global K/V rows in the
   // `settings` table (default_language, overdue_threshold_days, Google
   // Books key). Running them in parallel produces cross-test
@@ -386,9 +393,7 @@ test.describe("Story 8-5 — Admin System Settings", () => {
     expect(lang).toBe("fr");
 
     // Reset default to fr for cross-test isolation. (Admin's
-    // preferred_language stays = fr; future loginAs(admin) sessions will
-    // therefore resolve to fr, which matches the seed default behavior
-    // anyway, so no further test depends on it being NULL.)
+    // preferred_language is put back by the describe's afterAll.)
     await page.goto("/admin?tab=system");
     await page
       .locator(

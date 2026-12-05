@@ -13,6 +13,7 @@
  * `specVcode` block, which moves to a fresh slot on a retry.
  */
 import { test, expect, type Page } from "@playwright/test";
+import { confirmModal } from "../../helpers/modal";
 import AxeBuilder from "@axe-core/playwright";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
@@ -105,7 +106,7 @@ test.describe("Move a volume to another title (#580)", () => {
 
     await candidate.click();
     await expect(page.locator("[data-move-confirmation]")).toContainText(label);
-    await dialog.locator("[data-modal-confirm]").click();
+    await confirmModal(page, dialog);
 
     await expect(page.locator(DIALOG)).toHaveCount(0);
     await expect(
@@ -134,7 +135,7 @@ test.describe("Move a volume to another title (#580)", () => {
       .click();
     const dialog = page.locator(DIALOG);
     await expect(dialog).toBeVisible();
-    await dialog.locator("[data-modal-confirm]").click();
+    await confirmModal(page, dialog);
 
     const error = dialog.locator("[data-modal-error]");
     await expect(error).toBeVisible({ timeout: 10000 });
