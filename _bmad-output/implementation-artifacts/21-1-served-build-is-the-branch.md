@@ -1,6 +1,6 @@
 # Story 21.1: The served build is the branch's (closes #735)
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -39,13 +39,13 @@ What exists (read on `main`):
 
 ## Tasks / Subtasks
 
-- [ ] `/health` header + unit tests (AC2)
-- [ ] Compose build argument, Dockerfile comment (AC1)
-- [ ] `scripts/e2e-build-stamp.sh` + `e2e-reset.sh` comparison and fallback (AC3)
-- [ ] `_gates.yml` build argument (AC4)
-- [ ] Shell checks (AC6)
-- [ ] CLAUDE.md and docs (AC5)
-- [ ] Manual proof with two worktrees (AC7)
+- [x] `/health` header + unit tests (AC2)
+- [x] Compose build argument, Dockerfile comment (AC1)
+- [x] `scripts/e2e-build-stamp.sh` + `e2e-reset.sh` comparison and fallback (AC3)
+- [x] `_gates.yml` build argument (AC4)
+- [x] Shell checks (AC6)
+- [x] CLAUDE.md and docs (AC5)
+- [x] Manual proof with two worktrees (AC7)
 
 ## Dev Notes
 
@@ -69,8 +69,35 @@ What exists (read on `main`):
 
 ### Agent Model Used
 
+Claude Opus 5.5 (claude-opus-5-5)
+
 ### Debug Log References
+
+- `cargo test --lib routes::tests::health` — 2 passed.
+- `bash scripts/test-e2e-build-stamp.sh` — all cases pass (clean, ignored file, tracked edit, same edit, other edit, untracked file and its content, subdirectory, outside git, script run alone).
+- `cargo clippy --all-targets -- -D warnings` (station lock + mem-guard) — clean.
 
 ### Completion Notes List
 
+- **D2 kept as planned:** the stamp travels in `X-Mybibli-Build` on both `/health` answers; body and status unchanged (`health_response`, pure, unit-tested on both paths).
+- **The stamp is also the fix of the root cause:** `option_env!("MYBIBLI_BUILD_SHA")` is an env dependency of the crate, so a new stamp makes cargo rebuild it from the copied sources whatever mtimes the shared `mybibli-target` cache holds. The `/health` comparison and the `--no-cache` fallback stay as the safety net.
+- **Wizard job stamped too** (`_gates.yml`), for consistency with the e2e job; harmless.
+- **Manual proof (AC7), 2026-12-05, every step under `flock … mem-guard`, stack on 18080:**
+  1. worktree A (`main` repo, story commit, clean) → served `cbeec317…` = its stamp;
+  2. worktree B (`/home/gcorbaz/devel/mybibli-735b`, detached, one more commit editing `src/routes/mod.rs`) → served `48f9cd99…` = its stamp, from the same BuildKit cache;
+  3. back to A → served `cbeec317…` again (the case of #735: the cache last held B's build);
+  4. A with an uncommitted edit of `src/lib.rs` → served `cbeec317…-dirty-59aab66e2510`.
+  No step needed the `--no-cache` fallback. The fallback path itself (mismatch or `unknown`) was not triggered by hand: it only runs `build --no-cache`, `up --force-recreate` and the same comparison; its syntax is checked by `bash -n`. Worktree B removed afterwards.
+- Commits on the story branch were rebased onto `main` after the planning PR (#764) merged.
+
 ### File List
+
+- `src/routes/mod.rs` — `health_response`, `BUILD_HEADER`, two unit tests
+- `scripts/e2e-build-stamp.sh` (new) — `build_stamp`
+- `scripts/test-e2e-build-stamp.sh` (new) — shell test, wired into `_gates.yml`
+- `scripts/e2e-reset.sh` — stamp, comparison, `--no-cache` fallback
+- `tests/e2e/docker-compose.test.yml` — build argument
+- `Dockerfile` — comment
+- `.github/workflows/_gates.yml` — stamp on the e2e and wizard builds; stamp test step
+- `CLAUDE.md` — memory-guard section
+- `_bmad-output/implementation-artifacts/sprint-status.yaml` — 21-1 → review
