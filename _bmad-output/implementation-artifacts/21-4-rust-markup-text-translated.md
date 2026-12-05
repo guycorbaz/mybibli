@@ -1,6 +1,6 @@
 # Story 21.4: Visible text built in Rust is translated (closes #761, #737)
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -57,6 +57,37 @@ Epic 21 (`_bmad-output/planning-artifacts/epics.md`, Story 21.4), decisions D6, 
 
 ### Agent Model Used
 
+Claude Opus 5.5 (`claude-opus-5-5`).
+
 ### Completion Notes List
 
+- **AC1 / AC4 — the check.** `src/templates_audit.rs::rust_markup_text_is_localized` reads the production part of every `src/**/*.rs` (the 19-1 `production_rust_sources`), takes the first string literal (plain or raw) of each `format!(` / `write!(` / `writeln!(` / `format_args!(`, and — only when it holds markup (`<` opening a tag) — flags a text node (after a `>` up to the next `<` or the end) holding both an interpolation (`{…}`, `{{`/`}}` ignored) and a word of two letters or more. Escapes, line continuations and character references are removed first, so `\n`, `&nbsp;`, codes (`L{n}`), numbers and punctuation are not words. Allowlist `ALLOWED_FORMAT_TEXT_SITES` (file + excerpt of the format string, each commented); a stale entry fails. Not caught (doc comment): a text node with words but no interpolation, and a literal passed as an argument. Unit tests: `format_text_check_refuses_literal_words_and_accepts_translated_text` (planted `format!("<span>{n} vol</span>")` refused, `format!("<span>{}</span>", t!(…))` accepted, raw `write!`, neutral shapes, attribute values, strings without markup, line of a multi-line macro) and `format_text_allowlist_covers_listed_sites_and_flags_stale_entries`.
+- **AC2 — hits on today's tree (4) and their fate:**
+  1. `src/routes/locations.rs` `render_node_at_depth` — `{n} vol` → fixed (AC3).
+  2. `src/middleware/non_htmx_error_wrapper.rs` `wrap_in_minimal_shell` — `<title>Error {code}</title>` → fixed: the shell reads the `Locale` extension (the layer runs inside the locale layer) and takes `lang`, the tab title (new key `error.page_title`) and the "Home" link (existing `nav.home`, a literal text node the check does not catch, fixed with it) from the request locale; English when no locale (bare router). Unit test `the_shell_reads_in_the_request_locale`; E2E case in the new spec.
+  3. `src/routes/catalog.rs` (media-type question) — `UPC {escaped_code} — {select_label}` → allowlisted: "UPC" names the code type, the same in the four locales; the question is already `scan.select_media_type`.
+  4. `src/routes/titles.rs` (title card fragment) — `ISBN: {}` → allowlisted: code-type name, mirrors `templates/pages/title_detail.html` ("ISBN: {{ isbn }}").
+- **AC3.** `location.tree.volume_count_one` / `_other` in the four locales (approved copy), chosen with `is_singular` — moved from `routes/home.rs` to `crate::utils::is_singular` (DRY, Rule #1; home.rs imports it). The count is shown only when > 0, so the zero case never renders. The span carries `data-volume-count="{n}"` for the spec. Unit test `tree_volume_count_reads_in_full_in_the_request_locale` (en/fr/de/it, singular and plural, nothing at 0). `src/routes/locations.rs`: 1 850 lines (edit handler / page of 21-3 untouched).
+- **AC5.** `tests/e2e/specs/journeys/location-tree-count.spec.ts` (spec id `TC`, V-code block 38 added to `VCODE_BLOCKS`; L-codes bucket 9, 400–498 via `freeLcodePair`; ISBNs / V-codes from the attempt slot; two root locations of its own holding 1 and 2 volumes; language via `?lang=` — render-only, the shared user's language is never changed): reads "1 volume" / "2 volumes" (en, fr) and "1 Band" / "2 Bände" (de); second test: `/title/2000000000?lang=en|fr` answers 404 with tab title "Error 404" / "Erreur 404", `lang`, and the "Home" / "Accueil" link.
+- **Gates (all green):**
+  - `cargo clippy --all-targets -- -D warnings`: clean.
+  - `cargo test --lib -- templates_audit routes::locations non_htmx_error_wrapper routes::home utils:: i18n`: 354 passed, 0 failed.
+  - `cargo test --test integration -- locale_parity::`: 3 passed; `-- location home_ i18n`: 51 passed.
+  - `cd tests/e2e && npx tsc --noEmit`: clean; `waitForTimeout` grep gate: clean; `tests/e2e/vcode-literals.sh`: exit 0.
+  - E2E after `./scripts/e2e-reset.sh` (build stamp = commit 5aa446f7), `CI=true --workers=2 --no-deps`: location-tree-count, locations, forms-on-form, epic20-smoke, shelving, location-contents, home — 53 passed, 0 failed, 0 flaky.
+- **Open questions (Rule #25, new copy from the sweep — implemented as proposed, to approve):**
+  - `error.page_title` — EN "Error %{code}", FR "Erreur %{code}" (DE "Fehler %{code}", IT "Errore %{code}"): browser tab title of the minimal error page shown on a direct navigation that fails.
+  - Reuse of `nav.home` ("Home" / "Accueil") for that page's link — existing key, no new copy.
+  - The two allowlist entries (UPC, ISBN as code-type names) — confirm they are deliberate rather than to be translated.
+
 ### File List
+
+- `src/templates_audit.rs` — new check, allowlist, unit tests.
+- `src/routes/locations.rs` — translated tree count + unit test.
+- `src/utils.rs` — `is_singular` (moved).
+- `src/routes/home.rs` — `is_singular` removed, imported from utils.
+- `src/middleware/non_htmx_error_wrapper.rs` — localized shell + unit test.
+- `locales/{en,fr,de,it}.yml` — `location.tree.volume_count_one` / `_other`, `error.page_title`.
+- `tests/e2e/specs/journeys/location-tree-count.spec.ts` — new spec.
+- `tests/e2e/helpers/vcode.ts` — block 38 for `TC`.
+- `_bmad-output/implementation-artifacts/sprint-status.yaml` — 21-4 → review, `last_updated`.
