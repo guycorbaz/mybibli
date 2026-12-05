@@ -16,6 +16,12 @@ const COVER_CHECK_SPEC = /journeys\/admin-cover-check\.spec\.ts/;
  * the guard, and parallel specs write backups: after them, alone.
  */
 const PURGE_COVER_SPEC = /journeys\/purge-removes-cover\.spec\.ts/;
+/**
+ * Story 21-10 — the epic 21 smoke permanently deletes a title and checks its
+ * cover file is gone, which holds only while no backup holds the guard
+ * (21-2, D2): it turns the backup schedule off for its run, so alone.
+ */
+const EPIC21_SMOKE_SPEC = /journeys\/epic21-smoke\.spec\.ts/;
 /** Story 19-10 — the epic 19 smoke restores a backup too: after the restore spec. */
 const EPIC19_SMOKE_SPEC = /journeys\/epic19-smoke\.spec\.ts/;
 const INSTANCE_WIDE_SPECS = [
@@ -23,6 +29,7 @@ const INSTANCE_WIDE_SPECS = [
   SESSION_TIMEOUT_SPEC,
   COVER_CHECK_SPEC,
   PURGE_COVER_SPEC,
+  EPIC21_SMOKE_SPEC,
   RESTORE_SPEC,
   EPIC19_SMOKE_SPEC,
 ];
@@ -91,6 +98,17 @@ export default defineConfig({
       testMatch: PURGE_COVER_SPEC,
       dependencies: ["instance-cover-check"],
     },
+    // Story 21-10 (AC4) — the epic 21 smoke checks the same cover removal
+    // and, like 21-2's spec, turns the backup schedule off while it runs:
+    // its own project (two files saving and restoring the interval at once
+    // would put back each other's value), after the specs that write
+    // backups, before the restore. Alone: `--no-deps`.
+    {
+      name: "instance-epic21-smoke",
+      use: { browserName: "chromium" },
+      testMatch: EPIC21_SMOKE_SPEC,
+      dependencies: ["instance-purge-cover"],
+    },
     // Story 19-8 (AC9) — a restore replaces the whole database and logs
     // everyone out: after every other test, alone. It restores a backup
     // it wrote itself moments before, so the stack stays usable afterwards
@@ -100,7 +118,7 @@ export default defineConfig({
       name: "instance-restore",
       use: { browserName: "chromium" },
       testMatch: RESTORE_SPEC,
-      dependencies: ["instance-purge-cover"],
+      dependencies: ["instance-epic21-smoke"],
     },
     // Story 19-10 (D1) — the epic 19 smoke restores a backup as well, so it
     // cannot share `instance-restore`: with `fullyParallel` the two files

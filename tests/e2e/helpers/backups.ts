@@ -14,6 +14,27 @@ import { expect, type Page } from "@playwright/test";
 const ALREADY_RUNNING =
   /already being written|déjà en cours d.écriture|bereits eine Sicherung geschrieben|già in corso la scrittura/i;
 
+/**
+ * Stories 21-2 / 21-10 — save the automatic-backup interval (`hours`, a
+ * value of `#backup-interval`) from Admin → System; returns the previous
+ * one. A scheduled check holds the backup guard while it writes, and a
+ * permanent delete then leaves the cover file for the cover check (21-2,
+ * D2): a spec asserting the file is gone turns the schedule off ("0") for
+ * its run, alone in its project, and puts the saved value back.
+ */
+export async function setBackupInterval(page: Page, hours: string): Promise<string> {
+  await page.goto("/admin?tab=system", { waitUntil: "domcontentloaded" });
+  const select = page.locator("#backup-interval");
+  const before = await select.inputValue();
+  await select.selectOption(hours);
+  const saved = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === "/admin/system/backups" && r.request().method() === "POST",
+  );
+  await page.locator("#admin-system-backups-submit").click();
+  expect((await saved).status()).toBe(200);
+  return before;
+}
+
 /** One press; the body of the server's answer. */
 async function press(page: Page): Promise<string> {
   const response = page.waitForResponse(
