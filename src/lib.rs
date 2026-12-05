@@ -390,10 +390,6 @@ mod build_identity_tests {
         assert_eq!(p, "debug");
     }
 
-    /// The commit is absent unless CI stamps it in. It must degrade to a
-    /// readable marker rather than an empty string — an empty field in the
-    /// log reads as "the logger is broken" rather than "this is a local
-    /// build".
     /// #735 review L6 — an empty stamp (a Docker build without the
     /// argument) reads as "unknown", like an absent one.
     #[test]
@@ -403,6 +399,10 @@ mod build_identity_tests {
         assert_eq!(commit_or_unknown(Some("abc1234")), "abc1234");
     }
 
+    /// The commit is absent unless CI stamps it in. It must degrade to a
+    /// readable marker rather than an empty string — an empty field in the
+    /// log reads as "the logger is broken" rather than "this is a local
+    /// build".
     #[test]
     fn commit_is_never_empty() {
         let c = build_identity().commit;

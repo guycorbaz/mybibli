@@ -31,15 +31,18 @@ build_stamp() {
     # The diff is read raw: no external diff driver, textconv or colour from
     # the user's git config may change what is hashed (#735 review, L2).
     # An untracked entry counts by its name, and by its content only when it
-    # is a regular file (a nested worktree or a link is listed as a name;
-    # `cat` on a directory would fail — review L1).
+    # is a regular file, by its target when it is a link (a nested worktree
+    # counts by its name; `cat` on a directory would fail — review L1).
     digest="$(
         {
             git -C "${top}" diff HEAD --binary --no-ext-diff --no-textconv --no-color
             git -C "${top}" ls-files --others --exclude-standard -z |
                 while IFS= read -r -d '' file; do
                     printf '%s\0' "${file}"
-                    if [[ -f "${top}/${file}" && ! -L "${top}/${file}" ]]; then
+                    if [[ -L "${top}/${file}" ]]; then
+                        # A link counts by where it points.
+                        readlink -- "${top}/${file}" || true
+                    elif [[ -f "${top}/${file}" ]]; then
                         cat -- "${top}/${file}"
                     fi
                 done

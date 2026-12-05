@@ -1,6 +1,6 @@
 # Story 21.1: The served build is the branch's (closes #735)
 
-Status: review
+Status: done
 
 ## Story
 
@@ -79,6 +79,10 @@ No High. Two Medium, seven Low.
 - **L5 (accepted)** — the tests call `health_response(bool)`, not `health_check` with a pool: building an `AppState` in a unit test is the 29-copy problem of #697 (story 21-5); the wiring is one line.
 - **L6 (fixed)** — an empty stamp (Docker build without the argument) read as `Some("")`; `commit_or_unknown` maps it to `unknown`, unit-tested.
 - **L7 (kept)** — `epic-21: in-progress` is set by the epic's first story PR, as 20-1 did for epic 20 (project practice).
+### Review pass 2 (2026-12-05, same reviewer)
+
+No Medium or above; M1 and M2 confirmed fixed. Three Low, all fixed: a doc comment moved back onto `commit_is_never_empty`; an untracked link now counts by its target; these Completion Notes aligned with the fixes. The story is clean (Rule #6).
+
 - `bash -n scripts/e2e-reset.sh` now runs inside `scripts/test-e2e-build-stamp.sh` (CI).
 
 ## Dev Agent Record
@@ -96,14 +100,14 @@ Claude Opus 5.5 (claude-opus-5-5)
 ### Completion Notes List
 
 - **D2 kept as planned:** the stamp travels in `X-Mybibli-Build` on both `/health` answers; body and status unchanged (`health_response`, pure, unit-tested on both paths).
-- **The stamp is also the fix of the root cause:** `option_env!("MYBIBLI_BUILD_SHA")` is an env dependency of the crate, so a new stamp makes cargo rebuild it from the copied sources whatever mtimes the shared `mybibli-target` cache holds. The `/health` comparison and the `--no-cache` fallback stay as the safety net.
+- **The stamp is also the fix of the root cause:** `option_env!("MYBIBLI_BUILD_SHA")` is an env dependency of the crate, so a new stamp makes cargo rebuild it from the copied sources whatever mtimes the shared `mybibli-target` cache holds. The `/health` comparison checks it; on a mismatch the fallback rebuilds with a fresh stamp (review pass 1, M1/M2).
 - **Wizard job stamped too** (`_gates.yml`), for consistency with the e2e job; harmless.
 - **Manual proof (AC7), 2026-12-05, every step under `flock … mem-guard`, stack on 18080:**
   1. worktree A (`main` repo, story commit, clean) → served `cbeec317…` = its stamp;
   2. worktree B (`/home/gcorbaz/devel/mybibli-735b`, detached, one more commit editing `src/routes/mod.rs`) → served `48f9cd99…` = its stamp, from the same BuildKit cache;
   3. back to A → served `cbeec317…` again (the case of #735: the cache last held B's build);
   4. A with an uncommitted edit of `src/lib.rs` → served `cbeec317…-dirty-59aab66e2510`.
-  No step needed the `--no-cache` fallback. The fallback path itself (mismatch or `unknown`) was not triggered by hand: it only runs `build --no-cache`, `up --force-recreate` and the same comparison; its syntax is checked by `bash -n`. Worktree B removed afterwards.
+  No step needed the `--no-cache` fallback. The mismatch fallback was not triggered by hand: it re-stamps (`-rebuild-<ns>`), runs `build --no-cache`, `up --force-recreate` and the same comparison; its syntax is checked by `bash -n` in CI. A tree without git no longer has a special path (one-off stamp). Worktree B removed afterwards.
 - Commits on the story branch were rebased onto `main` after the planning PR (#764) merged.
 
 ### File List
