@@ -4103,7 +4103,7 @@ After v1.29.0 the tracker held 52 open issues, about 35 of them deferred review 
 - D11 (#704): an IPv4-mapped peer is matched against every trusted IPv6 network as its mapped form as well as against the IPv4 networks; nothing visible.
 - D12 (#661 item 1): a lowercase L-code (`l0042`) is read as `L0042` everywhere a V-code is already read case-blind (positive shape: `[lL]` + exactly 4 digits), never rewritten otherwise; the duplicate-scan guard compares codes case-blind.
 - D13 (#667): `GET /api/v1/titles?q=%23<id>` answers an empty page for `page > 1`; the web type-ahead is unchanged.
-- D14 (#555): `proposals.edit_error_*` field hints start with a capital and end without a full stop; `expected_tome.conflict` stays a two-part message and the style guide gets a line describing such pairs.
+- D14 (#555): `expected_tome.conflict` stays a two-part message and the style guide gets a line describing such pairs. *Replaced on 2026-12-05 (found in 21.9): the lower-case `proposals.edit_error_*` hints are shown after the field's name (`%{field}: %{hint}`), so they keep their lower case — no capital after the field's name; a hint shown alone starts with a capital. The rule goes into the style guide; no text changes.*
 - D15 (#552): the manual says the log level is set in Admin → System → Logging; `MYBIBLI_LOG_LEVEL` applies only until the first boot has stored it. No code change.
 - D16 — accepted without code, said in each closing comment: #665 (all four items), #667 (type-ahead per prefix, `#42` always an id, reading order, coverage), #669 items 1–6 (item 7 was fixed by story 19-4), #672 items 1, 4–8, #679 items 4, 8, 9.
 - D17: the copy below (EN and FR; DE and IT translated in the stories and reviewed like the others).
@@ -4335,4 +4335,4 @@ Shown under their fields from now on, copy unchanged: `validation.required`, `lo
 | `proposals.error_accept_kind` | This proposal cannot be accepted from this page. Nothing was changed; reload the page and try again. | Cette proposition ne peut pas être acceptée depuis cette page. Rien n’a été modifié ; rechargez la page et réessayez. |
 | `proposals.edit_error_same_as_current` (D14) | This is already the title’s value; remove the line instead | C’est déjà la valeur du titre ; retirez plutôt la ligne |
 
-The other lower-case `proposals.edit_error_*` hints are capitalised the same way in 21.9 (EN and FR, no change of meaning).
+*(Replaced 2026-12-05: the `edit_error_same_as_current` row above and the capitalisation of the other lower-case hints are dropped — see D14.)*

@@ -305,7 +305,7 @@ contributor:
     name_required: Contributor name is required.
     name_too_long: Contributor name must be 255 characters or less.
     role_not_found: Selected role does not exist.
-    name_taken: "Another contributor already has this name."
+    name_taken: "Nothing was saved: another contributor already has this name. Choose a different name, or use the existing contributor instead."
   form:
     name: Name
     role: Role
@@ -430,10 +430,10 @@ error:
     no_sidecar: "This backup cannot be restored: its checksum file %{file}.sha256 is missing, so mybibli cannot check it. Nothing was changed. Copy that file next to the backup, then try again."
     newer: "This backup was written by a newer mybibli (%{version}) and cannot be restored by this one (%{current}). Nothing was changed. Update mybibli to %{version} or later, then try again."
     not_readable: "mybibli cannot read %{file}. Nothing was changed. Give the container's user read access to that file (see the manual, “Backups”), then try again."
-    not_a_backup: "This file is not a backup this version of mybibli can restore. Nothing was changed."
+    not_a_backup: "This file cannot be restored: its name or its content is not that of a backup this version of mybibli can read. Nothing was changed. Choose another backup from the list."
     busy: "A backup or a restore is already running. Nothing was changed. Wait a minute, then try again."
     bulk_running: "A restore cannot start while covers or metadata are being downloaded for the whole library. Nothing was changed. Wait for that run to finish (Health tab), then try again."
-    gone: "This backup is no longer in the folder. Nothing was changed."
+    gone: "This backup is no longer in the folder. Nothing was changed. Reload the list, then choose another backup."
     drain_timed_out: "The restore did not start: other requests were still running after 30 seconds. Nothing was changed. Try again in a moment."
     safety_failed: "Nothing was restored: mybibli could not first write a safety backup of the current library. %{reason}"
   # Story 15-2 (#614) — MCP skills validation and write errors.
@@ -1662,7 +1662,7 @@ proposals:
   stale_why_beyond_total: "position %{position} is above the series total of %{total} tomes."
   error_accept_failed: "The proposal could not be applied, so nothing was changed and it is still pending. Try again; if it fails again, reject it and make the change by hand."
   error_accept_invalid: "This proposal cannot be applied as it is: some of its lines are incomplete or contradict each other. Nothing was changed; reject it and ask the assistant for a new one."
-  error_accept_kind: "Accepting this kind of proposal is not available yet. Nothing was changed."
+  error_accept_kind: "This proposal cannot be accepted from this page. Nothing was changed; reload the page and try again."
   error_nothing_to_apply: "This proposal has no line left to apply. Nothing was changed; reject it instead."
   # Story 11-19 — editing a proposal before deciding it.
   edit_button: "Edit"

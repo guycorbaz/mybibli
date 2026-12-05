@@ -301,7 +301,7 @@ contributor:
     name_required: Il nome del collaboratore è obbligatorio.
     name_too_long: Il nome del collaboratore deve essere al massimo 255 caratteri.
     role_not_found: Il ruolo selezionato non esiste.
-    name_taken: "Un altro collaboratore ha già questo nome."
+    name_taken: "Non è stato salvato nulla: un altro collaboratore ha già questo nome. Scegli un altro nome, oppure usa il collaboratore esistente."
   form:
     name: Nome
     role: Ruolo
@@ -420,10 +420,10 @@ error:
     no_sidecar: "Questo backup non può essere ripristinato: il suo file di controllo %{file}.sha256 è assente, quindi mybibli non può verificarlo. Non è stato modificato nulla. Copia quel file accanto al backup, poi riprova."
     newer: "Questo backup è stato scritto da una versione più recente di mybibli (%{version}) e non può essere ripristinato da questa (%{current}). Non è stato modificato nulla. Aggiorna mybibli alla %{version} o successiva, poi riprova."
     not_readable: "mybibli non può leggere %{file}. Non è stato modificato nulla. Dai all'utente del container il permesso di leggere quel file (vedi il manuale, «Backup»), poi riprova."
-    not_a_backup: "Questo file non è un backup che questa versione di mybibli può ripristinare. Non è stato modificato nulla."
+    not_a_backup: "Questo file non può essere ripristinato: il suo nome o il suo contenuto non è quello di un backup che questa versione di mybibli sa leggere. Non è stato modificato nulla. Scegli un altro backup dall'elenco."
     busy: "È già in corso un backup o un ripristino. Non è stato modificato nulla. Attendi un minuto, poi riprova."
     bulk_running: "Un ripristino non può iniziare mentre si scaricano copertine o metadati per tutta la biblioteca. Non è stato modificato nulla. Attendi la fine di questa operazione (scheda Stato), poi riprova."
-    gone: "Questo backup non è più nella cartella. Non è stato modificato nulla."
+    gone: "Questo backup non è più nella cartella. Non è stato modificato nulla. Ricarica l'elenco, poi scegli un altro backup."
     drain_timed_out: "Il ripristino non è iniziato: altre richieste erano ancora in corso dopo 30 secondi. Non è stato modificato nulla. Riprova tra un momento."
     safety_failed: "Non è stato ripristinato nulla: mybibli non è riuscito a scrivere prima un backup di sicurezza della biblioteca attuale. %{reason}"
   # Story 15-2 (#614) — MCP skills validation and write errors.
@@ -1632,7 +1632,7 @@ proposals:
   stale_why_beyond_total: "la posizione %{position} supera il totale di %{total} volumi della serie."
   error_accept_failed: "Non è stato possibile applicare la proposta: non è stato modificato nulla ed è ancora in attesa. Riprova; se fallisce di nuovo, rifiutala e fai la modifica a mano."
   error_accept_invalid: "Questa proposta non può essere applicata così com'è: alcune righe sono incomplete o si contraddicono. Non è stato modificato nulla; rifiutala e chiedi all'assistente una nuova proposta."
-  error_accept_kind: "L'accettazione di questo tipo di proposta non è ancora disponibile. Non è stato modificato nulla."
+  error_accept_kind: "Questa proposta non può essere accettata da questa pagina. Non è stato modificato nulla; ricarica la pagina e riprova."
   error_nothing_to_apply: "Questa proposta non ha più righe da applicare. Non è stato modificato nulla; rifiutala invece."
   # Story 11-19 — modificare una proposta prima di decidere.
   edit_button: "Modifica"

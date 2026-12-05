@@ -13,7 +13,7 @@ import { expectHtmxProcessed } from "../../helpers/htmx";
  * name carries a per-run stamp, so the spec only meets its own rows.
  */
 
-const NAME_TAKEN = /Another contributor already has this name\.|Un autre contributeur porte déjà ce nom\./;
+const NAME_TAKEN = /another contributor already has this name\.|un autre contributeur porte déjà ce nom\./;
 
 /** Scan `isbn` on /catalog and return the title id. */
 async function seedTitle(page: Page, isbn: string): Promise<string> {

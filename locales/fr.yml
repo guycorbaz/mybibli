@@ -307,7 +307,7 @@ contributor:
     name_required: Le nom du contributeur est obligatoire.
     name_too_long: Le nom du contributeur doit faire 255 caractères ou moins.
     role_not_found: Le rôle sélectionné n'existe pas.
-    name_taken: "Un autre contributeur porte déjà ce nom."
+    name_taken: "Rien n’a été enregistré : un autre contributeur porte déjà ce nom. Choisissez un autre nom, ou utilisez le contributeur existant."
   form:
     name: Nom
     role: Rôle
@@ -429,10 +429,10 @@ error:
     no_sidecar: "Cette sauvegarde ne peut pas être restaurée : son fichier de contrôle %{file}.sha256 est absent ; mybibli ne peut pas la vérifier. Rien n'a été modifié. Copiez ce fichier à côté de la sauvegarde, puis réessayez."
     newer: "Cette sauvegarde a été écrite par une version plus récente de mybibli (%{version}) et ne peut pas être restaurée par celle-ci (%{current}). Rien n'a été modifié. Mettez mybibli à jour en %{version} ou plus, puis réessayez."
     not_readable: "mybibli ne peut pas lire %{file}. Rien n'a été modifié. Donnez au compte du conteneur le droit de lire ce fichier (voir le manuel, « Sauvegardes »), puis réessayez."
-    not_a_backup: "Ce fichier n'est pas une sauvegarde que cette version de mybibli peut restaurer. Rien n'a été modifié."
+    not_a_backup: "Ce fichier ne peut pas être restauré : son nom ou son contenu n’est pas celui d’une sauvegarde que cette version de mybibli sait lire. Rien n’a été modifié. Choisissez une autre sauvegarde dans la liste."
     busy: "Une sauvegarde ou une restauration est déjà en cours. Rien n'a été modifié. Attendez une minute, puis réessayez."
     bulk_running: "Une restauration ne peut pas démarrer pendant le téléchargement des couvertures ou des métadonnées de toute la bibliothèque. Rien n'a été modifié. Attendez la fin de ce traitement (onglet Santé), puis réessayez."
-    gone: "Cette sauvegarde n'est plus dans le dossier. Rien n'a été modifié."
+    gone: "Cette sauvegarde n’est plus dans le dossier. Rien n’a été modifié. Rechargez la liste, puis choisissez une autre sauvegarde."
     drain_timed_out: "La restauration n'a pas démarré : d'autres requêtes étaient encore en cours après 30 secondes. Rien n'a été modifié. Réessayez dans un instant."
     safety_failed: "Rien n'a été restauré : mybibli n'a pas pu écrire d'abord une sauvegarde de sécurité de la bibliothèque actuelle. %{reason}"
   # Story 15-2 (#614) — MCP skills validation and write errors.
@@ -1658,7 +1658,7 @@ proposals:
   stale_why_beyond_total: "la position %{position} dépasse le total de %{total} tomes de la série."
   error_accept_failed: "La proposition n'a pas pu être appliquée : rien n'a été modifié et elle est toujours en attente. Réessayez ; si l'échec se répète, refusez-la et faites la modification à la main."
   error_accept_invalid: "Cette proposition ne peut pas être appliquée telle quelle : certaines de ses lignes sont incomplètes ou se contredisent. Rien n'a été modifié ; refusez-la et demandez une nouvelle proposition à l'assistant."
-  error_accept_kind: "L'acceptation de ce type de proposition n'est pas encore disponible. Rien n'a été modifié."
+  error_accept_kind: "Cette proposition ne peut pas être acceptée depuis cette page. Rien n’a été modifié ; rechargez la page et réessayez."
   error_nothing_to_apply: "Cette proposition n'a plus aucune ligne à appliquer. Rien n'a été modifié ; refusez-la plutôt."
   # Story 11-19 — modifier une proposition avant de la décider.
   edit_button: "Modifier"
