@@ -14,8 +14,8 @@ import { specVcode, vcodeSlot } from "../../helpers/vcode";
  * typed values kept and the heading on the stored name.
  *
  * Data (Rule #23): spec id "FO"; names prefixed `FO-<slot>-<random>`; the
- * L-codes drawn free in `specLcode` bucket 9, 700–848 and 850–998 (one
- * range per test, `freeLcodePair`); one V-code from the spec's block. The "someone else"
+ * L-codes drawn free in `specLcode` bucket 9, 600–698 and 700–798, disjoint from
+ * epic20-smoke's 800–998 (one range per test, `freeLcodePair`); one V-code from the spec's block. The "someone else"
  * edit is made from a second page of the same browser.
  */
 
@@ -115,7 +115,7 @@ test.describe("Series and location forms answer on the form (story 21-3)", () =>
     const p = prefix();
     const room = `${p}-Room`;
     const shelf = `${p}-Shelf`;
-    const [roomCode, shelfCode] = await freeLcodePair(page, 9, 700, 848);
+    const [roomCode, shelfCode] = await freeLcodePair(page, 9, 600, 698);
     await createLocation(page, room, roomCode);
     await createChildLocation(page, room, shelf, shelfCode);
     const shelfId = await locationId(page, shelfCode);
@@ -149,7 +149,7 @@ test.describe("Series and location forms answer on the form (story 21-3)", () =>
     await page.locator("#edit-name").fill("   ");
     await page.locator("#edit-location-submit").click();
     await expectRefusedField(page, "edit-name", REQUIRED);
-    await expect(heading).toHaveText(new RegExp(`${EDIT_LOCATION.source}: ${room}$`));
+    await expect(heading).toHaveText(new RegExp(`(?:${EDIT_LOCATION.source}): ${room}$`));
     await expect(page).toHaveTitle(new RegExp(`: ${room} — mybibli$`));
     await checkAccessibility(page);
 
@@ -199,7 +199,7 @@ test.describe("Series and location forms answer on the form (story 21-3)", () =>
   }) => {
     const p = prefix();
     const name = `${p}-Attic`;
-    const [code] = await freeLcodePair(page, 9, 850, 998);
+    const [code] = await freeLcodePair(page, 9, 700, 798);
     await createLocation(page, name, code);
     const id = await locationId(page, code);
 

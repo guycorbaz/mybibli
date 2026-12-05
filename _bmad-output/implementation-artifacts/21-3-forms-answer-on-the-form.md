@@ -107,3 +107,7 @@ Claude Opus 5.5 (`claude-opus-5-5`), Claude Code subagent.
 - `tests/location_edit_refusals.rs` (new), `tests/integration.rs`, `tests/location_description.rs`, `tests/series_total_tomes.rs`
 - `tests/e2e/specs/journeys/forms-on-form.spec.ts` (new), `tests/e2e/helpers/vcode.ts`
 - `_bmad-output/implementation-artifacts/sprint-status.yaml`
+
+### Review pass 1 (2026-12-05)
+
+Independent reviewer: no Medium or High. Lows fixed: (1) the spec's L-code ranges overlapped `epic20-smoke` (800–998) in the same project — now 600–698 / 700–798; (2) the conflict re-render read the row then the version — now the version first, so a save between the two reads meets a new conflict instead of a silent overwrite; (3) the heading regex alternation was ungrouped — grouped; (4) an unlisted typed type made the browser select the first option silently — it is now shown as a selected, disabled first option, so the required select must be chosen again (test `an_unlisted_typed_type_must_be_chosen_again`); (5) the row-mapper comment names `is_organizational`'s default. Gates after the fixes: clippy clean; `routes::locations` + `templates_audit` 60 passed; `location_edit_refusals::` 3 passed; E2E `forms-on-form` + `epic20-smoke` 4 passed (CI=true, 2 workers).

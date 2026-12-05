@@ -582,6 +582,10 @@ pub struct LocationEditTemplate {
     pub location: LocationModel,
     pub version: i32,
     pub node_types: Vec<(u64, String)>,
+    /// Story 21-3 review — the typed type is no listed one (refused as
+    /// invalid): the select shows it as a disabled, selected first option,
+    /// so the required select cannot be submitted until a type is chosen.
+    pub node_type_unlisted: bool,
     pub all_locations: Vec<LocationModel>,
     pub name_label: String,
     pub type_label: String,
@@ -733,6 +737,7 @@ fn edit_template(
         is_organizational: form.is_organizational,
         ..stored
     };
+    let node_type_unlisted = !node_types.iter().any(|nt| nt.1 == location.node_type);
     LocationEditTemplate {
         base,
         edit_title: rust_i18n::t!("location.edit", locale = loc).to_string(),
@@ -740,6 +745,7 @@ fn edit_template(
         location,
         version: form.version,
         node_types,
+        node_type_unlisted,
         all_locations,
         name_label: rust_i18n::t!("location.name_label", locale = loc).to_string(),
         type_label: rust_i18n::t!("location.type_label", locale = loc).to_string(),
@@ -894,13 +900,16 @@ async fn location_version_conflict(
     loc: &'static str,
     id: u64,
 ) -> Result<axum::response::Response, AppError> {
-    let stored = stored_or_not_found(state, loc, id).await?;
+    // The version is read before the row: a save landing between the two
+    // reads then meets a new conflict on the next submit, never a silent
+    // overwrite of values the form did not show.
     let version = LocationModel::get_version(&state.pool, id).await.map_err(|e| match e {
         AppError::NotFound(_) => {
             AppError::NotFound(rust_i18n::t!("error.not_found", locale = loc).to_string())
         }
         e => e,
     })?;
+    let stored = stored_or_not_found(state, loc, id).await?;
     let mut form = EditFormState::stored(&stored, version);
     form.form_error = Some(rust_i18n::t!("location.version_conflict", locale = loc).to_string());
     let uri = edit_page_uri(id)?;
@@ -1720,6 +1729,25 @@ mod tests {
         let textarea = html.find(r#"id="edit-description""#).unwrap();
         let error = html.find(r#"id="edit-description-error""#).unwrap();
         assert!(textarea < error, "the error comes right after the field");
+    }
+
+    /// Story 21-3 review — an unlisted typed type is shown selected and
+    /// disabled: the required select cannot be sent with a type the user
+    /// did not choose.
+    #[test]
+    fn an_unlisted_typed_type_must_be_chosen_again() {
+        let html = edit_html(EditFormState {
+            name: "Salon".to_string(),
+            node_type: "gone <type>".to_string(),
+            version: 3,
+            ..EditFormState::default()
+        });
+        assert!(html.contains(r#"<option value="" selected disabled>gone &#60;type&#62;</option>"#), "{html}");
+        let select = &html[html.find(r#"<select id="edit-type""#).unwrap()..];
+        let select = &select[..select.find("</select>").unwrap()];
+        assert_eq!(select.matches(" selected").count(), 1, "{select}");
+        let listed = edit_template_html("", None);
+        assert!(!listed.contains("disabled>"), "{listed}");
     }
 
     /// Story 21-3 (AC3, AC6) — each refusal sits under its own field, which

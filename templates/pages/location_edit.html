@@ -38,6 +38,9 @@
             <select id="edit-type" name="node_type" required
                     {% if node_type_error.is_some() %}aria-invalid="true" aria-describedby="edit-type-error"{% endif %}
                     class="w-full px-3 py-2 border {% if node_type_error.is_some() %}border-red-500{% else %}border-stone-300 dark:border-stone-600{% endif %} rounded-md bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 min-h-[44px]">
+                {% if node_type_unlisted %}
+                <option value="" selected disabled>{{ location.node_type }}</option>
+                {% endif %}
                 {% for nt in node_types %}
                 <option value="{{ nt.1 }}" {% if nt.1 == location.node_type %}selected{% endif %}>{{ nt.1 }}</option>
                 {% endfor %}

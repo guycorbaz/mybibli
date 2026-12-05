@@ -358,7 +358,8 @@ impl LocationModel {
 
 /// One `storage_locations` row (`id, parent_id AS SIGNED, name, node_type,
 /// label, is_organizational, description`) as a [`LocationModel`]. A column
-/// that does not decode is an error (story 21-3, #732: the tree readers used
+/// that does not decode is an error — `is_organizational` keeps its `0` default
+/// (story 21-3, #732: the tree readers used
 /// to read a bad `description` or `parent_id` as `NULL`).
 fn location_from_row(r: &sqlx::mysql::MySqlRow) -> Result<LocationModel, sqlx::Error> {
     Ok(LocationModel {
