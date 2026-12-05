@@ -76,7 +76,14 @@ Claude Opus 5.5 (claude-opus-5-5)
 
 ### Gates
 
-GATES_PLACEHOLDER
+All under `flock` + `mem-guard`, `CARGO_TARGET_DIR=~/devel/.wt-targets/21-8`, test DB on 3317.
+
+- `cargo clippy --all-targets -- -D warnings`: clean (after one `sliced_string_as_bytes` fix; the only later change is a test string literal in `rust_markup.rs`).
+- `cargo test --lib` (full): 2 086 passed + 1 failed on the first run (`i18n::audit` read the planted `t!("k")` of the new audit test as a missing key — planted key changed to `error.bad_request`), then `i18n::audit` + `templates_audit`: 42 passed. Targeted modules (catalog, catalog_code, catalog_title_form, titles, wishlist, api_v1, search, locations, expected_tomes, title, isbn, templates_audit): 245 passed.
+- `cargo test --test integration` (full, includes `locale_parity::`, `test_hygiene::`, `every_test_file_is_declared`, new `scan_and_forms_lows::` 7 tests): 1 106 passed, 0 failed.
+- `cargo sqlx prepare --check`: not needed (no `query!` changed).
+- `cd tests/e2e && npx tsc --noEmit`: clean. `waitForTimeout` grep gate: clean. `tests/e2e/vcode-literals.sh`: clean (two allow-listed literals).
+- E2E, `./scripts/e2e-reset.sh` (stamp 8f3c1fa2 checked) then the whole `chromium` project (`CI=true --workers=2 --no-deps --project=chromium`, which holds the new spec and every spec on the scan field, loans, wish list, expected tomes, title forms, API): 512 passed, 2 skipped (pre-existing `test.skip`), 0 failed, 0 flaky, 3.3 min. Instance projects (settings, session timeout, cover check, purge, restore, epic19 smoke) not run: untouched by this story.
 
 ### Open questions (Rule #25 — visible behaviour to approve)
 
@@ -96,4 +103,18 @@ No new or reworded locale string.
 
 ### File List
 
-FILES_PLACEHOLDER
+- `src/services/locations.rs` — `normalize_lcode` + tests
+- `src/routes/catalog_code.rs` — lowercase L-code, prefixed ISBN with a wrong check digit + tests
+- `src/services/search.rs` — L-code arm through `normalize_lcode`
+- `src/routes/catalog.rs` — request locale throughout, ISBN refusal shown
+- `src/routes/catalog_contributors.rs`, `src/routes/catalog_title_form.rs` — `context_banner_html(…, loc)`; refusal logging + tests
+- `src/services/title.rs` — `create_from_isbn` / `create_from_code` take `loc`
+- `src/routes/api_v1.rs` — empty page past a `#<id>` hit
+- `src/services/expected_tomes.rs`, `src/routes/series_expected_tomes.rs` — `InvalidIsbn { checksum }` + tests
+- `src/routes/wishlist.rs` — `carried_isbn` + test
+- `src/routes/titles.rs` — ISSN / UPC in the post-save display + test
+- `src/templates_audit.rs`, `src/templates_audit/rust_markup.rs` (new) — split, `is_audit_source`, slot-id check
+- `static/js/scan-field.js`, `static/js/title-form.js` — case-blind guard; `aria-invalid`, slot emptying
+- `templates/pages/wishlist_new.html` — `hx-sync="this:replace"`
+- `tests/scan_and_forms_lows.rs` (new), `tests/integration.rs`, `tests/upc_checksum_guard.rs`, `tests/search_isbn10.rs`
+- `tests/e2e/specs/journeys/scan-and-forms-lows.spec.ts` (new), `tests/e2e/vcode-literals.sh`
