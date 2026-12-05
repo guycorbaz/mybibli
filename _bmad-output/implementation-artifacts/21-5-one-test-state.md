@@ -1,6 +1,6 @@
 # Story 21.5: One test state, and no test reading another test's database (closes #757, #758, #697)
 
-Status: review
+Status: done
 
 ## Story
 
