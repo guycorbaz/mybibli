@@ -938,9 +938,14 @@ pub fn build_router_with_mcp(state: AppState, mcp_config: crate::mcp::McpConfig)
         //   →  CSRF  →  [handler / PendingUpdates on catalog routes]
         //
         //   * Session-resolve must run before CSRF so the CSRF middleware
-        //     sees a populated `Session` extension (including anonymous
-        //     visitors that just had a row + csrf_token minted on
-        //     first-hit).
+        //     sees a populated `Session` extension (a stored one, or the
+        //     unstored anonymous session of a visitor without a usable
+        //     cookie — story 21-7: its row is written after the handler,
+        //     only if the answer carries its CSRF token).
+        //   * Story 21-7: no compression or body-wrapping (streaming) layer
+        //     may sit inside the session resolver — it reads the answer's
+        //     bytes to find the token, and an unsized or encoded body would
+        //     hand out a token it never stored.
         //   * Locale runs after session-resolve so the CSRF rejection
         //     body can be localized via the cached session's
         //     preferred_language (Pattern A in story 7-3 still works).

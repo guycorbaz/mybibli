@@ -40,8 +40,31 @@ impl TrustedProxies {
         (TrustedProxies(nets), invalid)
     }
 
+    /// Whether `ip` — as read (a peer or a hop, before canonicalization)
+    /// — is a trusted proxy. An IPv4-mapped address (`::ffff:a.b.c.d`)
+    /// matches the IPv4 networks as its IPv4 form **and** every IPv6
+    /// network as itself (#704, D11): `::/0` or `::ffff:0:0/96` written for
+    /// a dual-stack listener cover the proxies it reports as mapped. A
+    /// plain IPv4 address matches IPv4 networks only.
     fn contains(&self, ip: IpAddr) -> bool {
-        self.0.iter().any(|n| n.contains(&ip))
+        let canonical = ip.to_canonical();
+        self.0
+            .iter()
+            .any(|n| n.contains(&canonical) || n.contains(&ip))
+    }
+
+    /// The networks as understood, for the startup log line (#704, D11):
+    /// an IPv4-mapped entry shows as the IPv4 network it was turned into.
+    /// Addresses only — the variable holds no secret.
+    pub fn describe(&self) -> String {
+        if self.0.is_empty() {
+            return "none".to_string();
+        }
+        self.0
+            .iter()
+            .map(|n| n.to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
     }
 }
 
@@ -71,7 +94,11 @@ pub fn trusted_proxies() -> &'static TrustedProxies {
                 "MYBIBLI_TRUSTED_PROXIES: entries that are neither an IP address nor a CIDR are ignored"
             );
         }
-        tracing::info!(trusted_proxies = proxies.0.len(), "client address resolution configured");
+        tracing::info!(
+            trusted_proxies = proxies.0.len(),
+            networks = %proxies.describe(),
+            "client address resolution configured (an IPv4-mapped peer also matches the IPv6 networks)"
+        );
         proxies
     })
 }
@@ -79,9 +106,11 @@ pub fn trusted_proxies() -> &'static TrustedProxies {
 /// The client address, or `None` when the peer is unknown (a request built
 /// in a test, without `ConnectInfo`).
 pub fn resolve(peer: Option<IpAddr>, headers: &HeaderMap, trusted: &TrustedProxies) -> Option<IpAddr> {
-    let peer = peer?.to_canonical();
+    // #704: trust is decided on the address as read (an IPv4-mapped peer
+    // also matches the IPv6 networks), the answer is the canonical form.
+    let peer = peer?;
     if !trusted.contains(peer) {
-        return Some(peer);
+        return Some(peer.to_canonical());
     }
     let forwarded: Vec<&str> = headers
         .get_all("x-forwarded-for")
@@ -99,26 +128,29 @@ pub fn resolve(peer: Option<IpAddr>, headers: &HeaderMap, trusted: &TrustedProxi
             .and_then(|v| parse_hop(v.trim()))
     };
     if forwarded.is_empty() {
-        return Some(real_ip().unwrap_or(peer));
+        return Some(real_ip().unwrap_or(peer).to_canonical());
     }
     let mut hop = peer;
     for entry in forwarded.iter().rev() {
         let Some(ip) = parse_hop(entry) else {
             // Malformed: stop at the last address we could read — unless
             // that is still a trusted proxy, where `X-Real-IP` says more.
-            return Some(if trusted.contains(hop) { real_ip().unwrap_or(hop) } else { hop });
+            let last = if trusted.contains(hop) { real_ip().unwrap_or(hop) } else { hop };
+            return Some(last.to_canonical());
         };
         hop = ip;
         if !trusted.contains(hop) {
-            return Some(hop);
+            return Some(hop.to_canonical());
         }
     }
-    Some(hop)
+    Some(hop.to_canonical())
 }
 
 /// One forwarding hop, positive shapes only: an IP address, `a.b.c.d:port`,
 /// `[v6]` or `[v6]:port` (what proxies write). Anything else — `unknown`,
-/// a host name, an RFC 7239 obfuscated identifier — is `None`.
+/// a host name, an RFC 7239 obfuscated identifier — is `None`. The address
+/// is returned as written (an IPv4-mapped one stays mapped, #704); callers
+/// canonicalize what they report.
 fn parse_hop(entry: &str) -> Option<IpAddr> {
     let ip = entry
         .parse::<IpAddr>()
@@ -131,7 +163,7 @@ fn parse_hop(entry: &str) -> Option<IpAddr> {
                 .and_then(|e| e.parse::<std::net::Ipv6Addr>().ok())
                 .map(IpAddr::V6)
         })?;
-    Some(ip.to_canonical())
+    Some(ip)
 }
 
 /// The client address of a request, as a log field (`unknown` without a peer).
@@ -256,6 +288,47 @@ mod tests {
         let t = proxies("10.0.0.1");
         assert_eq!(resolve(Some(ip("::ffff:10.0.0.1")), &headers(&[("x-forwarded-for", "::ffff:192.168.1.2")]), &t), Some(ip("192.168.1.2")));
         assert_eq!(resolve(Some(ip("::ffff:9.9.9.9")), &HeaderMap::new(), &t), Some(ip("9.9.9.9")));
+    }
+
+    /// #704 (D11) — a broad IPv6 network covers the IPv4-mapped peers a
+    /// dual-stack listener reports, and the client is still logged in its
+    /// IPv4 form.
+    #[test]
+    fn a_broad_ipv6_network_matches_ipv4_mapped_peers() {
+        let h = headers(&[("x-forwarded-for", "192.168.1.5")]);
+        for raw in ["::/0", "::ffff:0:0/80", "::ffff:0:0/96"] {
+            let t = proxies(raw);
+            assert_eq!(
+                resolve(Some(ip("::ffff:172.18.0.3")), &h, &t),
+                Some(ip("192.168.1.5")),
+                "{raw}"
+            );
+        }
+        // The IPv4 networks still match the mapped peer as IPv4.
+        let t = proxies("172.18.0.0/16");
+        assert_eq!(resolve(Some(ip("::ffff:172.18.0.3")), &h, &t), Some(ip("192.168.1.5")));
+        // A plain IPv4 peer is not an IPv6 address: `::/0` leaves it untrusted.
+        assert_eq!(resolve(Some(ip("172.18.0.3")), &h, &proxies("::/0")), Some(ip("172.18.0.3")));
+        // An untrusted mapped peer is logged in its IPv4 form.
+        assert_eq!(resolve(Some(ip("::ffff:9.9.9.9")), &h, &proxies("2001:db8::/32")), Some(ip("9.9.9.9")));
+    }
+
+    /// #704 — a mapped hop written in `X-Forwarded-For` behind a broad IPv6
+    /// network is a trusted hop too; the client found is IPv4.
+    #[test]
+    fn mapped_hops_behind_a_broad_ipv6_network_are_walked() {
+        let t = proxies("::/0");
+        let h = headers(&[("x-forwarded-for", "203.0.113.9, ::ffff:10.0.0.4")]);
+        assert_eq!(resolve(Some(ip("::ffff:172.18.0.3")), &h, &t), Some(ip("203.0.113.9")));
+    }
+
+    #[test]
+    fn describe_lists_the_networks_as_understood() {
+        assert_eq!(proxies("").describe(), "none");
+        assert_eq!(
+            proxies("172.18.0.0/16, ::ffff:10.0.0.0/104, ::/0, 10.0.0.1").describe(),
+            "172.18.0.0/16, 10.0.0.0/8, ::/0, 10.0.0.1/32"
+        );
     }
 
     #[test]
