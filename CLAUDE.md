@@ -117,11 +117,10 @@ These apply to ALL sessions without exception.
     - **ROADMAP.md** — "Current stable" header, move the released entry from planned → shipped, add patch entries for `1.X.Y` releases.
     - **`docs/dockerhub-overview.md`** — Tags list (most-recent first), any version mentioned in the install snippet, feature list if changed.
     - **`website/index.html`** — Nav badge, hero "vX.Y.Z is live" headline, feature panels, CTA.
-    - **`website/roadmap.html`** — Mirror of ROADMAP.md (Now / Next / Later sections, shipped vs planned).
+    - **`website/roadmap.html`** — the features under consideration only (no release history, no bug fixes; the history is in the GitHub releases): remove the cards the release shipped, add the new ideas, update the version in the hero, the meta / JSON-LD descriptions and `softwareVersion` (simplified on 2026-12-06 at the project lead's request).
     - **GitHub Release page** — Created from the tag via `gh release create` with release notes summarizing the bundle; not just a tag.
     - **`_bmad-output/implementation-artifacts/sprint-status.yaml`** — `last_updated` header if it carries version semantics.
     - **Manual environment-variable table** — `docs/manual/{en,fr}/01-installation.tex`, `sec:env-vars`: every environment variable the release adds or changes gets its row (retro v1.28.1 A4: at the v1.28.1 cut, `MYBIBLI_TRUSTED_PROXIES` was missing there and was caught by reading, not by a grep).
-    - **`website/roadmap.html` "The current release is …" sentence** — in the "Shipped" panel, besides the meta / JSON-LD descriptions: name the new release and chain the previous one after it (retro v1.28.1 A4: it still described v1.27.0 as current at the v1.28.1 cut).
     - Any other doc file that mentions the previous version (grep `vX.Y.Z` of the previous version before merging — `grep -r "v1.7.5" docs/ website/ README.md ROADMAP.md` for a v1.7.5→v1.7.6 cut).
     - **Grep ALL stale versions, not just the immediately-previous one** — `grep -rnE "v?1\.[0-9]+\.[0-9]+" website/ docs/ README.md ROADMAP.md` and review every hit that is not a deliberate historical reference (shipped-release sections, What's-new chapters). Lesson from the v1.13.0 cut (2026-07-24): `website/about.html`'s nav badge sat at `v1.7.1` through six releases because each cut only grepped for its own predecessor; `sitemap.xml` `lastmod` had likewise been stale since May. Version-bearing surfaces easy to forget: `website/about.html` badge, `website/sitemap.xml` lastmod, JSON-LD `softwareVersion` blocks in every `website/*.html`.
 
