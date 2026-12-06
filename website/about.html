@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>About mybibli — why a self-hosted library catalog for home collectors</title>
-  <meta name="description" content="The story behind mybibli: a self-hosted library cataloging app for home book, comic and manga collectors who want a Calibre alternative that runs on their NAS without cloud lock-in." />
+  <title>About mybibli — a self-hosted library catalogue, built for one real home library</title>
+  <meta name="description" content="The story behind mybibli: a self-hosted catalogue for collectors of books, comics, CDs and films, built for one real household library and running on a home NAS — no cloud, no telemetry." />
   <meta name="robots" content="index, follow" />
   <link rel="canonical" href="https://guycorbaz.github.io/mybibli/about.html" />
-  <meta property="og:title" content="About mybibli — why a self-hosted library catalog" />
-  <meta property="og:description" content="The story behind mybibli: built for home collectors who want a Calibre alternative on their NAS — no cloud, no telemetry, no SaaS lock-in." />
+  <meta property="og:title" content="About mybibli — why a self-hosted library catalogue" />
+  <meta property="og:description" content="The story behind mybibli: built for home collectors who want their library catalogue on their own NAS — no cloud, no telemetry, no subscription." />
   <meta property="og:type" content="article" />
   <meta property="og:url" content="https://guycorbaz.github.io/mybibli/about.html" />
   <meta property="og:image" content="https://guycorbaz.github.io/mybibli/screenshots/01-home-desktop-en.png" />
@@ -19,7 +19,7 @@
     "@context": "https://schema.org",
     "@type": "AboutPage",
     "name": "About mybibli",
-    "description": "The story behind mybibli — why a self-hosted library catalog for home collectors of books, comics and manga.",
+    "description": "The story behind mybibli — why a self-hosted library catalogue for home collectors of books, comics, CDs and films.",
     "url": "https://guycorbaz.github.io/mybibli/about.html",
     "inLanguage": "en",
     "isPartOf": {
@@ -110,7 +110,7 @@
           A library for the way you actually read.
         </h1>
         <p class="mt-5 text-lg text-stone-600 dark:text-stone-300 leading-relaxed">
-          mybibli started as a one-person itch — keeping track of what's on which shelf, who borrowed which volume, and which BD volumes are still missing in a series I've half-finished. It grew into a small, opinionated tool that tries to be useful without being heavy.
+          mybibli started as one person's itch: knowing what sits on which shelf, who borrowed which volume, and which tomes are still missing from a half-finished BD series. Today it runs that household library every day — more than a thousand volumes — and it has grown into a focused tool that tries to be useful without being heavy.
         </p>
       </div>
     </section>
@@ -123,20 +123,20 @@
         <div class="reveal">
           <h2>Why a self-hosted app?</h2>
           <p class="text-stone-600 dark:text-stone-300 leading-relaxed">
-            Most existing personal-library apps are either spreadsheets, abandoned mobile apps, or cloud SaaS that wants to know your reading habits. None of those fit. A book collection is a private artifact — it tells you a lot about a household — and shouldn't need an internet connection to be useful.
+            Most personal-library tools are spreadsheets, abandoned mobile apps, or cloud services that want to know your reading habits. None of those fit. A collection is private — it says a lot about a household — and it should not need someone else's server to be useful.
           </p>
           <p class="text-stone-600 dark:text-stone-300 leading-relaxed">
-            mybibli runs on your hardware. A NAS, a small server, a Raspberry Pi 4 — anything that can host Docker. There is no telemetry, no analytics, no phone-home. Metadata enrichment is the one network call out — to public providers like the BnF, Google Books, OpenLibrary, MusicBrainz — and you can disable any of them in the admin panel.
+            mybibli runs on your hardware: a NAS or a small home server with Docker (the published image is built for x86-64). There is no telemetry, no analytics, no phone-home. The only calls it makes to the outside world are metadata and cover lookups to public sources such as the BnF, the Library of Congress, Open Library or MusicBrainz — plus a reachability ping to each source every five minutes. The ones that need an API key, like OMDb and TMDb, look nothing up until you give them one.
           </p>
         </div>
 
         <div class="reveal mt-12">
           <h2>Who it's for</h2>
           <p class="text-stone-600 dark:text-stone-300 leading-relaxed">
-            One household, one library. mybibli is built around <em>shared family use</em>: an admin who set it up, librarians who can catalog and lend, and anonymous browsers (your kids on a tablet) who can search and see what's on a shelf without an account.
+            One household, one library. mybibli is built for <em>shared family use</em>: an admin who sets it up, librarians who catalogue and lend, and everyone else — your kids on a tablet — who can search and see what is on a shelf without an account.
           </p>
           <p class="text-stone-600 dark:text-stone-300 leading-relaxed">
-            It's not designed to scale to thousands of users or to mediate loans between different libraries. If that's what you need, the open-source ILS world (Koha, Evergreen) is mature and excellent.
+            It is not designed for thousands of users, for the open internet, or for loans between libraries. If that is what you need, the open-source ILS world (Koha, Evergreen) is mature and excellent.
           </p>
         </div>
 
@@ -144,9 +144,9 @@
           <h2>Design choices that won't change</h2>
           <ul class="text-stone-600 dark:text-stone-300 leading-relaxed space-y-2 marker:text-indigo-500">
             <li><strong class="text-stone-900 dark:text-stone-100">Server-rendered HTML.</strong> No SPA, no JSON API as the front-of-house contract. HTMX over the same routes that serve the pages.</li>
-            <li><strong class="text-stone-900 dark:text-stone-100">Compile-time type checking everywhere.</strong> Templates are checked by Askama, queries by SQLx's offline cache, and the routing layer is a typed Axum router.</li>
+            <li><strong class="text-stone-900 dark:text-stone-100">Checked before it runs.</strong> Templates are checked at compile time by Askama, the router is a typed Axum router, and the queries are checked against a real MariaDB by the integration tests.</li>
             <li><strong class="text-stone-900 dark:text-stone-100">Strict Content Security Policy.</strong> No inline scripts or styles. Every fragment of HTML — server-side or returned to HTMX — is policed by audit tests that fail the build on regression.</li>
-            <li><strong class="text-stone-900 dark:text-stone-100">No background workers framework.</strong> A handful of <code class="font-mono text-sm">tokio::spawn</code> tasks for metadata fetch, provider health pings, anonymous-session purge and soft-delete auto-purge — that's it.</li>
+            <li><strong class="text-stone-900 dark:text-stone-100">No background-worker framework.</strong> A handful of <code class="font-mono text-sm">tokio::spawn</code> tasks — metadata lookups and their retries, provider health checks, scheduled backups, the purges of old sessions, logs and the Trash, and the restores and bulk re-fetches an admin starts.</li>
             <li><strong class="text-stone-900 dark:text-stone-100">Four languages, key-by-key parity.</strong> English, French, German and Italian, with a test that fails if a key exists in one locale but not the others.</li>
           </ul>
         </div>
@@ -157,7 +157,7 @@
             More than 3,500 tests across three layers: unit tests for pure logic, <code class="font-mono text-sm">#[sqlx::test]</code> integration tests that get a fresh database per test, and Playwright end-to-end specs that drive a real browser against the full Docker stack. The CI runs Rust tests + clippy + sqlx-prepare check, DB integration tests, and two Playwright lanes — the seeded-stack suite and a dedicated wizard-E2E lane that boots from an empty database.
           </p>
           <p class="text-stone-600 dark:text-stone-300 leading-relaxed">
-            Every story merges through a draft PR with green CI. Every epic ends with a retrospective. Every regression gets a test before it gets a fix.
+            Every change merges through a pull request with green CI. Every bug fix ships with a test that would have caught it. Every batch of work ends with a retrospective.
           </p>
         </div>
 
@@ -187,12 +187,12 @@
           <div class="reveal rounded-lg p-5 bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
             <dt class="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">Web framework</dt>
             <dd class="mt-1 font-semibold">Axum 0.8</dd>
-            <dd class="mt-2 text-sm text-stone-600 dark:text-stone-400">Tokio-based, tower middleware, typed extractors. The middleware order at request time is documented and policed.</dd>
+            <dd class="mt-2 text-sm text-stone-600 dark:text-stone-400">Tokio-based, tower middleware, typed extractors. The middleware order at request time is documented.</dd>
           </div>
           <div class="reveal rounded-lg p-5 bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
             <dt class="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">Database driver</dt>
             <dd class="mt-1 font-semibold">SQLx 0.8 (MariaDB)</dd>
-            <dd class="mt-2 text-sm text-stone-600 dark:text-stone-400">Compile-time query checking via <code class="font-mono text-xs">cargo sqlx prepare</code>. Soft delete + optimistic locking applied uniformly.</dd>
+            <dd class="mt-2 text-sm text-stone-600 dark:text-stone-400">Typed queries, tested against a real database. Soft delete and optimistic locking on the catalogue's entity tables.</dd>
           </div>
           <div class="reveal rounded-lg p-5 bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
             <dt class="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">Templates</dt>
@@ -202,12 +202,12 @@
           <div class="reveal rounded-lg p-5 bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
             <dt class="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">Frontend</dt>
             <dd class="mt-1 font-semibold">HTMX 2.0 + Tailwind 4</dd>
-            <dd class="mt-2 text-sm text-stone-600 dark:text-stone-400">Server-driven UI coordination via custom events. A handful of small ES modules where it's required.</dd>
+            <dd class="mt-2 text-sm text-stone-600 dark:text-stone-400">Server-driven UI coordination via custom events. A handful of small plain JavaScript files where it's required.</dd>
           </div>
           <div class="reveal rounded-lg p-5 bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
             <dt class="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">i18n</dt>
             <dd class="mt-1 font-semibold">rust-i18n</dd>
-            <dd class="mt-2 text-sm text-stone-600 dark:text-stone-400">YAML files compiled into the binary. EN + FR shipping; extra languages are one new file plus the parity test.</dd>
+            <dd class="mt-2 text-sm text-stone-600 dark:text-stone-400">YAML files compiled into the binary: English, French, German and Italian. A new language is one more file and a few lines of code, checked by the parity test.</dd>
           </div>
           <div class="reveal rounded-lg p-5 bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
             <dt class="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">Testing</dt>
@@ -217,12 +217,12 @@
           <div class="reveal rounded-lg p-5 bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
             <dt class="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">Hosting</dt>
             <dd class="mt-1 font-semibold">Docker Compose</dd>
-            <dd class="mt-2 text-sm text-stone-600 dark:text-stone-400">A small <code class="font-mono text-xs">docker-compose.yml</code>: app + MariaDB. Pre-built images on Docker Hub once v1 ships.</dd>
+            <dd class="mt-2 text-sm text-stone-600 dark:text-stone-400">A small <code class="font-mono text-xs">docker-compose.yml</code>: the app and MariaDB. The image is published on Docker Hub as <code class="font-mono text-xs">gcorbaz/mybibli</code>.</dd>
           </div>
           <div class="reveal rounded-lg p-5 bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
             <dt class="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">CI/CD</dt>
             <dd class="mt-1 font-semibold">GitHub Actions</dd>
-            <dd class="mt-2 text-sm text-stone-600 dark:text-stone-400">Four parallel jobs gate every PR. Branch protections require all green before merge.</dd>
+            <dd class="mt-2 text-sm text-stone-600 dark:text-stone-400">Four jobs on every pull request — Rust tests and lints, database integration, Playwright E2E, and the wizard lane.</dd>
           </div>
         </dl>
       </div>

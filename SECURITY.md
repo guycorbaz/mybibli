@@ -17,7 +17,7 @@ Only the most recent release is supported. This is a one-person project shipping
 brisk pace — there is no backport branch, and there will not be one. Upgrading is
 designed to be cheap: schema migrations are purely additive, data backfills are
 idempotent, and skipping intermediate tags is supported. See the
-[README](README.md#installation-notes).
+chapter 8 of the [user manual](docs/manual/), "Upgrade and migration".
 
 **`v1.0.0` … `v1.0.5` are unsafe by construction.** They shipped seed migrations that
 created default `admin/admin` and `librarian/librarian` credentials on every fresh

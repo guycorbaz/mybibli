@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>mybibli — self-hosted library catalog (books, comics, manga) — Calibre alternative</title>
-  <meta name="description" content="Open-source Calibre alternative — self-hosted cataloging for books, comics, manga, audio &amp; films. ISBN barcode scanner, loan tracking, runs on your NAS. Rust + Docker, AGPL." />
+  <title>mybibli — a self-hosted catalogue for your books, comics, CDs and films</title>
+  <meta name="description" content="Catalogue your home library with a barcode scanner: books, comics, CDs and films. Know where every volume is, who borrowed it and which tomes are missing. Self-hosted on your NAS with Docker, open source (AGPL)." />
   <meta name="robots" content="index, follow" />
   <meta name="google-site-verification" content="39C0ysZ3QU2jW8Jnh_Dl2e6jZATFlSFrI-GzpJ6x_ag" />
   <link rel="canonical" href="https://guycorbaz.github.io/mybibli/" />
-  <meta property="og:title" content="mybibli — self-hosted library catalog (books, comics, manga)" />
-  <meta property="og:description" content="Self-hosted library cataloging app — books, comics, manga, audio, films. Open-source Calibre alternative with ISBN barcode scanning, series gap detection, multi-user loan tracking. Runs on your NAS via Docker. Built in Rust + HTMX, AGPL licensed." />
+  <meta property="og:title" content="mybibli — your home library, catalogued in a scan" />
+  <meta property="og:description" content="A self-hosted web app to catalogue, shelve and lend the books, comics, CDs and films of one household. Scan a barcode and the details fill themselves in; see the gaps in your series; keep track of loans. Runs on your NAS with Docker. Rust + HTMX, AGPL." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://guycorbaz.github.io/mybibli/" />
   <meta property="og:image" content="https://guycorbaz.github.io/mybibli/screenshots/01-home-desktop-en.png" />
@@ -20,11 +20,11 @@
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "mybibli",
-    "description": "Self-hosted personal library cataloging app — open-source Calibre alternative for books, comics, manga, audio and films. ISBN barcode scanner, loan tracking, series gap detection. Runs on your NAS via Docker. Built in Rust + HTMX, AGPL licensed.",
+    "description": "Self-hosted catalogue for the books, comics, CDs and films of one household: barcode scanning with automatic metadata lookup, storage locations, loans, series gaps, wish list and built-in backups. Runs on your NAS via Docker. Built in Rust + HTMX, AGPL licensed.",
     "url": "https://guycorbaz.github.io/mybibli/",
     "applicationCategory": "BusinessApplication",
     "applicationSubCategory": "Library Management",
-    "operatingSystem": "Docker (Linux, Windows, macOS, ARM64)",
+    "operatingSystem": "Docker (linux/amd64)",
     "softwareVersion": "1.30.0",
     "license": "https://www.gnu.org/licenses/agpl-3.0.html",
     "downloadUrl": "https://github.com/guycorbaz/mybibli",
@@ -40,7 +40,7 @@
       "price": "0",
       "priceCurrency": "EUR"
     },
-    "keywords": "self-hosted library catalog, Calibre alternative, ISBN scanner, barcode library cataloging, comic book catalog, manga collection tracker, home library software, personal book inventory, homelab library, open source library management, Rust HTMX, AGPL self-hosted"
+    "keywords": "self-hosted library catalogue, home library software, ISBN barcode scanner, comic book catalogue, BD collection, series gap tracker, book loan tracking, CD and film collection, personal book inventory, homelab, NAS, Docker, open source, Rust HTMX, AGPL"
   }
   </script>
   <link rel="icon" type="image/svg+xml" href="./logo/svg/mybibli-icon.svg" />
@@ -136,10 +136,10 @@
           </span>
           <h1 class="mt-5 text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-stone-900 dark:text-stone-50">
             Your home library,<br class="hidden sm:block" />
-            <span class="bg-gradient-to-r from-indigo-600 to-pink-500 bg-clip-text text-transparent">properly cataloged.</span>
+            <span class="bg-gradient-to-r from-indigo-600 to-pink-500 bg-clip-text text-transparent">catalogued in a scan.</span>
           </h1>
           <p class="mt-6 text-lg sm:text-xl text-stone-600 dark:text-stone-300 leading-relaxed">
-            <strong class="text-stone-900 dark:text-stone-100">mybibli</strong> is a self-hosted web app to catalog, locate, and loan your personal library. Barcode-first, multi-media, multi-role — and your data never leaves your network.
+            <strong class="text-stone-900 dark:text-stone-100">mybibli</strong> catalogues, shelves and lends the books, comics, CDs and films of your household. Scan a barcode and the details fill themselves in. Know where every volume is, who has it, and which tomes are still missing — on your own NAS, with your data stored at home.
           </p>
           <div class="mt-8 flex flex-wrap gap-3">
             <a href="https://github.com/guycorbaz/mybibli" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-indigo-600 text-white font-medium shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 focus:ring-offset-stone-50 dark:focus:ring-offset-stone-950">
@@ -155,16 +155,16 @@
           <!-- Status snapshot -->
           <div class="mt-12 grid grid-cols-2 sm:grid-cols-4 gap-4 max-w-2xl">
             <div>
-              <div class="text-2xl sm:text-3xl font-bold text-stone-900 dark:text-stone-50">140+</div>
-              <div class="text-xs sm:text-sm text-stone-500 dark:text-stone-400">volumes in prod</div>
+              <div class="text-2xl sm:text-3xl font-bold text-stone-900 dark:text-stone-50">1,000+</div>
+              <div class="text-xs sm:text-sm text-stone-500 dark:text-stone-400">volumes in daily use</div>
             </div>
             <div>
-              <div class="text-2xl sm:text-3xl font-bold text-stone-900 dark:text-stone-50">~900</div>
-              <div class="text-xs sm:text-sm text-stone-500 dark:text-stone-400">tests green</div>
+              <div class="text-2xl sm:text-3xl font-bold text-stone-900 dark:text-stone-50">3,500+</div>
+              <div class="text-xs sm:text-sm text-stone-500 dark:text-stone-400">automated tests</div>
             </div>
             <div>
               <div class="text-2xl sm:text-3xl font-bold text-stone-900 dark:text-stone-50">8</div>
-              <div class="text-xs sm:text-sm text-stone-500 dark:text-stone-400">metadata providers</div>
+              <div class="text-xs sm:text-sm text-stone-500 dark:text-stone-400">metadata sources</div>
             </div>
             <div>
               <div class="text-2xl sm:text-3xl font-bold text-stone-900 dark:text-stone-50">4</div>
@@ -179,10 +179,10 @@
     <section class="py-16 sm:py-20 bg-stone-100/60 dark:bg-stone-900/40 border-y border-stone-200 dark:border-stone-800">
       <div class="max-w-6xl mx-auto px-4 sm:px-6">
         <div class="max-w-2xl mb-10 reveal">
-          <span class="text-xs uppercase tracking-wide font-semibold text-indigo-700 dark:text-indigo-300">In the wild</span>
-          <h2 class="mt-2 text-3xl sm:text-4xl font-bold tracking-tight text-stone-900 dark:text-stone-50">Live in production.</h2>
+          <span class="text-xs uppercase tracking-wide font-semibold text-indigo-700 dark:text-indigo-300">A look inside</span>
+          <h2 class="mt-2 text-3xl sm:text-4xl font-bold tracking-tight text-stone-900 dark:text-stone-50">Made for real shelves.</h2>
           <p class="mt-3 text-stone-600 dark:text-stone-300 leading-relaxed">
-            Screenshots of v1.24.0 on a small sample library — the same code that runs on the household NAS that drives the project, and that's on Docker Hub right now.
+            A small sample library, shown by the same app that runs a household library of more than a thousand volumes every day — and the same image you pull from Docker Hub.
           </p>
         </div>
 
@@ -192,7 +192,7 @@
               <img src="./screenshots/01-home-desktop-en.png" alt="mybibli home page — the expanded sidebar on the left (Home, Catalog, Locations, Series, Borrowers, Loans, Wish list, Labels, Proposals, Admin; language, theme, log out and Collapse menu at its foot), and on the right the search bar, genre filters and dashboard counters." class="w-full h-auto block" loading="lazy">
             </div>
             <figcaption class="mt-3 text-sm text-stone-600 dark:text-stone-400">
-              <strong class="text-stone-900 dark:text-stone-100">Home.</strong> The sidebar, grouped by role and collapsible to a column of icons; search, genre filters, dashboard counters and the recent additions, with cover thumbnails fetched through the metadata-provider chain.
+              <strong class="text-stone-900 dark:text-stone-100">Home.</strong> Search, genre filters, a dashboard of what matters (loans, overdue, volumes to check) and your latest additions with their covers. The sidebar folds down to a column of icons.
             </figcaption>
           </figure>
 
@@ -201,7 +201,7 @@
               <img src="./screenshots/04-locations-desktop-en.png" alt="mybibli locations page — hierarchical tree of rooms, bookcases and shelves with their L-codes and per-node volume counts, next to the sidebar." class="w-full h-auto block" loading="lazy">
             </div>
             <figcaption class="mt-3 text-sm text-stone-600 dark:text-stone-400">
-              <strong class="text-stone-900 dark:text-stone-100">Locations.</strong> Configurable hierarchy (room → bookcase → shelf …) with per-node volume counts, inline create / edit / delete, and a barcode-on-shelf workflow.
+              <strong class="text-stone-900 dark:text-stone-100">Locations.</strong> Your home as rooms, bookcases and shelves — named your way — each with its barcode and the number of volumes it holds.
             </figcaption>
           </figure>
 
@@ -210,7 +210,7 @@
               <img src="./screenshots/09-audit-desktop.png" alt="mybibli shelf-audit page — list of volumes flagged for physical verification, with resolved location and V-code per row." class="w-full h-auto block" loading="lazy">
             </div>
             <figcaption class="mt-3 text-sm text-stone-600 dark:text-stone-400">
-              <strong class="text-stone-900 dark:text-stone-100">Shelf-audit.</strong> Volumes flagged "À contrôler" — single or in bulk for an entire shelf — sorted by location → V-code with a one-click clear affordance once they're back in place.
+              <strong class="text-stone-900 dark:text-stone-100">Shelf audit.</strong> Flag one volume or a whole shelf "to check", then walk the list in shelf order and tick each copy off as it is in your hand.
             </figcaption>
           </figure>
 
@@ -219,7 +219,7 @@
               <img src="./screenshots/10-admin-health-desktop.png" alt="mybibli admin Health tab — entity counts, MariaDB version, disk usage, and per-provider reachability probes." class="w-full h-auto block" loading="lazy">
             </div>
             <figcaption class="mt-3 text-sm text-stone-600 dark:text-stone-400">
-              <strong class="text-stone-900 dark:text-stone-100">Admin &gt; Health.</strong> Entity counts, MariaDB version, disk usage, and per-provider reachability probes refreshed every 5 minutes in the background.
+              <strong class="text-stone-900 dark:text-stone-100">Admin &gt; Health.</strong> What your library holds, how much disk it uses, and whether each metadata source is answering — checked every five minutes in the background.
             </figcaption>
           </figure>
         </div>
@@ -232,7 +232,7 @@
         <div class="max-w-2xl mb-14 reveal">
           <h2 class="text-3xl sm:text-4xl font-bold tracking-tight text-stone-900 dark:text-stone-50">More than a spreadsheet.</h2>
           <p class="mt-4 text-stone-600 dark:text-stone-300 leading-relaxed">
-            Built for collectors who want their library to actually work. Scan a barcode, find a book on a shelf, lend it to a friend — and see what's missing in a series.
+            Built for collectors who want their library to work for them. Scan a barcode, find a book on its shelf, lend it to a friend — and see at a glance what is missing from a series.
           </p>
         </div>
 
@@ -242,9 +242,9 @@
             <div class="w-10 h-10 rounded-lg bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 flex items-center justify-center">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 6h2m4 0h2m4 0h2m4 0h2M3 18h2m4 0h2m4 0h2m4 0h2M5 4v16M11 4v16M15 4v16M19 4v16"/></svg>
             </div>
-            <h3 class="mt-4 text-lg font-semibold text-stone-900 dark:text-stone-50">Barcode-first cataloging</h3>
+            <h3 class="mt-4 text-lg font-semibold text-stone-900 dark:text-stone-50">Scan, and it fills itself in</h3>
             <p class="mt-2 text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
-              Scan an ISBN or EAN-13. Title metadata resolves asynchronously through a chain of nine providers — BnF, Google Books, Open Library, Library of Congress, K10plus, MusicBrainz, OMDb, TMDb, BDGest — with cover-image download.
+              Scan an ISBN or EAN barcode and mybibli fetches the author, publisher, summary and cover from the BnF, Google Books, the Library of Congress or Open Library — with K10plus filling in classification data — MusicBrainz for CDs, and OMDb or TMDb for films (barcode matches there are hit-and-miss). You keep scanning while it searches.
             </p>
           </article>
 
@@ -253,9 +253,9 @@
             <div class="w-10 h-10 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 flex items-center justify-center">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 6a2 2 0 012-2h2.5l1 2H18a2 2 0 012 2v9a2 2 0 01-2 2H6a2 2 0 01-2-2V6z"/></svg>
             </div>
-            <h3 class="mt-4 text-lg font-semibold text-stone-900 dark:text-stone-50">Multi-media support</h3>
+            <h3 class="mt-4 text-lg font-semibold text-stone-900 dark:text-stone-50">Books, comics, CDs, films</h3>
             <p class="mt-2 text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
-              Books, BD/comics with multi-position omnibus volumes, audio releases, films and series — each typed correctly with the right provider chain selected automatically.
+              Books, BD and comics, CDs, DVDs, magazines — each medium with its own fields and its own sources. Comics get series, tome numbers, and omnibus editions that hold several tomes in one book.
             </p>
           </article>
 
@@ -264,9 +264,9 @@
             <div class="w-10 h-10 rounded-lg bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 flex items-center justify-center">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 5l7 7-7 7"/></svg>
             </div>
-            <h3 class="mt-4 text-lg font-semibold text-stone-900 dark:text-stone-50">Series & gap detection</h3>
+            <h3 class="mt-4 text-lg font-semibold text-stone-900 dark:text-stone-50">See the gaps in your series</h3>
             <p class="mt-2 text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
-              See which volumes are missing in your series at a glance, and name the ones you do not own yet as expected tomes — one click puts them on the wish list, scanning the book fills the gap. Dewey-based browsing and a similar-titles section too.
+              Each series shows the tomes you own and the holes between them. One click sends a missing tome to your wish list — printable for the bookshop — and scanning it once bought fills the gap when its ISBN is known. Genres, Dewey codes and similar titles help you browse the rest.
             </p>
           </article>
 
@@ -275,9 +275,9 @@
             <div class="w-10 h-10 rounded-lg bg-rose-100 dark:bg-rose-900/40 text-rose-700 dark:text-rose-300 flex items-center justify-center">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M5 3v4M3 5h4M6 17v4M4 19h4M13 3l2.286 6.857L22 12l-6.714 2.143L13 21l-2.286-6.857L4 12l6.714-2.143L13 3z"/></svg>
             </div>
-            <h3 class="mt-4 text-lg font-semibold text-stone-900 dark:text-stone-50">Storage-location tracking</h3>
+            <h3 class="mt-4 text-lg font-semibold text-stone-900 dark:text-stone-50">Know where every volume is</h3>
             <p class="mt-2 text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
-              Configurable hierarchy — room → shelf → row, or whatever fits your home. Each shelf gets a barcode; scan the shelf, scan the volume, done.
+              Room, bookcase, shelf, box — describe your home your way and give each shelf a barcode label; mybibli tells you the next free number to print. Scan the shelf, scan the books, done. Scanned the wrong shelf? Undo it within 30 seconds.
             </p>
           </article>
 
@@ -286,9 +286,9 @@
             <div class="w-10 h-10 rounded-lg bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300 flex items-center justify-center">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
             </div>
-            <h3 class="mt-4 text-lg font-semibold text-stone-900 dark:text-stone-50">Loan management</h3>
+            <h3 class="mt-4 text-lg font-semibold text-stone-900 dark:text-stone-50">Lend without losing track</h3>
             <p class="mt-2 text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
-              Borrower CRUD, loan registration, automatic location restoration on return, admin-configurable overdue threshold, per-borrower history.
+              Record a loan in a couple of scans and see who has what. Overdue loans stand out on the dashboard — you choose after how many days — and a returned book goes straight back to the shelf it left from.
             </p>
           </article>
 
@@ -297,33 +297,33 @@
             <div class="w-10 h-10 rounded-lg bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300 flex items-center justify-center">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 008 11a4 4 0 118 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0015.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 008 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"/></svg>
             </div>
-            <h3 class="mt-4 text-lg font-semibold text-stone-900 dark:text-stone-50">Multi-role access</h3>
+            <h3 class="mt-4 text-lg font-semibold text-stone-900 dark:text-stone-50">For the whole household</h3>
             <p class="mt-2 text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
-              Anonymous (read-only), Librarian (catalog + loans), Admin (everything). Session inactivity timeout with keep-alive toast. Four interface languages (EN / FR / DE / IT), per-user.
+              The family browses without an account; librarians catalogue and lend; an admin runs the rest. In English, French, German or Italian, chosen by each user — keyboard-friendly and at home on a phone.
             </p>
           </article>
 
-          <!-- Card 7 — v1.21.0, in production since v1.22.0, labels since v1.23.0, skills / series / values since v1.25.0 -->
+          <!-- Card 7 — AI agents -->
           <article class="feature-card reveal rounded-xl p-6 sm:col-span-2 lg:col-span-3 bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800 hover:ring-indigo-300 dark:hover:ring-indigo-700 hover:shadow-lg dark:hover:shadow-indigo-900/20">
             <div class="w-10 h-10 rounded-lg bg-pink-100 dark:bg-pink-900/40 text-pink-700 dark:text-pink-300 flex items-center justify-center">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12l2 2 4-4M12 3l7 4v5c0 4.5-3 8-7 9-4-1-7-4.5-7-9V7l7-4z"/></svg>
             </div>
-            <h3 class="mt-4 text-lg font-semibold text-stone-900 dark:text-stone-50">AI agents, under supervision</h3>
+            <h3 class="mt-4 text-lg font-semibold text-stone-900 dark:text-stone-50">An AI assistant that proposes — you decide</h3>
             <p class="mt-2 text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
-              A built-in MCP server lets an AI agent on your network — Claude Code or any MCP client — read the catalog and propose series, missing tomes, metadata and covers, citing its sources. It can also flag a doubtful title or copy with a management label, correct a series — its name, open or closed, its total — and estimate what a volume is worth, following the <em>skills</em> an admin writes for it. It never changes the catalog: a librarian compares, edits, accepts or rejects each proposal on the Proposals page.
+              Connect an AI agent on your network — Claude Code or any MCP client — and let it hunt for what your catalogue lacks: series and missing tomes, descriptions, publishers, authors, covers. It can flag a doubtful record with a label, correct a series, or estimate what a volume is worth, following the <em>skills</em> an admin writes for it — and it cites its sources every time. It never changes your catalogue itself: on the Proposals page, a librarian compares each suggestion with what is there, edits it if needed, and accepts or rejects it.
             </p>
             <p class="mt-3 text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
-              <strong class="text-stone-900 dark:text-stone-100">In production.</strong> mybibli's own catalog was the first to try it. One afternoon, an AI agent went through the household library looking for what was missing, and came back with 352 suggestions, each with its sources. Reviewing them over a cup of tea, the librarian accepted 245: 190 books gained a description, a publisher, a year, their authors and illustrators, or a cover. Most were titles the usual library catalogs had never heard of, the kind of gaps that would otherwise have waited years for someone to fill them by hand.
+              <strong class="text-stone-900 dark:text-stone-100">Tried on a real library.</strong> One afternoon, an agent went through the author's household library and came back with 352 suggestions, each with its sources. Reviewing them over a cup of tea, the librarian accepted 245: 190 books gained a description, a publisher, a year, their authors and illustrators, or a cover. Most were titles the usual library catalogues had never heard of — gaps that would otherwise have waited years for someone to fill them by hand.
             </p>
           </article>
-          <!-- Card 8 — v1.29.0 -->
+          <!-- Card 8 — backups -->
           <article class="feature-card reveal rounded-xl p-6 sm:col-span-2 lg:col-span-3 bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800 hover:ring-indigo-300 dark:hover:ring-indigo-700 hover:shadow-lg dark:hover:shadow-indigo-900/20">
             <div class="w-10 h-10 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 flex items-center justify-center">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zm0 0v10c0 1.7 3.6 3 8 3s8-1.3 8-3V7M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
             </div>
             <h3 class="mt-4 text-lg font-semibold text-stone-900 dark:text-stone-50">Backups built in</h3>
             <p class="mt-2 text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
-              One file holds the whole library — the database and every cover. mybibli writes it when you click <em>Back up now</em>, or every hour when something changed, keeps the last day and one backup per day for two weeks, and restores any of them from the same admin tab, writing a safety backup of the current state first. A cover check finds the cover files no title owns and the titles whose cover is missing, and repairs both — but refuses when the covers folder looks unmounted. Since v1.30.0 the Trash purge takes a title&rsquo;s cover file with it.
+              One file holds your whole library — the database and every cover. mybibli writes it when you click <em>Back up now</em>, and on its own every hour if anything changed. It keeps everything from the last day plus one backup per day for two weeks — the schedule and the number of days are yours to change — and restores any of them from the same admin tab — after saving a safety backup of the current state first. A cover check finds stray cover files and titles whose cover went missing, and tidies up both.
             </p>
           </article>
         </div>
@@ -340,7 +340,7 @@
           </span>
           <h2 class="mt-4 text-3xl sm:text-4xl font-bold tracking-tight text-stone-900 dark:text-stone-50">Security that sleeps next to your front door.</h2>
           <p class="mt-4 text-stone-600 dark:text-stone-300 leading-relaxed">
-            Self-hosted means your home network. So mybibli is built defensively from day one — not as an afterthought.
+            Self-hosted means it lives on your home network, next to everything else you care about. So mybibli is built defensively from the start, not patched up afterwards.
           </p>
         </div>
         <ul class="space-y-4 reveal">
@@ -394,12 +394,12 @@
           <div class="reveal rounded-lg p-5 bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
             <div class="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">Backend</div>
             <div class="mt-1 font-semibold text-stone-900 dark:text-stone-50">Rust 2024 + Axum 0.8</div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">Compiled binary, async tokio runtime, zero-cost middleware tower stack.</p>
+            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">One compiled binary on the async tokio runtime, with a tower middleware stack.</p>
           </div>
           <div class="reveal rounded-lg p-5 bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
             <div class="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">Database</div>
             <div class="mt-1 font-semibold text-stone-900 dark:text-stone-50">MariaDB + SQLx 0.8</div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">Compile-time query checking via the offline cache. Versioned migrations checked into the repo.</p>
+            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">Typed queries, checked against a real MariaDB by ~1,100 integration tests. Versioned migrations checked into the repo.</p>
           </div>
           <div class="reveal rounded-lg p-5 bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
             <div class="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">Templates</div>
@@ -409,7 +409,7 @@
           <div class="reveal rounded-lg p-5 bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
             <div class="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">Frontend</div>
             <div class="mt-1 font-semibold text-stone-900 dark:text-stone-50">HTMX 2 + Tailwind 4</div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">No build step beyond Tailwind. Server-rendered HTML; small ES modules where the UX needs it.</p>
+            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">No build step beyond Tailwind. Server-rendered HTML; small plain JavaScript files where the UX needs it.</p>
           </div>
           <div class="reveal rounded-lg p-5 bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
             <div class="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">Auth</div>
@@ -419,7 +419,7 @@
           <div class="reveal rounded-lg p-5 bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
             <div class="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">i18n</div>
             <div class="mt-1 font-semibold text-stone-900 dark:text-stone-50">rust-i18n</div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">English + French today, key-by-key parity enforced by tests. New languages drop in as a single YAML file.</p>
+            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">English, French, German and Italian, with key-by-key parity enforced by a test. A new language is one more YAML file and a few lines of code.</p>
           </div>
           <div class="reveal rounded-lg p-5 bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
             <div class="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">Testing</div>
@@ -429,7 +429,7 @@
           <div class="reveal rounded-lg p-5 bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
             <div class="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">CI/CD</div>
             <div class="mt-1 font-semibold text-stone-900 dark:text-stone-50">GitHub Actions</div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">Rust tests + clippy + sqlx-prepare check, DB integration, Playwright E2E and wizard E2E — gated on every PR.</p>
+            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">Rust tests with clippy and the sqlx cache check, database integration, Playwright E2E and a wizard E2E lane — run on every pull request.</p>
           </div>
         </div>
       </div>
@@ -441,19 +441,19 @@
         <div class="reveal relative overflow-hidden rounded-2xl p-10 sm:p-14 bg-gradient-to-br from-indigo-600 via-indigo-700 to-pink-600 text-white shadow-xl">
           <div class="absolute inset-0 grid-pattern opacity-20" aria-hidden="true"></div>
           <div class="relative">
-            <h2 class="text-2xl sm:text-3xl font-bold">v1.30.0 is live.</h2>
+            <h2 class="text-2xl sm:text-3xl font-bold">Ready to scan your shelves?</h2>
             <p class="mt-3 text-indigo-100 max-w-2xl">
-              <strong class="text-white">v1.30.0 — closing the backlog</strong>: a maintenance release that closes issues instead of adding features. The Trash purge removes the cover files of the titles it deletes (<strong>#744</strong>); the series and location edit forms answer on the form (<strong>#743</strong>, <strong>#732</strong>); text built by the server is translated and four error messages say what to do; lowercase L-codes are read; anonymous sessions are stored only when used (<strong>#699</strong>); the log level is documented right (<strong>#552</strong>). No migration. It follows <strong class="text-white">v1.29.0 — fewer bugs, built-in backup, and daily-use fixes</strong>: mybibli now backs itself up — the whole database and every cover in one file, on demand or every hour, rotated, and restored from the admin page behind a safety backup (<strong>#657</strong>); a cover check repairs orphan and missing cover files (<strong>#658</strong>); the Health tab watches slow statements and refusals (<strong>#708</strong>). Daily use: remove a book from the wish list (<strong>#714</strong>), send a missing series tome to it (<strong>#715</strong>), describe a storage location (<strong>#716</strong>), go through the location tree with the keyboard (<strong>#700</strong>) — and fewer bugs. v1.29.0 brought four additive migrations and one new folder to mount, <code>./backups</code>: see its release notes.
+              mybibli runs as two containers — the app and a MariaDB database — on any x86-64 machine with Docker. A short setup wizard creates your admin account, and you can scan your first book a few minutes later. The quick start and the user manual walk you through it.
             </p>
             <div class="mt-6 flex flex-wrap gap-3">
-              <a href="https://github.com/guycorbaz/mybibli" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-white text-indigo-700 font-medium hover:bg-indigo-50">
-                Star on GitHub
+              <a href="https://github.com/guycorbaz/mybibli#quick-start" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-white text-indigo-700 font-medium hover:bg-indigo-50">
+                Read the quick start
+              </a>
+              <a href="https://github.com/guycorbaz/mybibli/blob/main/docs/manual/mybibli-manual-en.pdf" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-md ring-1 ring-white/40 text-white font-medium hover:bg-white/10">
+                User manual (PDF)
               </a>
               <a href="./roadmap.html" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-md ring-1 ring-white/40 text-white font-medium hover:bg-white/10">
                 See the roadmap
-              </a>
-              <a href="https://github.com/guycorbaz/mybibli/issues" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-md ring-1 ring-white/40 text-white font-medium hover:bg-white/10">
-                Browse issues
               </a>
             </div>
           </div>

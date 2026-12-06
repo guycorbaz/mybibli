@@ -52,7 +52,7 @@ Two shapes of contribution are declined by default, so that you do not discover 
 
 ## Development setup
 
-Full instructions are in the [README](README.md#development). The short version:
+The short version first; the full developer reference follows.
 
 ```bash
 # Prerequisites: Docker + Compose, rustup (the Rust version is pinned in
@@ -68,13 +68,99 @@ Checks, in the order CI runs them:
 ```bash
 cargo check                          # fast type-check
 cargo clippy -- -D warnings          # zero-warnings policy — CI fails on any warning
-SQLX_OFFLINE=true cargo test --lib   # ~1,650 unit tests, a few seconds
+SQLX_OFFLINE=true cargo test --lib   # ~1,900 unit tests, a few seconds
 cargo sqlx prepare --check --workspace -- --all-targets   # offline query cache in sync
 ```
 
-Database integration tests and the two Playwright E2E lanes are described in the README;
-each integration test gets a fresh database through
-`#[sqlx::test(migrations = "./migrations")]`.
+Database integration tests and the two Playwright E2E lanes are described below.
+
+## Developer reference
+
+### Seeded users
+
+The development and test stacks set `MYBIBLI_SEED_DEV_USERS=1`, which keeps two seeded
+accounts: `admin` / `admin` and `librarian` / `librarian`. Without that variable — every
+production install — the seed gate deletes them at boot and the first-launch wizard at
+`/setup` creates the admin. Never set it in production. `MYBIBLI_SKIP_SETUP=1` bypasses
+the wizard (strict accept-set: `1` / `true` / `TRUE`).
+
+### Build and check
+
+```bash
+cargo check                          # fast type-check
+cargo build                          # full debug build
+cargo clippy -- -D warnings          # zero-warnings policy
+```
+
+### Database integration tests
+
+Every `tests/*.rs` file is a module of one test binary, `tests/integration.rs`; a new file
+is declared there. Each test gets a fresh database.
+
+```bash
+docker compose -f tests/docker-compose.rust-test.yml up -d
+SQLX_OFFLINE=true \
+DATABASE_URL='mysql://root:root_test@localhost:3307/mybibli_rust_test' \
+cargo test --test integration                       # all of them
+# one file, by module name: append  -- find_similar::
+```
+
+### E2E tests
+
+The Playwright suite has two CI lanes:
+
+```bash
+cd tests/e2e
+
+# Lane 1 — seeded stack (most specs), MYBIBLI_SKIP_SETUP=1 baked in
+docker compose -f docker-compose.test.yml up --build -d
+npm test
+
+# Lane 2 — first-launch wizard, on a fresh database
+docker compose -f docker-compose.test.yml -f docker-compose.wizard.yml up -d --build --wait
+docker compose -f docker-compose.test.yml -f docker-compose.wizard.yml exec -T db \
+    mariadb -uroot -proot_test mybibli_test -e "DELETE FROM sessions; DELETE FROM users;"
+docker compose -f docker-compose.test.yml -f docker-compose.wizard.yml restart mybibli
+MYBIBLI_SETUP_E2E=1 npx playwright test specs/journeys/setup-wizard.spec.ts
+
+# One spec
+npx playwright test specs/journeys/<spec>.spec.ts
+```
+
+No `waitForTimeout(...)`: a CI gate refuses it — wait on DOM state instead.
+`./scripts/e2e-reset.sh` tears the E2E stack down, rebuilds it and waits until it is
+ready, when local data from earlier runs gets in the way.
+
+### Database migrations
+
+Migrations live in `migrations/`. The SQLx offline cache in `.sqlx/` is committed and must
+stay in sync:
+
+```bash
+cargo sqlx prepare                   # after any query change
+cargo sqlx prepare --check --workspace -- --all-targets
+```
+
+### Translations
+
+`locales/{en,fr,de,it}.yml` — a key must exist in all four, with the same `%{...}`
+placeholders as the English one; `locale_parity` fails the build otherwise. After adding
+or renaming keys:
+
+```bash
+touch src/lib.rs && cargo build      # the rust-i18n macro re-reads the files
+```
+
+### Reference documents
+
+- [`docs/ci-cd.md`](docs/ci-cd.md) — the CI gates, Docker Hub publishing, the release procedure.
+- [`docs/auth-threat-model.md`](docs/auth-threat-model.md) — the auth surface and its accepted posture; read it before touching CSRF, cookies or sessions.
+- [`docs/route-role-matrix.md`](docs/route-role-matrix.md) — every route with its role gate and CSRF status.
+- [`docs/permanent-delete-and-purge.md`](docs/permanent-delete-and-purge.md) — soft delete, Trash, the auto-purge.
+- [`docs/error-message-style.md`](docs/error-message-style.md) — how every error message is written.
+- [`docs/unimarc-mapping.md`](docs/unimarc-mapping.md) — the UNIMARC-aligned cataloguing fields.
+- [`docs/accessibility-audit.md`](docs/accessibility-audit.md) — the WCAG 2.2 AA audit.
+- Product and planning, under `_bmad-output/`: the [product brief](_bmad-output/planning-artifacts/product-brief-mybibli.md), [PRD](_bmad-output/planning-artifacts/prd.md), [architecture](_bmad-output/planning-artifacts/architecture.md), [UX specification](_bmad-output/planning-artifacts/ux-design-specification.md), [epics](_bmad-output/planning-artifacts/epics.md), the [sprint status](_bmad-output/implementation-artifacts/sprint-status.yaml) and one retrospective per epic.
 
 `CLAUDE.md` at the repository root carries the coding standards, the architecture
 overview, and the app's known quirks. It is long, and it is the file to read before

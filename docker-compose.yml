@@ -1,4 +1,9 @@
-# Full local stack: app + persistent MariaDB + persistent covers.
+# Production stack: the published mybibli image + persistent MariaDB + persistent covers.
+#
+# Download this file and `.env.example` (as `.env`), change the passwords in
+# `.env`, create the backups folder (`mkdir -p backups && chmod 700 backups`),
+# then `docker compose up -d`. No source tree needed (#784).
+# Working on mybibli itself? `docker-compose.dev.yml` builds from the source.
 #
 # All configuration values live in .env — nothing in this file needs editing.
 #
@@ -23,7 +28,7 @@
 
 services:
   mybibli:
-    build: .
+    image: gcorbaz/mybibli:latest
     ports:
       - "${HOST_PORT:-8080}:${PORT:-8080}"
     environment:
