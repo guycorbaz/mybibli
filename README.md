@@ -82,49 +82,14 @@ No cloud service required, no mybibli account anywhere, no telemetry. The family
 
 ## Quick start
 
-mybibli runs as two containers on any x86-64 machine with Docker — the app, from the image published on Docker Hub ([`gcorbaz/mybibli`](https://hub.docker.com/r/gcorbaz/mybibli)), and a MariaDB database. Save this as `docker-compose.yml`, replacing the two passwords:
-
-```yaml
-services:
-  mybibli:
-    image: gcorbaz/mybibli:latest
-    ports:
-      - "8080:8080"
-    environment:
-      DATABASE_URL: mysql://mybibli:change-me@db:3306/mybibli?charset=utf8mb4
-    volumes:
-      - covers:/app/covers
-      - ./backups:/app/backups
-    depends_on:
-      db:
-        condition: service_healthy
-    restart: unless-stopped
-
-  db:
-    image: mariadb:10.11
-    command: [--character-set-server=utf8mb4, --collation-server=utf8mb4_unicode_ci]
-    environment:
-      MARIADB_ROOT_PASSWORD: change-me-too
-      MARIADB_DATABASE: mybibli
-      MARIADB_USER: mybibli
-      MARIADB_PASSWORD: change-me
-    volumes:
-      - db:/var/lib/mysql
-    healthcheck:
-      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
-      interval: 10s
-      retries: 10
-    restart: unless-stopped
-
-volumes:
-  db:
-  covers:
-```
-
-Then:
+mybibli runs as two containers on any x86-64 machine with Docker — the app, from the image published on Docker Hub ([`gcorbaz/mybibli`](https://hub.docker.com/r/gcorbaz/mybibli)), and a MariaDB database:
 
 ```bash
-mkdir -p backups && chmod 700 backups   # mybibli writes its backups here, and never creates the folder
+mkdir mybibli && cd mybibli
+curl -O https://raw.githubusercontent.com/guycorbaz/mybibli/main/docker-compose.yml
+curl -o .env https://raw.githubusercontent.com/guycorbaz/mybibli/main/.env.example
+$EDITOR .env                             # change MYSQL_PASSWORD and MYSQL_ROOT_PASSWORD
+mkdir -p backups && chmod 700 backups    # mybibli writes its backups here, and never creates the folder
 docker compose up -d
 ```
 
