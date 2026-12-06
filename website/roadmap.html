@@ -4,11 +4,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Roadmap — mybibli — self-hosted library catalog</title>
-  <meta name="description" content="mybibli roadmap — current stable v1.30.0, and v2.0 'Classification, reinvented' in exploration. Full plan in ROADMAP.md." />
+  <meta name="description" content="What's next for mybibli — the ideas under consideration after v1.30.0: merging duplicates, a smarter assistant, comic shelf planning, Home Assistant, covers in the database." />
   <meta name="robots" content="index, follow" />
   <link rel="canonical" href="https://guycorbaz.github.io/mybibli/roadmap.html" />
   <meta property="og:title" content="Roadmap — mybibli" />
-  <meta property="og:description" content="mybibli release history and what's coming next — current stable v1.30.0, v2.0 'Classification, reinvented' in exploration." />
+  <meta property="og:description" content="What's next for mybibli — the ideas under consideration after v1.30.0: merging duplicates, a smarter assistant, comic shelf planning, Home Assistant, covers in the database." />
   <meta property="og:type" content="article" />
   <meta property="og:url" content="https://guycorbaz.github.io/mybibli/roadmap.html" />
   <meta property="og:image" content="https://guycorbaz.github.io/mybibli/screenshots/01-home-desktop-en.png" />
@@ -19,7 +19,7 @@
     "@context": "https://schema.org",
     "@type": "WebPage",
     "name": "mybibli Roadmap",
-    "description": "Release history and what's coming next for mybibli — current stable v1.30.0, v2.0 in exploration.",
+    "description": "What's next for mybibli — the ideas under consideration after v1.30.0: merging duplicates, a smarter assistant, comic shelf planning, Home Assistant, covers in the database.",
     "url": "https://guycorbaz.github.io/mybibli/roadmap.html",
     "inLanguage": "en",
     "isPartOf": {
@@ -97,499 +97,64 @@
   </header>
 
   <main id="main">
-
     <!-- ===================== HERO ===================== -->
     <section class="relative isolate overflow-hidden">
       <div class="absolute inset-0 grid-pattern opacity-50" aria-hidden="true"></div>
       <div class="absolute inset-0 hero-gradient" aria-hidden="true"></div>
       <div class="relative max-w-4xl mx-auto px-4 sm:px-6 pt-16 pb-12">
-        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-600/10 dark:bg-indigo-400/10 ring-1 ring-indigo-600/20 dark:ring-indigo-400/30 text-indigo-700 dark:text-indigo-300 text-xs font-medium">
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-600/10 dark:bg-indigo-400/10 ring-1 ring-indigo-600/20 dark:ring-indigo-400/20 text-sm font-medium text-indigo-700 dark:text-indigo-300">
           Roadmap
         </span>
-        <h1 class="mt-5 text-4xl sm:text-5xl font-bold tracking-tight text-stone-900 dark:text-stone-50">Shipped, and shipping next.</h1>
+        <h1 class="mt-5 text-4xl sm:text-5xl font-bold tracking-tight text-stone-900 dark:text-stone-50">What’s next for mybibli.</h1>
         <p class="mt-5 text-lg text-stone-600 dark:text-stone-300 leading-relaxed">
-          mybibli reached v1.0 after ten epics of foundational work, and is in production on the household NAS that drove the project. Beyond v1, every release is a focused theme — see <a href="#whats-next" class="underline decoration-stone-400 hover:decoration-indigo-500">what's coming next</a>, or scroll down for <a href="#shipped" class="underline decoration-stone-400 hover:decoration-indigo-500">what already shipped</a>. Pre-built Docker images on Docker Hub; everything tracked openly as GitHub issues.
+          mybibli v1.30.0 runs a real household library every day — more than a thousand volumes catalogued so far. These are the ideas on the table for what comes next. Nothing here has a date: real use decides what ships first.
         </p>
-
-        <!-- Progress bar -->
-        <div class="mt-8" aria-label="Overall progress">
-          <div class="flex items-center justify-between text-sm font-medium">
-            <span class="text-stone-600 dark:text-stone-300">v1 scope</span>
-            <span class="text-stone-900 dark:text-stone-100">100%</span>
-          </div>
-          <div class="mt-2 h-2.5 rounded-full bg-stone-200 dark:bg-stone-800 overflow-hidden">
-            <div class="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-500" style="width: 100%"></div>
-          </div>
-          <p class="mt-2 text-xs text-stone-500 dark:text-stone-400">Source of truth: <code class="font-mono">_bmad-output/implementation-artifacts/sprint-status.yaml</code> in the repo.</p>
-        </div>
+        <p class="mt-4 text-sm text-stone-500 dark:text-stone-400">
+          Looking for what each version brought? See the <a href="https://github.com/guycorbaz/mybibli/releases" class="underline decoration-stone-400 hover:decoration-indigo-500">release notes</a>.
+        </p>
       </div>
     </section>
 
-    <!-- ===================== WHAT'S NEXT ===================== -->
+    <!-- ===================== IDEAS ===================== -->
     <section id="whats-next" class="py-12 sm:py-16 bg-stone-100/60 dark:bg-stone-900/40 border-y border-stone-200 dark:border-stone-800">
-      <div class="max-w-4xl mx-auto px-4 sm:px-6">
-        <div class="reveal mb-10">
-          <span class="text-xs uppercase tracking-wide font-semibold text-indigo-700 dark:text-indigo-300">What's next</span>
-          <h2 class="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-stone-900 dark:text-stone-50">Coming up.</h2>
-          <p class="mt-3 text-stone-600 dark:text-stone-300">
-            Planned releases, in roughly the order they will ship. Themes are stable, dates are not — mybibli is a side-project and ships when ready. Each version is bundled around one coherent user benefit. The full plan, including the tech-debt parking lot, lives in <a href="https://github.com/guycorbaz/mybibli/blob/main/ROADMAP.md" class="underline decoration-stone-400 hover:decoration-indigo-500">ROADMAP.md</a>.
-          </p>
-        </div>
-
-        <ol class="relative border-l-2 border-dashed border-indigo-300 dark:border-indigo-800 ml-3 sm:ml-4 space-y-10">
-
-          <!-- Polish & community CRs — no themed-minor slot yet -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-stone-50 dark:bg-stone-950 ring-2 ring-indigo-400 dark:ring-indigo-500" aria-hidden="true"></span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-indigo-600 dark:text-indigo-400">Backlog</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">Polish &amp; community CRs</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-stone-200 dark:bg-stone-800 text-stone-700 dark:text-stone-300">Unscheduled</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">
-              The originally-planned v1.1–v1.7 build is complete and v1.8 closed out the themed minors. mybibli is now in <strong>GH-issue-driven polish mode</strong>: v1.9.0 was the first issue-driven feature minor (saved custom searches over the home filter/sort surface, per-provider metadata-timeout overrides in the admin System tab, the admin log-level form’s stale-version 409 fixed, and HTTP transport-crate debug chatter capped), followed by v1.10.0 — a 30-second undo of the last scan action (#9) — then v1.11.0, a four-issue bundle straight from a production-log review (persistent session cookie + configurable timeout <a href="https://github.com/guycorbaz/mybibli/issues/418" class="underline decoration-stone-400 hover:decoration-indigo-500">#418</a>, bulk cover-refetch pacing/back-off/summary <a href="https://github.com/guycorbaz/mybibli/issues/419" class="underline decoration-stone-400 hover:decoration-indigo-500">#419</a>, auto-purge unblocked <a href="https://github.com/guycorbaz/mybibli/issues/416" class="underline decoration-stone-400 hover:decoration-indigo-500">#416</a>, log-noise fix <a href="https://github.com/guycorbaz/mybibli/issues/417" class="underline decoration-stone-400 hover:decoration-indigo-500">#417</a>) — then v1.12.0 (same day): BnF Couvertures + Inventaire.io cover sources (<a href="https://github.com/guycorbaz/mybibli/issues/427" class="underline decoration-stone-400 hover:decoration-indigo-500">#427</a>) and the highest-used-label helper for printing sheets (<a href="https://github.com/guycorbaz/mybibli/issues/428" class="underline decoration-stone-400 hover:decoration-indigo-500">#428</a>) — then v1.13.0 (2026-07-24): six UNIMARC-aligned cataloging fields captured from the BnF at scan time — then v1.14.0 (2026-07-28): three scan-flow fixes (volume labels attaching to the previous title <a href="https://github.com/guycorbaz/mybibli/issues/440" class="underline decoration-stone-400 hover:decoration-indigo-500">#440</a>, a misleading not-found on a deleted active title <a href="https://github.com/guycorbaz/mybibli/issues/441" class="underline decoration-stone-400 hover:decoration-indigo-500">#441</a>, labels locked after deletion <a href="https://github.com/guycorbaz/mybibli/issues/442" class="underline decoration-stone-400 hover:decoration-indigo-500">#442</a>) plus Library of Congress MARC 21 records filling the UNIMARC fields for English-language books <a href="https://github.com/guycorbaz/mybibli/issues/439" class="underline decoration-stone-400 hover:decoration-indigo-500">#439</a>. Then v1.15.0 (2026-08-13), a four-issue bundle from an August production-log review: titles now record and show which library described them (<a href="https://github.com/guycorbaz/mybibli/issues/202" class="underline decoration-stone-400 hover:decoration-indigo-500">#202</a>), faint secondary text raised above the AA contrast floor (<a href="https://github.com/guycorbaz/mybibli/issues/424" class="underline decoration-stone-400 hover:decoration-indigo-500">#424</a>), a third retry tier so bulk metadata runs stop abandoning throttled titles (<a href="https://github.com/guycorbaz/mybibli/issues/419" class="underline decoration-stone-400 hover:decoration-indigo-500">#419</a>), and a shorter build commit in the startup log (<a href="https://github.com/guycorbaz/mybibli/issues/449" class="underline decoration-stone-400 hover:decoration-indigo-500">#449</a>); one additive migration. Then v1.16.0 (2026-08-17): K10plus, the German union catalogue, joins the metadata chain and becomes its leading source of bibliographic detail — 45 titles completed against the Library of Congress's 29 (<a href="https://github.com/guycorbaz/mybibli/issues/450" class="underline decoration-stone-400 hover:decoration-indigo-500">#450</a>); a locked-out administrator can be reset from a single startup variable (<a href="https://github.com/guycorbaz/mybibli/issues/459" class="underline decoration-stone-400 hover:decoration-indigo-500">#459</a>); shelf-location codes stop proposing a number a deleted location still holds (<a href="https://github.com/guycorbaz/mybibli/issues/457" class="underline decoration-stone-400 hover:decoration-indigo-500">#457</a>); and four flaky end-to-end tests were fixed at the source (<a href="https://github.com/guycorbaz/mybibli/issues/458" class="underline decoration-stone-400 hover:decoration-indigo-500">#458</a>); no migration. Then v1.17.0 (2026-08-18): a metadata lookup that finds nothing now names which of three things happened — nobody holds the book, a source was too busy, or a source was never asked for want of an access key (<a href="https://github.com/guycorbaz/mybibli/issues/202" class="underline decoration-stone-400 hover:decoration-indigo-500">#202</a>) — and the edit form groups genre with the Dewey code under Classification, stating which of the two a lookup may overwrite (<a href="https://github.com/guycorbaz/mybibli/issues/206" class="underline decoration-stone-400 hover:decoration-indigo-500">#206</a>); no migration. Then v1.18.0 (2026-08-18): management labels (<a href="https://github.com/guycorbaz/mybibli/issues/443" class="underline decoration-stone-400 hover:decoration-indigo-500">#443</a>) — define your own vocabulary once and put any of it on a title or on a single copy, then find everything carrying a label from a page of its own; labels stay internal to the library. One automatic migration, and the navigation bar now switches to its menu below 1024px rather than 768px. Superseded detail on v1.13.0: six UNIMARC-aligned cataloging fields captured from the BnF at scan time and shown on the title page, with a Health-tab backfill action for existing catalogs (<a href="https://github.com/guycorbaz/mybibli/issues/389" class="underline decoration-stone-400 hover:decoration-indigo-500">#389</a>) and a per-title cataloging log summary (<a href="https://github.com/guycorbaz/mybibli/issues/434" class="underline decoration-stone-400 hover:decoration-indigo-500">#434</a>); record import/export was dropped in August 2026 — SIGB record exchange makes no sense for a household library. Then v1.19.0 (2026-09-11) : the three change requests of a security review run against the 1.18.0 code, with no migration to run — the Trash panel's Restore button reaches a route that exists, after seventeen releases in which clicking it did nothing at all (<a href="https://github.com/guycorbaz/mybibli/issues/478" class="underline decoration-stone-400 hover:decoration-indigo-500">#478</a>) ; the development accounts a fresh install ships with are deleted outright at first boot instead of resting in the Trash with their published passwords (<a href="https://github.com/guycorbaz/mybibli/issues/480" class="underline decoration-stone-400 hover:decoration-indigo-500">#480</a>) ; and a cover decode runs under a fixed allocation budget, so an image that is small on the wire and enormous once decoded is refused rather than taking the container down (<a href="https://github.com/guycorbaz/mybibli/issues/479" class="underline decoration-stone-400 hover:decoration-indigo-500">#479</a>). Then v1.20.0 (2026-09-23): the admin Health tab shows the last volume number and the last shelf number in use, each with the next free number, so a new sheet of barcode labels starts right after the occupied range — trashed items still count, so a printed sticker is never reissued (<a href="https://github.com/guycorbaz/mybibli/issues/489" class="underline decoration-stone-400 hover:decoration-indigo-500">#489</a>); no migration. Then v1.20.1 (2026-10-27), the planned intermediate release of epic 11: an ISBN-10 scanned or searched is recognised and converted to its ISBN-13 (<a href="https://github.com/guycorbaz/mybibli/issues/497" class="underline decoration-stone-400 hover:decoration-indigo-500">#497</a>); the Library of Congress answers again, read through its SRU service now that its JSON search sits behind a bot challenge — reached over plain HTTP on port 210 (<a href="https://github.com/guycorbaz/mybibli/issues/495" class="underline decoration-stone-400 hover:decoration-indigo-500">#495</a>); and the <em>Recent additions</em> triangle turns when the section is open (<a href="https://github.com/guycorbaz/mybibli/issues/494" class="underline decoration-stone-400 hover:decoration-indigo-500">#494</a>); no migration. v1.21.0 (2026-10-29) closes epic 11 (<a href="https://github.com/guycorbaz/mybibli/issues/493" class="underline decoration-stone-400 hover:decoration-indigo-500">#493</a>): a built-in MCP server lets an AI agent on the local network read the catalog and propose series, missing tomes, metadata and covers, citing its sources, while a librarian compares, edits, accepts or rejects each proposal on a new Proposals page; series can name their expected tomes, one click from the wish list; and the navigation bar stays at the top as you scroll (<a href="https://github.com/guycorbaz/mybibli/issues/496" class="underline decoration-stone-400 hover:decoration-indigo-500">#496</a>); six additive migrations. Then v1.22.0 (2026-11-01) closed epic 12 — proposals after a first real use: any review order with per-field staleness (<a href="https://github.com/guycorbaz/mybibli/issues/542" class="underline decoration-stone-400 hover:decoration-indigo-500">#542</a>), rejections by field and by image (<a href="https://github.com/guycorbaz/mybibli/issues/535" class="underline decoration-stone-400 hover:decoration-indigo-500">#535</a>), the agent told where mybibli already searched (<a href="https://github.com/guycorbaz/mybibli/issues/560" class="underline decoration-stone-400 hover:decoration-indigo-500">#560</a>), title corrections (<a href="https://github.com/guycorbaz/mybibli/issues/563" class="underline decoration-stone-400 hover:decoration-indigo-500">#563</a>), a readable proposals list (<a href="https://github.com/guycorbaz/mybibli/issues/561" class="underline decoration-stone-400 hover:decoration-indigo-500">#561</a>), ISBNs typed with hyphens (<a href="https://github.com/guycorbaz/mybibli/issues/502" class="underline decoration-stone-400 hover:decoration-indigo-500">#502</a>) and truncated JPEG covers refused (<a href="https://github.com/guycorbaz/mybibli/issues/558" class="underline decoration-stone-400 hover:decoration-indigo-500">#558</a>); no migration. Then v1.23.0 (2026-11-04) closed epic 13 — cataloguing for real, planned from a first mass entry session of some 260 volumes: a pile scans without surprises (<a href="https://github.com/guycorbaz/mybibli/issues/574" class="underline decoration-stone-400 hover:decoration-indigo-500">#574</a>, <a href="https://github.com/guycorbaz/mybibli/issues/585" class="underline decoration-stone-400 hover:decoration-indigo-500">#585</a>), throttled lookups retried in the background (<a href="https://github.com/guycorbaz/mybibli/issues/583" class="underline decoration-stone-400 hover:decoration-indigo-500">#583</a>), ISBN-10s stored as UPC and HTML descriptions repaired (<a href="https://github.com/guycorbaz/mybibli/issues/584" class="underline decoration-stone-400 hover:decoration-indigo-500">#584</a>, <a href="https://github.com/guycorbaz/mybibli/issues/578" class="underline decoration-stone-400 hover:decoration-indigo-500">#578</a>), a volume moved to another title (<a href="https://github.com/guycorbaz/mybibli/issues/580" class="underline decoration-stone-400 hover:decoration-indigo-500">#580</a>), dates added with an <em>Added since</em> filter (<a href="https://github.com/guycorbaz/mybibli/issues/586" class="underline decoration-stone-400 hover:decoration-indigo-500">#586</a>), tome numbers shown and edited in place (<a href="https://github.com/guycorbaz/mybibli/issues/579" class="underline decoration-stone-400 hover:decoration-indigo-500">#579</a>), full location paths, every series in the selector and <em>Recent additions</em> as a table (<a href="https://github.com/guycorbaz/mybibli/issues/582" class="underline decoration-stone-400 hover:decoration-indigo-500">#582</a>, <a href="https://github.com/guycorbaz/mybibli/issues/576" class="underline decoration-stone-400 hover:decoration-indigo-500">#576</a>, <a href="https://github.com/guycorbaz/mybibli/issues/577" class="underline decoration-stone-400 hover:decoration-indigo-500">#577</a>), and an agent that proposes a management label on a doubtful record, with 14 MCP tools (<a href="https://github.com/guycorbaz/mybibli/issues/581" class="underline decoration-stone-400 hover:decoration-indigo-500">#581</a>, <a href="https://github.com/guycorbaz/mybibli/issues/588" class="underline decoration-stone-400 hover:decoration-indigo-500">#588</a>); five additive migrations. Then v1.24.0 (2026-11-04), which closes epic 14 — the sidebar (<a href="https://github.com/guycorbaz/mybibli/issues/547" class="underline decoration-stone-400 hover:decoration-indigo-500">#547</a>): the top navigation bar gives way to a collapsible sidebar on screens from 1024px and a drawer below, a Home entry heads the navigation, and the theme toggle really switches the whole interface between light and dark; no migration. Then v1.25.0 (2026-11-05) closed epic 15 — the agent's next tasks: dates follow an instance time zone (<a href="https://github.com/guycorbaz/mybibli/issues/602" class="underline decoration-stone-400 hover:decoration-indigo-500">#602</a>), an admin writes <em>skills</em> the agent reads (<a href="https://github.com/guycorbaz/mybibli/issues/614" class="underline decoration-stone-400 hover:decoration-indigo-500">#614</a>), and the agent proposes series corrections (<a href="https://github.com/guycorbaz/mybibli/issues/590" class="underline decoration-stone-400 hover:decoration-indigo-500">#590</a>) and volume values, with the coverage of the estimates on the value page (<a href="https://github.com/guycorbaz/mybibli/issues/564" class="underline decoration-stone-400 hover:decoration-indigo-500">#564</a>); 18 MCP tools, four additive migrations. v1.26.0, v1.27.0 and v1.28.0 followed (what real use showed, everyday entry, maintenance), then the v1.28.1 patch, then v1.29.0 (2026-11-27), which closed epics 19 and 20: built-in backup and restore of the database and the covers, a cover check, production watching, fewer bugs, and daily-use fixes for the wish list, series and locations; four additive migrations. The latest is v1.30.0 (2026-12-06), which closes epic 21 — closing the backlog: the Trash purge removes cover files, forms answer on the form, text built by the server is translated; no migration. New CRs are queued here until a coherent theme emerges or enough land to bundle into the next minor; patches ship independently for production bugs. The full release-by-release history lives in <a href="https://github.com/guycorbaz/mybibli/blob/main/ROADMAP.md" class="underline decoration-stone-400 hover:decoration-indigo-500">ROADMAP.md</a> and on the <a href="https://github.com/guycorbaz/mybibli/releases" class="underline decoration-stone-400 hover:decoration-indigo-500">GitHub releases page</a>.
-            </p>
-            <ul class="mt-2 text-sm text-stone-600 dark:text-stone-400 list-disc list-inside space-y-1">
-              <li>Next — the major dependency upgrades (sqlx 0.9 first), and htmx 4 around February 2027.</li>
-              <li>Candidates: storing covers in the database (<a href="https://github.com/guycorbaz/mybibli/issues/749" class="underline decoration-stone-400 hover:decoration-indigo-500">#749</a>); a shelving plan for comics (<a href="https://github.com/guycorbaz/mybibli/issues/655" class="underline decoration-stone-400 hover:decoration-indigo-500">#655</a>); agent requests — more proposable fields (<a href="https://github.com/guycorbaz/mybibli/issues/589" class="underline decoration-stone-400 hover:decoration-indigo-500">#589</a>), merging duplicates (<a href="https://github.com/guycorbaz/mybibli/issues/591" class="underline decoration-stone-400 hover:decoration-indigo-500">#591</a>).</li>
-              <li>Later: a base-path setting for running behind a reverse proxy under a sub-path (<a href="https://github.com/guycorbaz/mybibli/issues/492" class="underline decoration-stone-400 hover:decoration-indigo-500">#492</a>).</li>
-            </ul>
-            <p class="mt-3 text-xs text-stone-500 dark:text-stone-400">
-              Full list lives in
-              <a href="https://github.com/guycorbaz/mybibli/blob/main/ROADMAP.md" class="underline decoration-stone-400 hover:decoration-indigo-500">ROADMAP.md</a>'s parking lot.
-            </p>
-          </li>
-
-          <!-- v2.0.0 candidate -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-stone-50 dark:bg-stone-950 ring-2 ring-indigo-400 dark:ring-indigo-500" aria-hidden="true"></span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-indigo-600 dark:text-indigo-400">v2.0 candidate</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">Classification, reinvented</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-stone-200 dark:bg-stone-800 text-stone-700 dark:text-stone-300">Exploring</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">
-              Today the "genre" field tries to be two things at once: the catalog source's idea of a section, and the owner's manual classification. v2 candidate splits them — keep Dewey for the standards-based axis, treat genre as a free-form owner-side label, and stop the auto-fetch from ever touching either.
-            </p>
-            <ul class="mt-2 text-sm text-stone-600 dark:text-stone-400 list-disc list-inside space-y-1">
-              <li>Splits a longstanding entanglement that surfaced in v1.1.8's <code class="font-mono text-xs">genre_id</code> fix.</li>
-              <li>Will land on a minor version if a backwards-compatible path is found, on v2.0 otherwise.</li>
-            </ul>
-            <p class="mt-3 text-xs text-stone-500 dark:text-stone-400">
-              Tracked on GitHub:
-              <a href="https://github.com/guycorbaz/mybibli/issues/206" class="underline decoration-stone-400 hover:decoration-indigo-500">#206</a>
-            </p>
-          </li>
-
-        </ol>
-      </div>
-    </section>
-
-    <!-- ===================== TIMELINE ===================== -->
-    <section id="shipped" class="py-12 sm:py-16">
-      <div class="max-w-4xl mx-auto px-4 sm:px-6">
-        <div class="reveal mb-10">
-          <span class="text-xs uppercase tracking-wide font-semibold text-emerald-700 dark:text-emerald-400">Shipped</span>
-          <h2 class="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-stone-900 dark:text-stone-50">The twenty-one epics</h2>
-          <p class="mt-3 text-stone-600 dark:text-stone-300">Each one ships behind a draft PR per story, gated by green CI. Each one ends with a retrospective.</p>
-        </div>
-
-        <ol class="relative border-l-2 border-stone-200 dark:border-stone-800 ml-3 sm:ml-4 space-y-10">
-
-          <!-- Epic 1 -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-stone-50 dark:ring-stone-950" aria-hidden="true"></span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-stone-500 dark:text-stone-400">Epic 1</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">Catalog my first book</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300">✓ Done</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">Project skeleton, scan field, title CRUD with ISBN scanning, volume management, contributor management, search, async metadata fetch, login. The foundation.</p>
-          </li>
-
-          <!-- Epic 2 -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-stone-50 dark:ring-stone-950" aria-hidden="true"></span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-stone-500 dark:text-stone-400">Epic 2</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">I know where my books are</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300">✓ Done</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">Configurable storage-location hierarchy, scan-to-shelve workflow, browse a shelf's contents, contextual guidance.</p>
-          </li>
-
-          <!-- Epic 3 -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-stone-50 dark:ring-stone-950" aria-hidden="true"></span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-stone-500 dark:text-stone-400">Epic 3</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">All my media types</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300">✓ Done</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">Provider chain (BnF / Google Books / Open Library / Library of Congress / MusicBrainz / OMDb / TMDb / BDGest), media-type-aware scanning, cover image management, metadata editing and re-download.</p>
-          </li>
-
-          <!-- Epic 4 -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-stone-50 dark:ring-stone-950" aria-hidden="true"></span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-stone-500 dark:text-stone-400">Epic 4</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">I manage my loans</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300">✓ Done</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">Borrower CRUD &amp; search, loan registration with validation, loan return with automatic location restoration, per-borrower history.</p>
-          </li>
-
-          <!-- Epic 5 -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-stone-50 dark:ring-stone-950" aria-hidden="true"></span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-stone-500 dark:text-stone-400">Epic 5</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">My series &amp; my collection</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300">✓ Done</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">E2E test stabilization, contributor deletion guard, series CRUD, title/series assignment with gap detection, BD multi-position omnibus support, browse list/grid toggle, similar titles, Dewey codes.</p>
-          </li>
-
-          <!-- Epic 6 -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-stone-50 dark:ring-stone-950" aria-hidden="true"></span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-stone-500 dark:text-stone-400">Epic 6</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">CI/CD pipeline &amp; reliability</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300">✓ Done</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">GitHub Actions pipeline, seeded librarian + login-as for parallel-safe E2E, manually-edited-fields race fix, cleanup of <code class="font-mono text-xs">waitForTimeout</code> with a CI grep gate.</p>
-          </li>
-
-          <!-- Epic 7 -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-stone-50 dark:ring-stone-950" aria-hidden="true"></span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-stone-500 dark:text-stone-400">Epic 7</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">Multi-role access &amp; security</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300">✓ Done</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">Anonymous browsing with role gating, session inactivity timeout with keep-alive toast, language toggle (FR/EN), strict Content Security Policy headers, scanner-guard modal interception.</p>
-          </li>
-
-          <!-- Epic 8 -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-stone-50 dark:ring-stone-950" aria-hidden="true"></span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-stone-500 dark:text-stone-400">Epic 8</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">Administration &amp; configuration</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300">✓ Done</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">Admin shell with health tab, CSRF synchronizer-token middleware, user administration, reference-data management, system settings, trash view + restore, permanent delete + auto-purge, first-launch setup wizard.</p>
-          </li>
-
-          <!-- Epic 9 (done) -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-stone-50 dark:ring-stone-950" aria-hidden="true"></span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-stone-500 dark:text-stone-400">Epic 9</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">UX polish &amp; accessibility</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300">✓ Done</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">Dashboard indicators, modal-based confirmations replacing <code class="font-mono text-xs">hx-confirm</code>, status messages and empty states, connection-lost overlay, navbar polish, contextual help tooltips, keyboard shortcuts, responsive layouts, and a final WCAG 2.2 AA audit.</p>
-          </li>
-
-          <!-- Epic 10 (done) -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-stone-50 dark:ring-stone-950" aria-hidden="true"></span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-stone-500 dark:text-stone-400">Epic 10</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">Mobile UX &amp; sécurité closeout</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300">✓ Done</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">Auth threat model documented end-to-end, CSRF rejection UX (server-rendered &quot;session expired&quot; feedback), mobile DataTable card mode + admin tabs <code class="font-mono text-xs">&lt;select&gt;</code> dropdown (dual-surface pattern), axe-core extended to every entity-detail route. Closeout epic — every story grounded in a GitHub issue from the post-Epic-9 review pass, no new feature surface.</p>
-          </li>
-
-          <!-- Epic 11 (done) -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-stone-50 dark:ring-stone-950" aria-hidden="true"></span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-stone-500 dark:text-stone-400">Epic 11</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">An AI assistant proposes, the librarian decides</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300">✓ Done</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">A built-in MCP server (<code class="font-mono text-xs">/api/mcp</code>, twelve tools, a dedicated <em>propose</em> API key) through which an AI agent proposes series, missing tomes, metadata and covers with their sources; a Proposals page where the librarian compares, edits, accepts or rejects; expected tomes; the sticky navigation bar. Led by three production fixes shipped as v1.20.1, closed by v1.21.0.</p>
-          </li>
-
-          <!-- Epic 12 (done) -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-stone-50 dark:ring-stone-950" aria-hidden="true"></span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-stone-500 dark:text-stone-400">Epic 12</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">Proposals, after a first real use</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300">✓ Done</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">Planned from the first production agent session (352 proposals, 245 accepted, 190 titles improved): proposals reviewed in any order (staleness per field), rejections by field and by image, the agent told where mybibli already searched, title corrections, a proposals list that leads to each proposal, hyphenated ISBNs, truncated covers refused. Closed by v1.22.0.</p>
-          </li>
-
-          <!-- Epic 13 (done) -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-stone-50 dark:ring-stone-950" aria-hidden="true"></span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-stone-500 dark:text-stone-400">Epic 13</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">Cataloguing for real</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300">✓ Done</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">Planned from a first mass entry session (about 260 volumes in three days), its production logs and an agent session on the comics: scanning a pile without surprises, throttled lookups retried, ISBN-10s and HTML descriptions repaired, a volume moved to another title, dates added, tome numbers, full location paths, and label proposals from the agent (14 MCP tools). Closed by v1.23.0.</p>
-          </li>
-
-          <!-- Epic 14 (done) -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-stone-50 dark:ring-stone-950" aria-hidden="true"></span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-stone-500 dark:text-stone-400">Epic 14</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">The sidebar</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300">✓ Done</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">The top navigation bar no longer fitted an admin's entries in French or German: a sidebar on screens from 1024px, grouped by role and collapsible to a column of icons, a drawer on phones and tablets that ignores a scanner's read while open, a Home entry, and a theme toggle that really switches light and dark. Closed by v1.24.0.</p>
-          </li>
-
-          <!-- Epic 21 (done) -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-stone-50 dark:ring-stone-950" aria-hidden="true"></span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-stone-500 dark:text-stone-400">Epic 21</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">Closing the backlog</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300">✓ Done</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">One epic spent closing issues rather than adding features: the Trash purge removes cover files, the series and location forms answer on the form, text built by the server is translated, lowercase L-codes, anonymous sessions stored only when used, the log level documented right, and a sturdier test suite. Closed by v1.30.0.</p>
-          </li>
-
-          <!-- Epic 20 (done) -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-stone-50 dark:ring-stone-950" aria-hidden="true"></span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-stone-500 dark:text-stone-400">Epic 20</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">Daily-use fixes for the wish list, series and locations</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300">✓ Done</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">Remove a book from the wish list, send a missing series tome to it, a series total that respects the expected tomes, a description for a storage location, and a location tree gone through with the keyboard. Released with epic 19 as v1.29.0.</p>
-          </li>
-
-          <!-- Epic 19 (done) -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-stone-50 dark:ring-stone-950" aria-hidden="true"></span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-stone-500 dark:text-stone-400">Epic 19</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">Fewer bugs, and built-in backup</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300">✓ Done</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">mybibli backs itself up — the whole database and every cover in one file, on demand or on a schedule, rotated, and restored from the admin page behind a safety backup; a cover check that repairs orphan and missing covers; production watching on the Health tab; simultaneous adds made safe and messages users missed made visible. Released as v1.29.0.</p>
-          </li>
-
-          <!-- Epic 18 (done) -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-stone-50 dark:ring-stone-950" aria-hidden="true"></span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-stone-500 dark:text-stone-400">Epic 18</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">Maintenance</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300">✓ Done</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">No new feature: every failed action now explains itself, the series API returns every series, the sidebar's Proposals entry is named as it reads, dependencies are up to date and the image is built from pinned versions. Released as v1.28.0; v1.28.1 followed with two production fixes.</p>
-          </li>
-
-          <!-- Epic 17 (done) -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-stone-50 dark:ring-stone-950" aria-hidden="true"></span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-stone-500 dark:text-stone-400">Epic 17</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">Everyday entry</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300">✓ Done</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">A volume added from its title page, V-codes in any case, one ISBN rule for every form with a one-time repair of the stored ISBNs, typed barcodes checked like scanned ones, a title found by its number, and default skills for the agent. Released as v1.27.0.</p>
-          </li>
-
-          <!-- Epic 16 (done) -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-stone-50 dark:ring-stone-950" aria-hidden="true"></span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-stone-500 dark:text-stone-400">Epic 16</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">What real use showed</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300">✓ Done</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">A volume's amounts on its page, purchase prices proposed by the agent, covers sent as files, a warning on a scanned code that looks wrong, and quieter nights in the logs. Released as v1.26.0.</p>
-          </li>
-
-          <!-- Epic 15 (done) -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[9px] top-1.5 w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-stone-50 dark:ring-stone-950" aria-hidden="true"></span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-stone-500 dark:text-stone-400">Epic 15</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">The agent's next tasks</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300">✓ Done</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">Dates and day boundaries in the library's own time zone, <em>skills</em> an admin writes for the AI agent (served as MCP prompts), series corrections proposed by the agent — name, open or closed, total, expected tomes that do not exist — and volume values, with the coverage of the estimates overall, per genre and per series on the value page. Closed by v1.25.0.</p>
-          </li>
-
-          <!-- v1 milestone (shipped, in production) -->
-          <li class="reveal pl-6 sm:pl-8 relative">
-            <span class="absolute -left-[11px] top-1 w-5 h-5 rounded-md bg-emerald-500 ring-4 ring-stone-50 dark:ring-stone-950 flex items-center justify-center" aria-hidden="true">
-              <svg class="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg>
-            </span>
-            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="text-xs uppercase tracking-wide font-semibold text-emerald-600 dark:text-emerald-400">Milestone</span>
-              <h3 class="text-lg font-semibold text-stone-900 dark:text-stone-50">v1.1 → v1.12 — the production line</h3>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300">✓ Live</span>
-            </div>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400">mybibli has been live on the household NAS that drove the project since v1.1.1 (2026-05-14). Seven themed minors (v1.2 "See what you own, find it faster" → v1.8 "Covers, honestly") delivered the original feature roadmap — browse &amp; find, wishlist, the JSON HTTP API, valuation &amp; stats, catalog hygiene, German/Italian locales + runtime logging, honest cover handling — each followed by a production-driven patch train. The current release is <strong class="text-stone-900 dark:text-stone-100">v1.30.0</strong> — closing the backlog: the Trash purge removes the cover files of the titles it deletes, the series and location edit forms answer on the form, text built by the server is translated, lowercase L-codes are read, anonymous sessions are stored only when used, and the log level is documented right (<a href="https://github.com/guycorbaz/mybibli/issues/744" class="underline decoration-stone-400 hover:decoration-indigo-500">#744</a>, <a href="https://github.com/guycorbaz/mybibli/issues/743" class="underline decoration-stone-400 hover:decoration-indigo-500">#743</a>, <a href="https://github.com/guycorbaz/mybibli/issues/732" class="underline decoration-stone-400 hover:decoration-indigo-500">#732</a>, <a href="https://github.com/guycorbaz/mybibli/issues/737" class="underline decoration-stone-400 hover:decoration-indigo-500">#737</a>, <a href="https://github.com/guycorbaz/mybibli/issues/699" class="underline decoration-stone-400 hover:decoration-indigo-500">#699</a>, <a href="https://github.com/guycorbaz/mybibli/issues/552" class="underline decoration-stone-400 hover:decoration-indigo-500">#552</a>); no migration. It follows v1.29.0 — fewer bugs, built-in backup, and daily-use fixes: backups of the database and the covers written on demand or on a schedule, rotated and restored from the admin page, a cover check, production watching, Remove on the wish list, a missing tome sent to it, a description for a location (<a href="https://github.com/guycorbaz/mybibli/issues/657" class="underline decoration-stone-400 hover:decoration-indigo-500">#657</a>, <a href="https://github.com/guycorbaz/mybibli/issues/658" class="underline decoration-stone-400 hover:decoration-indigo-500">#658</a>, <a href="https://github.com/guycorbaz/mybibli/issues/708" class="underline decoration-stone-400 hover:decoration-indigo-500">#708</a>, <a href="https://github.com/guycorbaz/mybibli/issues/714" class="underline decoration-stone-400 hover:decoration-indigo-500">#714</a>, <a href="https://github.com/guycorbaz/mybibli/issues/715" class="underline decoration-stone-400 hover:decoration-indigo-500">#715</a>, <a href="https://github.com/guycorbaz/mybibli/issues/716" class="underline decoration-stone-400 hover:decoration-indigo-500">#716</a>); four additive migrations and one new folder to mount. It follows v1.28.1 — two production fixes (<a href="https://github.com/guycorbaz/mybibli/issues/695" class="underline decoration-stone-400 hover:decoration-indigo-500">#695</a>, <a href="https://github.com/guycorbaz/mybibli/issues/696" class="underline decoration-stone-400 hover:decoration-indigo-500">#696</a>) on v1.28.0 — maintenance: every failed action explains itself, the series API returns every series, dependencies pinned; it follows v1.27.0 — everyday entry: a volume added from its title page, one ISBN rule for every form, typed barcodes checked like scanned ones, a title found by its number and default skills for the agent; it follows v1.26.0 — what real use showed: a volume's amounts on its page, purchase prices proposed by the agent, covers sent as files and a warning on a code that looks wrong, itself after v1.25.0 — the agent's next tasks: an instance time zone, skills for the agent, series and value proposals, and the coverage of the value estimates (<a href="https://github.com/guycorbaz/mybibli/issues/602" class="underline decoration-stone-400 hover:decoration-indigo-500">#602</a>, <a href="https://github.com/guycorbaz/mybibli/issues/614" class="underline decoration-stone-400 hover:decoration-indigo-500">#614</a>, <a href="https://github.com/guycorbaz/mybibli/issues/590" class="underline decoration-stone-400 hover:decoration-indigo-500">#590</a>, <a href="https://github.com/guycorbaz/mybibli/issues/564" class="underline decoration-stone-400 hover:decoration-indigo-500">#564</a>); four additive migrations. It follows v1.24.0 — the sidebar: a collapsible sidebar on wide screens, a drawer on small ones, a Home entry and a theme toggle that really switches light and dark (<a href="https://github.com/guycorbaz/mybibli/issues/547" class="underline decoration-stone-400 hover:decoration-indigo-500">#547</a>); no migration. Before it, v1.23.0 — cataloguing for real: scanning a pile without surprises, throttled lookups retried, ISBN-10s and HTML descriptions repaired, a volume moved to another title, dates added, tome numbers, full location paths, and label proposals from an agent (<a href="https://github.com/guycorbaz/mybibli/issues/574" class="underline decoration-stone-400 hover:decoration-indigo-500">#574</a>, <a href="https://github.com/guycorbaz/mybibli/issues/583" class="underline decoration-stone-400 hover:decoration-indigo-500">#583</a>, <a href="https://github.com/guycorbaz/mybibli/issues/580" class="underline decoration-stone-400 hover:decoration-indigo-500">#580</a>, <a href="https://github.com/guycorbaz/mybibli/issues/586" class="underline decoration-stone-400 hover:decoration-indigo-500">#586</a>, <a href="https://github.com/guycorbaz/mybibli/issues/579" class="underline decoration-stone-400 hover:decoration-indigo-500">#579</a>, <a href="https://github.com/guycorbaz/mybibli/issues/581" class="underline decoration-stone-400 hover:decoration-indigo-500">#581</a>); five additive migrations. It follows v1.22.0 — proposals after a first real use: review in any order, rejections by field and by image, the agent told where mybibli already searched, title corrections, a readable proposals list, hyphenated ISBNs and truncated covers refused (<a href="https://github.com/guycorbaz/mybibli/issues/542" class="underline decoration-stone-400 hover:decoration-indigo-500">#542</a>, <a href="https://github.com/guycorbaz/mybibli/issues/560" class="underline decoration-stone-400 hover:decoration-indigo-500">#560</a>, <a href="https://github.com/guycorbaz/mybibli/issues/561" class="underline decoration-stone-400 hover:decoration-indigo-500">#561</a>, <a href="https://github.com/guycorbaz/mybibli/issues/563" class="underline decoration-stone-400 hover:decoration-indigo-500">#563</a>); no migration. It follows v1.21.0 — AI agents, under supervision: an MCP server through which an agent proposes and a Proposals page where the librarian decides, plus expected tomes and the sticky navigation bar (<a href="https://github.com/guycorbaz/mybibli/issues/493" class="underline decoration-stone-400 hover:decoration-indigo-500">#493</a>, <a href="https://github.com/guycorbaz/mybibli/issues/496" class="underline decoration-stone-400 hover:decoration-indigo-500">#496</a>); six additive migrations. It follows v1.20.1 — three production fixes, no migration: an ISBN-10 is recognised at scan and in search (<a href="https://github.com/guycorbaz/mybibli/issues/497" class="underline decoration-stone-400 hover:decoration-indigo-500">#497</a>), the Library of Congress answers again through SRU (<a href="https://github.com/guycorbaz/mybibli/issues/495" class="underline decoration-stone-400 hover:decoration-indigo-500">#495</a>), and the <em>Recent additions</em> triangle turns (<a href="https://github.com/guycorbaz/mybibli/issues/494" class="underline decoration-stone-400 hover:decoration-indigo-500">#494</a>). It follows v1.20.0 — the last volume number and the last shelf number in use on the admin Health tab, each with the next free number, so a new sheet of barcode labels starts after the occupied range (<a href="https://github.com/guycorbaz/mybibli/issues/489" class="underline decoration-stone-400 hover:decoration-indigo-500">#489</a>); no migration. It follows v1.19.0 — three fixes from a security review of the 1.18.0 code, no migration: a Trash Restore button that finally restores (#478), seeded development accounts deleted outright instead of parked in the Trash (#480), and a bounded cover decode (#479). It follows v1.18.0 — management labels applied to titles and copies from one shared vocabulary, with a page of their own (<a href="https://github.com/guycorbaz/mybibli/issues/443" class="underline decoration-stone-400 hover:decoration-indigo-500">#443</a>). It follows v1.17.0 — a failed metadata lookup now names the reason rather than only the failure (<a href="https://github.com/guycorbaz/mybibli/issues/202" class="underline decoration-stone-400 hover:decoration-indigo-500">#202</a>), and genre and Dewey are grouped into a Classification section stating which of the two a lookup may overwrite (<a href="https://github.com/guycorbaz/mybibli/issues/206" class="underline decoration-stone-400 hover:decoration-indigo-500">#206</a>). It follows v1.16.0 — K10plus bibliographic coverage for English-language titles the other libraries do not hold (<a href="https://github.com/guycorbaz/mybibli/issues/450" class="underline decoration-stone-400 hover:decoration-indigo-500">#450</a>), a one-shot startup hatch for a locked-out administrator (<a href="https://github.com/guycorbaz/mybibli/issues/459" class="underline decoration-stone-400 hover:decoration-indigo-500">#459</a>), a shelf-location code that is genuinely free (<a href="https://github.com/guycorbaz/mybibli/issues/457" class="underline decoration-stone-400 hover:decoration-indigo-500">#457</a>), and four deflaked end-to-end tests (<a href="https://github.com/guycorbaz/mybibli/issues/458" class="underline decoration-stone-400 hover:decoration-indigo-500">#458</a>). It follows v1.15.0 — metadata provenance on the title page (<a href="https://github.com/guycorbaz/mybibli/issues/202" class="underline decoration-stone-400 hover:decoration-indigo-500">#202</a>), light-mode contrast raised to the AA threshold (<a href="https://github.com/guycorbaz/mybibli/issues/424" class="underline decoration-stone-400 hover:decoration-indigo-500">#424</a>), a third retry tier for bulk metadata runs (<a href="https://github.com/guycorbaz/mybibli/issues/419" class="underline decoration-stone-400 hover:decoration-indigo-500">#419</a>), and a shorter build commit in the log — and v1.14.0 — three scan-flow fixes (#440, #441, #442) and Library of Congress MARC 21 coverage for English-language books (#439) — and v1.13.0 — six UNIMARC-aligned cataloging fields captured automatically from the BnF and a Health-tab backfill action for existing catalogs (<a href="https://github.com/guycorbaz/mybibli/issues/389" class="underline decoration-stone-400 hover:decoration-indigo-500">#389</a>), plus a per-title cataloging log summary (<a href="https://github.com/guycorbaz/mybibli/issues/434" class="underline decoration-stone-400 hover:decoration-indigo-500">#434</a>). It follows v1.12.0 — two new cover sources (BnF legal-deposit scans + Inventaire.io, <a href="https://github.com/guycorbaz/mybibli/issues/427" class="underline decoration-stone-400 hover:decoration-indigo-500">#427</a>) recovering about half of the previously unfindable French/Swiss covers, and a label-printing helper (<a href="https://github.com/guycorbaz/mybibli/issues/428" class="underline decoration-stone-400 hover:decoration-indigo-500">#428</a>) — and same-day v1.11.0 — a four-issue bundle from a production-log review: sessions that survive a tablet screen-lock (<a href="https://github.com/guycorbaz/mybibli/issues/418" class="underline decoration-stone-400 hover:decoration-indigo-500">#418</a>), a bulk cover-refetch that paces itself and reports its results (<a href="https://github.com/guycorbaz/mybibli/issues/419" class="underline decoration-stone-400 hover:decoration-indigo-500">#419</a>), the daily auto-purge unblocked (<a href="https://github.com/guycorbaz/mybibli/issues/416" class="underline decoration-stone-400 hover:decoration-indigo-500">#416</a>), and quieter logs (<a href="https://github.com/guycorbaz/mybibli/issues/417" class="underline decoration-stone-400 hover:decoration-indigo-500">#417</a>). It follows v1.10.0 — the scanner <strong>Undo</strong> button (<a href="https://github.com/guycorbaz/mybibli/issues/9" class="underline decoration-stone-400 hover:decoration-indigo-500">#9</a>) — and v1.9 — the v1.9.0 feature minor (saved searches, per-provider metadata timeouts, logging fixes) plus a same-day v1.9.1 patch localizing the last two client-side messages in German/Italian. Every release is documented on the <a href="https://github.com/guycorbaz/mybibli/releases" class="underline decoration-stone-400 hover:decoration-indigo-500">GitHub releases page</a>.</p>
-          </li>
-        </ol>
-      </div>
-    </section>
-
-    <!-- ===================== EPIC 9 DETAIL ===================== -->
-    <section class="py-12 sm:py-20 bg-stone-100/60 dark:bg-stone-900/40 border-y border-stone-200 dark:border-stone-800">
       <div class="max-w-5xl mx-auto px-4 sm:px-6">
         <div class="reveal mb-10">
-          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-600/10 dark:bg-emerald-400/10 ring-1 ring-emerald-600/20 dark:ring-emerald-400/30 text-emerald-700 dark:text-emerald-300 text-xs font-medium">
-            Epic complete
-          </span>
-          <h2 class="mt-4 text-2xl sm:text-3xl font-bold tracking-tight text-stone-900 dark:text-stone-50">Epic 9 — story by story</h2>
-          <p class="mt-3 text-stone-600 dark:text-stone-300">Twenty-two stories. All shipped, retrospective complete (2026-05-10). Each story links to its merged PR via the issues view on GitHub.</p>
+          <span class="text-xs uppercase tracking-wide font-semibold text-indigo-700 dark:text-indigo-300">Under consideration</span>
+          <h2 class="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-stone-900 dark:text-stone-50">Five ideas for your library.</h2>
         </div>
 
-        <div class="grid sm:grid-cols-2 gap-3">
-          <!-- Done -->
-          <div class="reveal flex items-center gap-3 p-3 rounded-lg bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
-            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-            <span class="text-xs font-mono text-stone-500 dark:text-stone-400">9-1</span>
-            <span class="text-sm text-stone-800 dark:text-stone-200 flex-1">Dashboard global stats card</span>
-            <span class="text-xs text-emerald-700 dark:text-emerald-300 font-medium">done</span>
-          </div>
-          <div class="reveal flex items-center gap-3 p-3 rounded-lg bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
-            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-            <span class="text-xs font-mono text-stone-500 dark:text-stone-400">9-2</span>
-            <span class="text-sm text-stone-800 dark:text-stone-200 flex-1">Dashboard recent additions</span>
-            <span class="text-xs text-emerald-700 dark:text-emerald-300 font-medium">done</span>
-          </div>
-          <div class="reveal flex items-center gap-3 p-3 rounded-lg bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
-            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-            <span class="text-xs font-mono text-stone-500 dark:text-stone-400">9-3</span>
-            <span class="text-sm text-stone-800 dark:text-stone-200 flex-1">Dashboard stats by genre</span>
-            <span class="text-xs text-emerald-700 dark:text-emerald-300 font-medium">done</span>
-          </div>
-          <div class="reveal flex items-center gap-3 p-3 rounded-lg bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
-            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-            <span class="text-xs font-mono text-stone-500 dark:text-stone-400">9-4</span>
-            <span class="text-sm text-stone-800 dark:text-stone-200 flex-1">FilterTag &amp; unshelved indicator</span>
-            <span class="text-xs text-emerald-700 dark:text-emerald-300 font-medium">done</span>
-          </div>
-          <div class="reveal flex items-center gap-3 p-3 rounded-lg bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
-            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-            <span class="text-xs font-mono text-stone-500 dark:text-stone-400">9-5</span>
-            <span class="text-sm text-stone-800 dark:text-stone-200 flex-1">Overdue loans indicator</span>
-            <span class="text-xs text-emerald-700 dark:text-emerald-300 font-medium">done</span>
-          </div>
-          <div class="reveal flex items-center gap-3 p-3 rounded-lg bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
-            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-            <span class="text-xs font-mono text-stone-500 dark:text-stone-400">9-6</span>
-            <span class="text-sm text-stone-800 dark:text-stone-200 flex-1">Series-with-gaps indicator</span>
-            <span class="text-xs text-emerald-700 dark:text-emerald-300 font-medium">done</span>
-          </div>
-          <div class="reveal flex items-center gap-3 p-3 rounded-lg bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
-            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-            <span class="text-xs font-mono text-stone-500 dark:text-stone-400">9-7</span>
-            <span class="text-sm text-stone-800 dark:text-stone-200 flex-1">Recent activity indicators</span>
-            <span class="text-xs text-emerald-700 dark:text-emerald-300 font-medium">done</span>
-          </div>
-          <div class="reveal flex items-center gap-3 p-3 rounded-lg bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
-            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-            <span class="text-xs font-mono text-stone-500 dark:text-stone-400">9-8</span>
-            <span class="text-sm text-stone-800 dark:text-stone-200 flex-1">Loan status, role-aware</span>
-            <span class="text-xs text-emerald-700 dark:text-emerald-300 font-medium">done</span>
-          </div>
-          <div class="reveal flex items-center gap-3 p-3 rounded-lg bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
-            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-            <span class="text-xs font-mono text-stone-500 dark:text-stone-400">9-9</span>
-            <span class="text-sm text-stone-800 dark:text-stone-200 flex-1">Home page scanner state machine</span>
-            <span class="text-xs text-emerald-700 dark:text-emerald-300 font-medium">done</span>
-          </div>
-          <div class="reveal flex items-center gap-3 p-3 rounded-lg bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
-            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-            <span class="text-xs font-mono text-stone-500 dark:text-stone-400">9-10</span>
-            <span class="text-sm text-stone-800 dark:text-stone-200 flex-1">Modal foundation + delete-borrower migration</span>
-            <span class="text-xs text-emerald-700 dark:text-emerald-300 font-medium">done</span>
-          </div>
-
-          <div class="reveal flex items-center gap-3 p-3 rounded-lg bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
-            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-            <span class="text-xs font-mono text-stone-500 dark:text-stone-400">9-11</span>
-            <span class="text-sm text-stone-800 dark:text-stone-200 flex-1">Migrate return-loan to modal</span>
-            <span class="text-xs text-emerald-700 dark:text-emerald-300 font-medium">done</span>
-          </div>
-          <div class="reveal flex items-center gap-3 p-3 rounded-lg bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
-            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-            <span class="text-xs font-mono text-stone-500 dark:text-stone-400">9-12</span>
-            <span class="text-sm text-stone-800 dark:text-stone-200 flex-1">Migrate delete-contributor to modal</span>
-            <span class="text-xs text-emerald-700 dark:text-emerald-300 font-medium">done</span>
-          </div>
-          <div class="reveal flex items-center gap-3 p-3 rounded-lg bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
-            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-            <span class="text-xs font-mono text-stone-500 dark:text-stone-400">9-13</span>
-            <span class="text-sm text-stone-800 dark:text-stone-200 flex-1">Migrate delete-series to modal</span>
-            <span class="text-xs text-emerald-700 dark:text-emerald-300 font-medium">done</span>
-          </div>
-          <div class="reveal flex items-center gap-3 p-3 rounded-lg bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
-            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-            <span class="text-xs font-mono text-stone-500 dark:text-stone-400">9-14</span>
-            <span class="text-sm text-stone-800 dark:text-stone-200 flex-1">Migrate deactivate-user to modal</span>
-            <span class="text-xs text-emerald-700 dark:text-emerald-300 font-medium">done</span>
-          </div>
-          <div class="reveal flex items-center gap-3 p-3 rounded-lg bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
-            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-            <span class="text-xs font-mono text-stone-500 dark:text-stone-400">9-15</span>
-            <span class="text-sm text-stone-800 dark:text-stone-200 flex-1">Status messages &amp; empty states</span>
-            <span class="text-xs text-emerald-700 dark:text-emerald-300 font-medium">done</span>
-          </div>
-          <div class="reveal flex items-center gap-3 p-3 rounded-lg bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
-            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-            <span class="text-xs font-mono text-stone-500 dark:text-stone-400">9-16</span>
-            <span class="text-sm text-stone-800 dark:text-stone-200 flex-1">Connection-lost overlay</span>
-            <span class="text-xs text-emerald-700 dark:text-emerald-300 font-medium">done</span>
-          </div>
-          <div class="reveal flex items-center gap-3 p-3 rounded-lg bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
-            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-            <span class="text-xs font-mono text-stone-500 dark:text-stone-400">9-17</span>
-            <span class="text-sm text-stone-800 dark:text-stone-200 flex-1">Navbar hamburger &amp; scanner auto-close</span>
-            <span class="text-xs text-emerald-700 dark:text-emerald-300 font-medium">done</span>
-          </div>
-          <div class="reveal flex items-center gap-3 p-3 rounded-lg bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
-            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-            <span class="text-xs font-mono text-stone-500 dark:text-stone-400">9-18</span>
-            <span class="text-sm text-stone-800 dark:text-stone-200 flex-1">Navbar role-visibility polish</span>
-            <span class="text-xs text-emerald-700 dark:text-emerald-300 font-medium">done</span>
-          </div>
-          <div class="reveal flex items-center gap-3 p-3 rounded-lg bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
-            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-            <span class="text-xs font-mono text-stone-500 dark:text-stone-400">9-19</span>
-            <span class="text-sm text-stone-800 dark:text-stone-200 flex-1">Contextual help tooltips</span>
-            <span class="text-xs text-emerald-700 dark:text-emerald-300 font-medium">done</span>
-          </div>
-          <div class="reveal flex items-center gap-3 p-3 rounded-lg bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
-            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-            <span class="text-xs font-mono text-stone-500 dark:text-stone-400">9-20</span>
-            <span class="text-sm text-stone-800 dark:text-stone-200 flex-1">Keyboard shortcuts &amp; cheat-sheet</span>
-            <span class="text-xs text-emerald-700 dark:text-emerald-300 font-medium">done</span>
-          </div>
-          <div class="reveal flex items-center gap-3 p-3 rounded-lg bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
-            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-            <span class="text-xs font-mono text-stone-500 dark:text-stone-400">9-21</span>
-            <span class="text-sm text-stone-800 dark:text-stone-200 flex-1">Responsive per-page layouts</span>
-            <span class="text-xs text-emerald-700 dark:text-emerald-300 font-medium">done</span>
-          </div>
-          <div class="reveal flex items-center gap-3 p-3 rounded-lg bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
-            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-            <span class="text-xs font-mono text-stone-500 dark:text-stone-400">9-22</span>
-            <span class="text-sm text-stone-800 dark:text-stone-200 flex-1">WCAG AA final audit</span>
-            <span class="text-xs text-emerald-700 dark:text-emerald-300 font-medium">done</span>
-          </div>
-        </div>
+        <ul class="grid gap-6 sm:grid-cols-2">
+          <li class="reveal rounded-2xl bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800 p-6 shadow-sm">
+            <span class="text-xs uppercase tracking-wide font-semibold text-indigo-600 dark:text-indigo-400">Tidy catalogue</span>
+            <h3 class="mt-2 text-lg font-semibold text-stone-900 dark:text-stone-50">One author, one entry</h3>
+            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400 leading-relaxed">“Seron”, “Seron,” and “Pierre Seron” are the same person. Merge duplicate authors — and the same book catalogued twice — in one click, with every volume, series and loan following along. Your assistant can spot them and suggest the merge.</p>
+            <p class="mt-4 text-xs text-stone-500 dark:text-stone-400">Discuss it on GitHub: <a href="https://github.com/guycorbaz/mybibli/issues/591" class="underline decoration-stone-400 hover:decoration-indigo-500">#591</a></p>
+          </li>
+          <li class="reveal rounded-2xl bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800 p-6 shadow-sm">
+            <span class="text-xs uppercase tracking-wide font-semibold text-indigo-600 dark:text-indigo-400">Assistant</span>
+            <h3 class="mt-2 text-lg font-semibold text-stone-900 dark:text-stone-50">An assistant that fixes more</h3>
+            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400 leading-relaxed">Today your AI assistant can suggest a better title or description. Next, it could also correct the media type, the genre or the page count, clear a subtitle that just repeats the title, and fix an illustrator recorded as the author — always for you to approve.</p>
+            <p class="mt-4 text-xs text-stone-500 dark:text-stone-400">Discuss it on GitHub: <a href="https://github.com/guycorbaz/mybibli/issues/589" class="underline decoration-stone-400 hover:decoration-indigo-500">#589</a></p>
+          </li>
+          <li class="reveal rounded-2xl bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800 p-6 shadow-sm">
+            <span class="text-xs uppercase tracking-wide font-semibold text-indigo-600 dark:text-indigo-400">Comics</span>
+            <h3 class="mt-2 text-lg font-semibold text-stone-900 dark:text-stone-50">Plan your comic shelves</h3>
+            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400 leading-relaxed">Tell mybibli how wide your shelves are, and it lays out your comics series by series, in alphabetical order, so that every shelf is full and no series is split in the wrong place. Volume thickness comes from the publisher’s data, or from the page count.</p>
+            <p class="mt-4 text-xs text-stone-500 dark:text-stone-400">Discuss it on GitHub: <a href="https://github.com/guycorbaz/mybibli/issues/655" class="underline decoration-stone-400 hover:decoration-indigo-500">#655</a></p>
+          </li>
+          <li class="reveal rounded-2xl bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800 p-6 shadow-sm">
+            <span class="text-xs uppercase tracking-wide font-semibold text-indigo-600 dark:text-indigo-400">Home Assistant</span>
+            <h3 class="mt-2 text-lg font-semibold text-stone-900 dark:text-stone-50">Run mybibli inside Home Assistant</h3>
+            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400 leading-relaxed">Serve mybibli under a sub-path, so it can live behind Home Assistant’s ingress — or any reverse proxy that does not give it a domain of its own.</p>
+            <p class="mt-4 text-xs text-stone-500 dark:text-stone-400">Discuss it on GitHub: <a href="https://github.com/guycorbaz/mybibli/issues/492" class="underline decoration-stone-400 hover:decoration-indigo-500">#492</a></p>
+          </li>
+          <li class="reveal rounded-2xl bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800 p-6 shadow-sm">
+            <span class="text-xs uppercase tracking-wide font-semibold text-indigo-600 dark:text-indigo-400">Peace of mind</span>
+            <h3 class="mt-2 text-lg font-semibold text-stone-900 dark:text-stone-50">Covers that travel with your data</h3>
+            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400 leading-relaxed">Keep every cover inside the database, so a backup, a restore or a move to a new NAS always brings the right picture with the right book — nothing to copy by hand, nothing to fall out of step.</p>
+            <p class="mt-4 text-xs text-stone-500 dark:text-stone-400">Discuss it on GitHub: <a href="https://github.com/guycorbaz/mybibli/issues/749" class="underline decoration-stone-400 hover:decoration-indigo-500">#749</a></p>
+          </li>
+        </ul>
       </div>
     </section>
 
@@ -597,21 +162,21 @@
     <section class="py-16 sm:py-20">
       <div class="max-w-4xl mx-auto px-4 sm:px-6">
         <div class="reveal">
-          <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900 dark:text-stone-50">Steer the next release.</h2>
+          <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900 dark:text-stone-50">Your library, your say.</h2>
           <p class="mt-3 text-stone-600 dark:text-stone-300 leading-relaxed">
-            The roadmap above describes the direction. The order — and which features get pulled forward, deferred, or reshaped — depends on what real users hit. If something in <a href="#whats-next" class="underline decoration-stone-400 hover:decoration-indigo-500">what's next</a> matters to you, say so on the issue. If a feature is missing entirely, open one — every release of mybibli so far has been driven by production feedback.
+            One of these would change your day? Say so on its issue — a comment or a 👍 moves it up. Missing something? Suggest it.
           </p>
         </div>
 
         <div class="mt-10 reveal flex flex-wrap gap-3">
-          <a href="https://github.com/guycorbaz/mybibli/issues" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-indigo-600 text-white font-medium shadow-sm hover:bg-indigo-700">
-            Browse open issues
+          <a href="https://github.com/guycorbaz/mybibli/issues/new/choose" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-indigo-600 text-white font-medium shadow-sm hover:bg-indigo-700">
+            Suggest an idea
           </a>
-          <a href="https://github.com/guycorbaz/mybibli/issues/new/choose" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 font-medium ring-1 ring-stone-300 dark:ring-stone-700 hover:bg-stone-100 dark:hover:bg-stone-700">
-            Open a new issue
+          <a href="https://github.com/guycorbaz/mybibli/issues?q=is%3Aissue+is%3Aopen+label%3Atype%3Achange-request" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 font-medium ring-1 ring-stone-300 dark:ring-stone-700 hover:bg-stone-100 dark:hover:bg-stone-700">
+            See every idea
           </a>
-          <a href="https://github.com/guycorbaz/mybibli/blob/main/ROADMAP.md" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 font-medium ring-1 ring-stone-300 dark:ring-stone-700 hover:bg-stone-100 dark:hover:bg-stone-700">
-            Read ROADMAP.md
+          <a href="https://github.com/guycorbaz/mybibli/releases" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 font-medium ring-1 ring-stone-300 dark:ring-stone-700 hover:bg-stone-100 dark:hover:bg-stone-700">
+            Release notes
           </a>
         </div>
       </div>

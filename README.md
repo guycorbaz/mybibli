@@ -75,7 +75,7 @@ Built for collectors who want more than a spreadsheet:
 - **Frontend:** [HTMX](https://htmx.org/) 2.0 + [Tailwind CSS](https://tailwindcss.com/) v4 — no SPA framework, zero inline scripts/styles (CSP `script-src 'self'`, `style-src 'self'`)
 - **i18n:** [rust-i18n](https://github.com/longbridgeapp/rust-i18n) — French + English
 - **Auth:** session cookie (`HttpOnly`, `SameSite=Lax`) + per-session CSRF synchronizer token; argon2 password hashing
-- **Testing:** `cargo test` (~525 lib unit), `#[sqlx::test]` (~95 DB integration tests across 10+ files), [Playwright](https://playwright.dev/) (~160 E2E specs across two CI lanes — the seeded-stack suite and a dedicated wizard-E2E lane that runs on a fresh empty database)
+- **Testing:** `cargo test` (~1,900 unit), `#[sqlx::test]` (~1,100 DB integration tests), [Playwright](https://playwright.dev/) (~500 E2E tests across two CI lanes — the seeded-stack suite and a dedicated wizard-E2E lane that runs on a fresh empty database)
 
 ## Quick start (end users)
 
@@ -240,7 +240,7 @@ cargo clippy -- -D warnings          # Lint (zero-warnings policy)
 ### Unit tests
 
 ```bash
-SQLX_OFFLINE=true cargo test --lib   # ~1,650 unit tests, a few seconds
+SQLX_OFFLINE=true cargo test --lib   # ~1,900 unit tests, a few seconds
 cargo test config::                  # Module-scoped
 cargo test <name> -- --nocapture     # Single test with output
 ```

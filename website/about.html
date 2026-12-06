@@ -147,14 +147,14 @@
             <li><strong class="text-stone-900 dark:text-stone-100">Compile-time type checking everywhere.</strong> Templates are checked by Askama, queries by SQLx's offline cache, and the routing layer is a typed Axum router.</li>
             <li><strong class="text-stone-900 dark:text-stone-100">Strict Content Security Policy.</strong> No inline scripts or styles. Every fragment of HTML — server-side or returned to HTMX — is policed by audit tests that fail the build on regression.</li>
             <li><strong class="text-stone-900 dark:text-stone-100">No background workers framework.</strong> A handful of <code class="font-mono text-sm">tokio::spawn</code> tasks for metadata fetch, provider health pings, anonymous-session purge and soft-delete auto-purge — that's it.</li>
-            <li><strong class="text-stone-900 dark:text-stone-100">Two languages, key-by-key parity.</strong> EN + FR locales, with a unit test that fails if a key exists in one but not the other.</li>
+            <li><strong class="text-stone-900 dark:text-stone-100">Four languages, key-by-key parity.</strong> English, French, German and Italian, with a test that fails if a key exists in one locale but not the others.</li>
           </ul>
         </div>
 
         <div class="reveal mt-12">
           <h2>How it's tested</h2>
           <p class="text-stone-600 dark:text-stone-300 leading-relaxed">
-            Roughly 900 tests across three layers: unit tests for pure logic, <code class="font-mono text-sm">#[sqlx::test]</code> integration tests that get a fresh database per test, and Playwright end-to-end specs that drive a real browser against the full Docker stack. The CI runs Rust tests + clippy + sqlx-prepare check, DB integration tests, and two Playwright lanes — the seeded-stack suite and a dedicated wizard-E2E lane that boots from an empty database.
+            More than 3,500 tests across three layers: unit tests for pure logic, <code class="font-mono text-sm">#[sqlx::test]</code> integration tests that get a fresh database per test, and Playwright end-to-end specs that drive a real browser against the full Docker stack. The CI runs Rust tests + clippy + sqlx-prepare check, DB integration tests, and two Playwright lanes — the seeded-stack suite and a dedicated wizard-E2E lane that boots from an empty database.
           </p>
           <p class="text-stone-600 dark:text-stone-300 leading-relaxed">
             Every story merges through a draft PR with green CI. Every epic ends with a retrospective. Every regression gets a test before it gets a fix.
@@ -212,7 +212,7 @@
           <div class="reveal rounded-lg p-5 bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
             <dt class="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">Testing</dt>
             <dd class="mt-1 font-semibold">cargo test + Playwright</dd>
-            <dd class="mt-2 text-sm text-stone-600 dark:text-stone-400">~1,650 unit, ~800 DB integration, ~440 Playwright E2E. Two CI lanes — seeded-stack and a wizard-E2E lane that boots from an empty database.</dd>
+            <dd class="mt-2 text-sm text-stone-600 dark:text-stone-400">~1,900 unit, ~1,100 DB integration, ~500 Playwright E2E. Two CI lanes — seeded-stack and a wizard-E2E lane that boots from an empty database.</dd>
           </div>
           <div class="reveal rounded-lg p-5 bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800">
             <dt class="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">Hosting</dt>
