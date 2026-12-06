@@ -148,6 +148,73 @@ Chaque release mybibli publie une page GitHub Release avec :
 Lisez les notes avant de mettre à jour. Les breaking changes
 portent une étiquette \emph{Breaking} bien visible.
 
+\section{Nouveautés de la 1.30.0}\label{sec:whats-new-1.30.0}
+
+La version 1.30.0 clôt l'epic 21, « fermer l'arriéré » : une version de
+maintenance qui corrige et ferme des tickets plutôt que d'ajouter des
+fonctions
+(\href{https://github.com/guycorbaz/mybibli/issues/744}{\#744},
+\href{https://github.com/guycorbaz/mybibli/issues/743}{\#743},
+\href{https://github.com/guycorbaz/mybibli/issues/732}{\#732},
+\href{https://github.com/guycorbaz/mybibli/issues/737}{\#737},
+\href{https://github.com/guycorbaz/mybibli/issues/699}{\#699},
+\href{https://github.com/guycorbaz/mybibli/issues/552}{\#552} et d'autres
+remarques de revue). \textbf{Aucune migration}, aucune
+nouvelle variable d'environnement, aucun nouveau montage : sauvegardez,
+tirez l'image, recréez le conteneur (\texttt{docker compose up -d}).
+
+\begin{itemize}
+  \item \textbf{La purge supprime les fichiers de couverture.} La purge
+        planifiée, celle du démarrage et \textbf{Supprimer
+        définitivement} dans la corbeille suppriment désormais le
+        fichier de couverture de chaque titre qu'elles effacent.
+        Pendant une sauvegarde ou une réparation des couvertures, ou
+        dès qu'une restauration a commencé, elles le laissent au
+        contrôle des couvertures (section~\ref{sec:cover-check}). Les
+        fichiers laissés par les titres purgés avant la 1.30.0 restent
+        jusqu'à ce qu'un contrôle des couvertures les répare. Une
+        sauvegarde ne garde plus que les couvertures des titres que
+        connaît sa base ; une couverture téléchargée pendant une
+        sauvegarde va dans la suivante.
+  \item \textbf{Les formulaires répondent sur le formulaire.} Le
+        formulaire d'édition d'un emplacement affiche chaque refus sous
+        son champ, en gardant ce que vous avez saisi ; les formulaires
+        d'édition d'un emplacement et d'une série affichent au-dessus du
+        formulaire une modification faite entre-temps par quelqu'un
+        d'autre, avec les dernières valeurs, au lieu de perdre la vôtre
+        sans rien dire (section~\ref{sec:locations}).
+  \item \textbf{Des textes dans votre langue.} L'arbre des emplacements
+        compte « 1 volume », « 3 volumes » en toutes lettres, dans votre
+        langue ; la page d'erreur minimale suit votre langue ; quatre
+        messages d'erreur (un nom de contributeur déjà pris, une
+        sauvegarde disparue ou qui n'en est pas une, une proposition
+        d'un genre qui ne peut pas être acceptée) disent maintenant quoi
+        faire.
+  \item \textbf{Des L-codes en minuscules.} \texttt{l0042} est lu
+        \texttt{L0042} dans les champs de scan et la recherche ; la
+        protection contre la double lecture ignore la casse
+        (section~\ref{sec:typed-codes}).
+  \item \textbf{Codes et formulaires.} La page d'un titre affiche
+        l'ISSN et l'UPC ; un ISBN saisi avec son préfixe et une clé de
+        contrôle fausse reçoit le message de la clé de contrôle ; l'état
+        d'erreur d'un champ suit son message.
+  \item \textbf{Des sessions seulement quand elles servent.} La session
+        d'un visiteur n'est enregistrée que si la réponse en a besoin
+        (une page avec un formulaire), pas pour une redirection, une
+        erreur ou une réponse JSON ; un cookie de session qui ne désigne
+        plus aucune session, sur un formulaire, reçoit le message « session expirée ». La page d'un
+        échec de connexion garde son choix de langue. Derrière un
+        proxy inverse, une adresse IPv4 écrite sous forme IPv6 est
+        désormais comparée aussi aux réseaux IPv6 de
+        \texttt{MYBIBLI\_TRUSTED\_PROXIES}
+        (section~\ref{sec:env-vars}).
+  \item \textbf{Le niveau de journalisation, enfin bien documenté.} Le
+        niveau se règle dans \textbf{Admin → Système → Journalisation} ;
+        \texttt{MYBIBLI\_LOG\_LEVEL} ne règle que les premières lignes
+        de chaque démarrage (section~\ref{sec:log-levels}). Rien n'a
+        changé dans le code : le manuel le décrivait mal.
+\end{itemize}
+
 \section{Nouveautés de la 1.29.0}\label{sec:whats-new-1.29.0}
 
 La version 1.29.0 clôt deux epics : l'epic 19, « moins de bogues, et
@@ -209,7 +276,8 @@ recréez le conteneur (\texttt{docker compose up -d}).
         le dossier des couvertures semble non monté ou que la base
         semble être celle d'une autre bibliothèque. Sur une bibliothèque
         existante, le premier contrôle liste les fichiers laissés par
-        les titres purgés de la corbeille : c'est attendu.
+        les titres purgés de la corbeille : c'est attendu. (Depuis la
+        1.30.0, la purge les supprime, section~\ref{sec:whats-new-1.30.0}.)
   \item \textbf{Surveillance de la production.} L'onglet Santé compte,
         sur les dernières 24 heures et depuis le démarrage, les requêtes
         lentes de la base, les attentes de connexion échouées, les refus

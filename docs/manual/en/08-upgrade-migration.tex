@@ -139,6 +139,66 @@ Every mybibli release publishes a GitHub Release page with:
 Read the notes before upgrading. Breaking changes are tagged with a
 prominent \emph{Breaking} label.
 
+\section{What's new in 1.30.0}\label{sec:whats-new-1.30.0}
+
+Version 1.30.0 closes epic 21, ``closing the backlog'': a maintenance
+release that fixes and closes issues rather than adding features
+(\href{https://github.com/guycorbaz/mybibli/issues/744}{\#744},
+\href{https://github.com/guycorbaz/mybibli/issues/743}{\#743},
+\href{https://github.com/guycorbaz/mybibli/issues/732}{\#732},
+\href{https://github.com/guycorbaz/mybibli/issues/737}{\#737},
+\href{https://github.com/guycorbaz/mybibli/issues/699}{\#699},
+\href{https://github.com/guycorbaz/mybibli/issues/552}{\#552} and
+other review findings). \textbf{No migration}, no new
+environment variable, no new mount: back up, pull the image, recreate
+the container (\texttt{docker compose up -d}).
+
+\begin{itemize}
+  \item \textbf{The purge removes cover files.} The scheduled purge,
+        the one at startup and \textbf{Delete permanently} in the Trash
+        now remove the cover file of each title they delete. While a
+        backup or a cover repair runs, or once a restore has started,
+        they leave it for the cover check
+        (section~\ref{sec:cover-check}). The files left by titles
+        purged before 1.30.0 stay until a cover check repairs them.
+        A backup now keeps only the covers of the titles its database
+        knows; a cover downloaded during a backup goes into the next
+        one.
+  \item \textbf{Forms answer on the form.} The edit form of a location
+        shows each refusal under its field, with the values you typed
+        kept; the location and series edit forms show a change made
+        meanwhile by someone else above the form, with the latest
+        values, instead of losing yours silently
+        (section~\ref{sec:locations}).
+  \item \textbf{Texts in your language.} The location tree counts
+        ``1 volume'', ``3 volumes'' in full, in your language; the
+        minimal error page follows your language; four error messages
+        (a contributor name already used, a backup gone or not a
+        backup, a proposal of a kind that cannot be accepted) now say
+        what to do.
+  \item \textbf{Lowercase L-codes.} \texttt{l0042} is read as
+        \texttt{L0042} in the scan fields and the search; the
+        double-read guard ignores the case
+        (section~\ref{sec:typed-codes}).
+  \item \textbf{Codes and forms.} The title page shows the ISSN and
+        the UPC; an ISBN typed with its prefix and a wrong check digit
+        gets the check-digit message; a field's error state follows its
+        message.
+  \item \textbf{Sessions only when used.} A visitor's session is stored
+        only when the answer needs one (a page with a form), not for a
+        redirect, an error or a JSON answer; a session cookie
+        that no longer names a session, on a form, gets the ``session expired'' message. A failed
+        login page keeps its language switch working. Behind a reverse
+        proxy, an IPv4 address written in IPv6 form is now matched
+        against the IPv6 networks of \texttt{MYBIBLI\_TRUSTED\_PROXIES} as well
+        (section~\ref{sec:env-vars}).
+  \item \textbf{The log level, documented right.} The level is set in
+        \textbf{Admin → System → Logging};
+        \texttt{MYBIBLI\_LOG\_LEVEL} only sets the level of the first
+        lines of each start (section~\ref{sec:log-levels}). Nothing
+        changed in the code: the manual described it wrongly.
+\end{itemize}
+
 \section{What's new in 1.29.0}\label{sec:whats-new-1.29.0}
 
 Version 1.29.0 closes two epics: epic 19, ``fewer bugs, and built-in
@@ -191,7 +251,8 @@ image, recreate the container (\texttt{docker compose up -d}).
         covers folder looks unmounted or the database looks like
         another library's. On an existing library the first check
         lists the files left behind by titles purged from the Trash:
-        that is expected.
+        that is expected. (Since 1.30.0 the purge removes them,
+        section~\ref{sec:whats-new-1.30.0}.)
   \item \textbf{Production watching.} The Health tab counts, for the
         last 24 hours and since the start, slow database statements,
         failed connection waits, security-token (CSRF) refusals and
