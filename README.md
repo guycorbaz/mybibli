@@ -13,8 +13,8 @@
 <h3 align="center">Your home library, catalogued in a scan.</h3>
 
 <p align="center">
-A self-hosted web app to catalogue, shelve and lend the books, comics, CDs and films of one household —<br>
-running on your own NAS, with every piece of data staying at home.
+Catalogue, shelve and lend the books, comics, CDs and films of your household —<br>
+a self-hosted web app that runs on your own NAS and stores every piece of data at home.
 </p>
 
 <p align="center">
@@ -30,35 +30,35 @@ running on your own NAS, with every piece of data staying at home.
 
 ## Why mybibli
 
-A spreadsheet tells you what you own. mybibli also tells you **where it is, who has it, and what is missing** — and it gets there with a barcode scanner instead of typing.
+A spreadsheet tells you what you own. mybibli also tells you **where it is, who has it, and what is missing** — and you fill it mostly by scanning barcodes, not by typing.
 
-It was built for one real household library — more than a thousand volumes of books, French comics, CDs and films — and it improves by being used there every day.
+It was built for one real household library: more than a thousand volumes of books, French comics, CDs and films. It is used there every day, and the rough edges found on those shelves are what gets smoothed out next.
 
 ## What it does
 
 📷 **Scan, and the book fills itself in.**
-Scan an ISBN or EAN barcode (a USB scanner or the keyboard) and mybibli looks the title up — author, publisher, cover, summary — through a chain of sources: BnF, Google Books, Open Library, the Library of Congress, K10plus, MusicBrainz, OMDb, TMDb and BDGest. You keep cataloguing while it searches.
+Scan an ISBN or EAN barcode — with a USB scanner, or just type it — and mybibli looks the title up for you: author, publisher, cover, summary. It draws on the BnF, Google Books, the Library of Congress and Open Library for books (the BnF and Google Books for comics), with K10plus filling in classification data, MusicBrainz for CDs, and OMDb and TMDb for films (a free API key each; barcode matches there are hit-and-miss). You scan the next one while it searches.
 
 📚 **Books, comics, music and films.**
-Each medium gets its own fields and its own sources. Comics get series, tome numbers and omnibus volumes that hold several tomes.
+Each medium gets its own fields and its own sources. Comics get what collectors expect: series, tome numbers, and omnibus editions that hold several tomes in one book.
 
 🧭 **Know where every volume is.**
-Describe your home your way — room, bookcase, shelf, box — print a barcode for each shelf, and shelve a pile of books by scanning the shelf, then the books. Made a mistake? Undo it within 30 seconds.
+Describe your home your way — room, bookcase, shelf, box — and give each shelf a barcode label — mybibli tells you the next free number to print. Shelving a pile of books is then one scan for the shelf and one per book. Scanned the wrong shelf? Undo it within 30 seconds.
 
 🔁 **Lend without losing track.**
-Borrowers, loans, overdue reminders on the dashboard, and the book goes back to its shelf in the catalogue when it comes home.
+Record who borrowed what in a couple of scans. Overdue loans stand out on the dashboard, and when a book comes home, the catalogue puts it back on the shelf it left from.
 
 🧩 **See the gaps in your series.**
-mybibli shows which tomes of a series you are missing. One click puts a missing tome on your wish list; scanning it later fills the gap.
+Each series page shows the tomes you own and the holes between them. One click sends a missing tome to your wish list — printable for the bookshop — and scanning it once bought fills the gap when its ISBN is known.
 
 🤖 **An AI assistant that proposes — you decide.**
-Connect an AI agent (Claude, or any MCP client) and let it suggest missing series, metadata, covers, labels or values, with the sources it used. It never changes your catalogue: you review each proposal side by side, edit it, accept or reject it.
+Connect an AI agent (Claude, or any MCP client) and let it suggest missing series, better metadata, covers, labels or estimated values — each with the sources it used. It never changes your catalogue itself: you compare each proposal with what you have, edit it if needed, then accept or reject it.
 
 💾 **Backups built in.**
-Scheduled backups of the whole catalogue and every cover, kept with a sensible rotation, and a restore from the admin page that keeps a safety copy in case anything goes wrong.
+The whole catalogue and every cover in one file, written on a schedule or at the click of a button, with old backups rotated away. Restoring one takes a few clicks on the admin page, and mybibli first saves a safety copy of the current state, just in case.
 
 🏠 **Yours, at home.**
-No cloud, no account, no telemetry. Readers can browse without signing in; librarians catalogue and lend; an admin runs the rest. In English, French, German and Italian, keyboard-friendly, usable on a phone, and checked against WCAG 2.2 AA.
+No cloud service required, no mybibli account anywhere, no telemetry. The family can browse without signing in; librarians catalogue and lend; an admin runs the rest. In English, French, German and Italian, keyboard-friendly, at home on a phone, with automated accessibility checks (axe-core, WCAG 2.2 AA rules) on its main pages.
 
 ## A closer look
 
@@ -82,7 +82,7 @@ No cloud, no account, no telemetry. Readers can browse without signing in; libra
 
 ## Quick start
 
-mybibli runs as two containers — the app, from the image published on Docker Hub ([`gcorbaz/mybibli`](https://hub.docker.com/r/gcorbaz/mybibli)), and a MariaDB database. Save this as `docker-compose.yml`, replacing the two passwords:
+mybibli runs as two containers on any x86-64 machine with Docker — the app, from the image published on Docker Hub ([`gcorbaz/mybibli`](https://hub.docker.com/r/gcorbaz/mybibli)), and a MariaDB database. Save this as `docker-compose.yml`, replacing the two passwords:
 
 ```yaml
 services:
@@ -102,6 +102,7 @@ services:
 
   db:
     image: mariadb:10.11
+    command: [--character-set-server=utf8mb4, --collation-server=utf8mb4_unicode_ci]
     environment:
       MARIADB_ROOT_PASSWORD: change-me-too
       MARIADB_DATABASE: mybibli
@@ -127,11 +128,11 @@ mkdir -p backups && chmod 700 backups   # mybibli writes its backups here, and n
 docker compose up -d
 ```
 
-Open `http://<your-nas>:8080`: a short setup wizard creates the admin account and asks for your preferences. Everything else is set from the admin page.
+Open `http://<your-nas>:8080`: a short setup wizard creates the admin account and asks for your preferences. Most settings are then made from the admin page.
 
 **Keep it on your home network.** mybibli is built for one household on one local network, not for the open internet. To reach it from outside, use a private tunnel (Tailscale, WireGuard, your router's VPN), or a reverse proxy terminating TLS with `MYBIBLI_COOKIE_SECURE=true`. Never forward a port to it. The reasoning is in [`docs/auth-threat-model.md`](docs/auth-threat-model.md).
 
-**Keep your data.** The database and cover volumes must survive upgrades, and the `backups` folder is worth copying off the NAS. Upgrading is pulling the new image and recreating the container; intermediate versions can be skipped. Every variable is commented in [`.env.example`](.env.example); installation, upgrades, backup and restore are covered step by step in the [user manual](docs/manual/) ([English](docs/manual/mybibli-manual-en.pdf) · [French](docs/manual/mybibli-manual-fr.pdf)).
+**Keep your data.** The database and cover volumes must survive upgrades, and the `backups` folder is worth copying off the NAS. Upgrading is pulling the new image and recreating the container; intermediate versions can be skipped (from 1.0.x, follow the manual). Every operator-facing variable is commented in [`.env.example`](.env.example); installation, upgrades, backup and restore are covered step by step in the [user manual](docs/manual/) ([English](docs/manual/mybibli-manual-en.pdf) · [French](docs/manual/mybibli-manual-fr.pdf)).
 
 ## Built with
 
@@ -150,7 +151,7 @@ Issues are answered as time allows.
 
 ## Roadmap
 
-What may come next — merging duplicate authors, an assistant that corrects more, a shelving plan for comics, running inside Home Assistant — is on the [roadmap page](https://guycorbaz.github.io/mybibli/roadmap.html). What each version brought is in the [release notes](https://github.com/guycorbaz/mybibli/releases).
+Ideas under consideration — merging duplicate authors, an assistant that can correct more, a shelf plan for comics, running inside Home Assistant — are on the [roadmap page](https://guycorbaz.github.io/mybibli/roadmap.html). What each version brought is in the [release notes](https://github.com/guycorbaz/mybibli/releases).
 
 ## License
 
