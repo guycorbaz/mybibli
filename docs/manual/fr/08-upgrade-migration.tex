@@ -150,7 +150,7 @@ portent une étiquette \emph{Breaking} bien visible.
 
 \section{Nouveautés de la 1.30.0}\label{sec:whats-new-1.30.0}
 
-La version 1.30.0 clôt l'epic 21, « solder l'arriéré » : une version de
+La version 1.30.0 clôt l'epic 21, « fermer l'arriéré » : une version de
 maintenance qui corrige et ferme des tickets plutôt que d'ajouter des
 fonctions
 (\href{https://github.com/guycorbaz/mybibli/issues/744}{\#744},
@@ -201,11 +201,12 @@ tirez l'image, recréez le conteneur (\texttt{docker compose up -d}).
   \item \textbf{Des sessions seulement quand elles servent.} La session
         d'un visiteur n'est enregistrée que si la réponse en a besoin
         (une page avec un formulaire), pas pour une redirection, une
-        erreur ou une réponse JSON ; un cookie de session expiré sur un
-        formulaire reçoit le message « session expirée ». La page d'un
+        erreur ou une réponse JSON ; un cookie de session qui ne désigne
+        plus aucune session, sur un formulaire, reçoit le message « session expirée ». La page d'un
         échec de connexion garde son choix de langue. Derrière un
         proxy inverse, une adresse IPv4 écrite sous forme IPv6 est
-        comparée à \texttt{MYBIBLI\_TRUSTED\_PROXIES}
+        désormais comparée aussi aux réseaux IPv6 de
+        \texttt{MYBIBLI\_TRUSTED\_PROXIES}
         (section~\ref{sec:env-vars}).
   \item \textbf{Le niveau de journalisation, enfin bien documenté.} Le
         niveau se règle dans \textbf{Admin → Système → Journalisation} ;

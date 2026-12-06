@@ -186,11 +186,11 @@ the container (\texttt{docker compose up -d}).
         message.
   \item \textbf{Sessions only when used.} A visitor's session is stored
         only when the answer needs one (a page with a form), not for a
-        redirect, an error or a JSON answer; an expired session
-        cookie on a form gets the ``session expired'' message. A failed
+        redirect, an error or a JSON answer; a session cookie
+        that no longer names a session, on a form, gets the ``session expired'' message. A failed
         login page keeps its language switch working. Behind a reverse
-        proxy, an IPv4 address written in IPv6 form is matched against
-        \texttt{MYBIBLI\_TRUSTED\_PROXIES}
+        proxy, an IPv4 address written in IPv6 form is now matched
+        against the IPv6 networks of \texttt{MYBIBLI\_TRUSTED\_PROXIES} as well
         (section~\ref{sec:env-vars}).
   \item \textbf{The log level, documented right.} The level is set in
         \textbf{Admin → System → Logging};

@@ -33,7 +33,7 @@ mybibli follows [Semantic Versioning](https://semver.org/) 2.0.
 ## Now
 
 **Current stable: [`v1.30.0`](https://github.com/guycorbaz/mybibli/releases/tag/v1.30.0)**
-(2026-12-05) — epic 21, "closing the backlog": a maintenance release
+(2026-12-06) — epic 21, "closing the backlog": a maintenance release
 that closes issues rather than adding features — the purge removes
 cover files, forms answer on the form, text built by the server is
 translated, lowercase L-codes, anonymous sessions stored only when used,
@@ -53,8 +53,8 @@ in the issue tracker.
 
 ## v1.30.0 — closing the backlog *(shipped)*
 
-Shipped 2026-12-05. The closing release of epic 21, which spent one
-epic closing issues rather than adding features: 27 issues, most
+Shipped 2026-12-06. The closing release of epic 21, which spent one
+epic closing issues rather than adding features: 29 issues (two closed by decision), most
 of them deferred review findings. **No migration, no new
 environment variable, no new mount** — back up, pull the image and
 recreate the container (`docker compose up -d`).
@@ -111,7 +111,9 @@ recreate the container (`docker compose up -d`).
   of epic 17 fixed or accepted ([#665](https://github.com/guycorbaz/mybibli/issues/665) and the lots above). An epic
   smoke test from a blank browser.
 - **Manual** (EN + FR): chapter 7 — the purge removes cover files,
-  what a backup keeps; chapter 2 — refusals on the location form;
+  what a backup keeps; chapter 1 — `MYBIBLI_LOG_LEVEL`,
+  `MYBIBLI_TRUSTED_PROXIES`; chapter 2 — refusals on the location form,
+  lowercase L-codes;
   chapter 3 — lowercase L-codes, the series conflict; chapter 12 — the
   log level rewritten; *What's new in 1.30.0* in chapter 8.
 
