@@ -90,6 +90,13 @@ dans les journaux. Les compteurs ne dépendent pas du niveau de
 journalisation : une requête lente est comptée même au niveau
 \texttt{error}.
 
+Les compteurs sont une indication, non une mesure exacte. La colonne
+« dernières 24 heures » additionne des heures entières : elle couvre
+entre 23 et 24 heures ; et une même attente de connexion échouée peut,
+sur certains chemins, être comptée deux fois. Lisez-les comme « aucun,
+quelques-uns, beaucoup », et cherchez les événements exacts dans les
+journaux.
+
 \section{Lieux de stockage et hiérarchie}\label{sec:locations}
 
 Les lieux de stockage sont les endroits physiques où vivent vos

@@ -10,6 +10,19 @@ body:
 
         For actionable defects, use Bug Report. For product change proposals, use Change Request.
 
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      description: "The worst effect, whatever its frequency. The maintainer sets the matching `priority:` label."
+      options:
+        - "P1 — mybibli shows, stores or computes something false (catalogue, loans, values, backups), or a security weakness gives someone access they did not have"
+        - "P2 — a function fails; nothing false is shown or stored"
+        - "P3 — use is degraded (language, accessibility, unclear message, a workaround exists)"
+        - "P4 — invisible to the user (code, tests, logs, admin counters)"
+    validations:
+      required: true
+
   - type: textarea
     id: description
     attributes:

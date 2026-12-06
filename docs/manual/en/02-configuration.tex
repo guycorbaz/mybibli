@@ -79,6 +79,12 @@ table says. The details (time, path, address) of each event are in
 the logs. The counts do not depend on the log level: a slow statement
 is counted even when the level is set to \texttt{error}.
 
+The counts are a guide, not an exact measure. The ``last 24 hours''
+column adds up whole hours, so it covers between 23 and 24 hours; and
+a single failed connection wait can, on some paths, be counted twice.
+Read them as ``none, a few, many'', and look in the logs for the exact
+events.
+
 \section{Storage locations and hierarchy}\label{sec:locations}
 
 Storage locations are the physical spots where your volumes
