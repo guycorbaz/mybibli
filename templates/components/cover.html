@@ -1,7 +1,8 @@
-{% macro cover(cover_url, title_text, media_type, size_class, lazy, no_cover_label) %}
+
+{% macro cover(cover_url, title_text, media_type, size_class, lazy, no_cover_label, cover_alt_text) %}
 {% if !cover_url.is_empty() %}
 <div class="{{ size_class }} shrink-0">
-    <img src="{{ cover_url }}" alt="Cover of {{ title_text }}" class="w-full h-full object-cover rounded-lg dark:shadow-sm" loading="{{ lazy }}">
+    <img src="{{ cover_url }}" alt="{{ cover_alt_text }}" class="w-full h-full object-cover rounded-lg dark:shadow-sm" loading="{{ lazy }}">
 </div>
 {% else %}
 <div class="{{ size_class }} shrink-0 bg-stone-100 dark:bg-stone-800 rounded-lg flex items-center justify-center" role="img" aria-label="{{ no_cover_label }}">
