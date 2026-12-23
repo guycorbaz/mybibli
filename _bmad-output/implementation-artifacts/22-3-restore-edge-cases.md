@@ -20,6 +20,7 @@ Epic 22, decision D5. Code: `src/services/backup/restore/mod.rs`, `src/services/
 ## Decisions
 
 - D-22-3-1: only a **restored** outcome sets `finished`. A rollback that worked and then panics in the reloads keeps the existing stuck text ("restore the safety backup by hand"): following it restores the state the library already holds, so it loses nothing; the approved copy says "The backup was restored", which would be false there. Noted for the project lead.
+- D-22-3-3: no new Playwright case (Rule #3 exception): every path of this story needs a panic, which only the debug-build hook `PANIC_AT` can inject, and the E2E image is a release build. The integration tests drive the real `restore_backup` and the real router layers; `admin-backup-restore.spec.ts` (the user journey) must stay green.
 - D-22-3-2: the double failure (audit row and journal removal both failing) and the reverse-proxy 504 named in #740 are manual topics (story 22-11), not code.
 
 ## Dev Agent Record
@@ -29,3 +30,25 @@ Epic 22, decision D5. Code: `src/services/backup/restore/mod.rs`, `src/services/
 - The test hook `PANIC_AFTER_FIRST_CHANGE` became `PANIC_AT` with a `PanicPoint`.
 - Locale key `error.restore.restart_needed` in en / fr / de / it, approved text.
 - Tests: `a_panic_before_the_first_change_removes_its_journal`, `a_panic_after_the_restore_finished_asks_for_a_restart` (`tests/backup_restore.rs`); `a_restart_needed_restore_says_restart_not_restore`, `the_restore_post_is_admitted_until_its_handler_releases_it` (`tests/backup_restore_maintenance.rs`); the maintenance-text unit test covers the restart text.
+
+## Senior Developer Review (AI)
+
+### Pass 1 — 2026-12-23 (Blind Hunter, Edge Case Hunter, Acceptance Auditor)
+
+No High. DE / IT lines checked byte for byte against the approved table: no finding.
+
+Fixed:
+- [Medium] No E2E and no reason written: D-22-3-3 states the Rule #3 exception (a panic is only injectable in debug builds; the E2E image is a release build).
+- [Low] `finished` is set right after the `restored` audit row, before the journal removal: a panic there now asks for a restart (the boot treats a journal with an audit row as settled), not for the safety backup.
+- [Low] `remove_own_journal` tells apart: removed, another restore's journal, no journal / unreadable / task failure, and a removal that failed (the next boot will put the safety backup back — logged as such).
+- [Low] `shows_login` extracted and asserted for `RestartNeeded`; the admission test waits 300 ms before asserting the drain is blocked; `Halt::of` comment; CLAUDE.md (the restore POST now takes an admission).
+
+Raised by two layers, left to the project lead (Rule #25, blocks the merge until answered):
+- [Medium] D-22-3-1: a rollback that worked, then a panic in the cache reloads, still shows "restore the safety backup by hand" — harmless (the library already holds it) but not the restart a new copy would ask for. Changing it needs new copy for the rolled-back case.
+
+Dismissed:
+- Maintenance briefly off between the panic and `mark_restart_needed` — the maintenance guard lives in the task outside the `catch_unwind` future; `mark_*` runs before it drops (checked by the edge-case layer).
+- `RestoreAdmission` cloned by a layer / route without the layer — no layer clones extensions; without the layer there is no gate to hold.
+- Restart text shown to every visitor — same as the stuck text: the maintenance page is one page for all.
+- Key under `error.restore` — placement and apostrophe as approved; German "Sicherheitssicherung" is the approved wording.
+- `arm_panic` twice for one file — no test does.

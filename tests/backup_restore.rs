@@ -876,6 +876,7 @@ async fn a_panic_after_the_restore_finished_asks_for_a_restart(pool: DbPool) {
     assert!(fx.state.backup.guard.clone().try_lock_owned().is_err(), "the guard is kept");
     let text = mybibli::routes::admin_backups_restore::done_text(&RestoreOutcome::RestartNeeded, "en");
     assert!(text.contains("Do not restore the safety backup"), "{text}");
+    assert!(!mybibli::routes::admin_backups_restore::shows_login(&RestoreOutcome::RestartNeeded));
     assert_stuck_blocks_backups_and_rotation(&fx).await;
 }
 

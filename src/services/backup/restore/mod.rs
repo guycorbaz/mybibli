@@ -426,10 +426,11 @@ pub async fn restore_core(
     match apply(pool, cfg, verified, local_id).await {
         Ok(()) => {
             audit(pool, &journal, Some(verified), admin, "restored").await;
-            remove_journal(&cfg.dir);
             // Story 22-3 (#740): from here a panic must not send anyone to
-            // the safety backup — the restore is done.
+            // the safety backup — the restore is done, and its audit row
+            // makes the boot treat a leftover journal as settled.
             progress.mark_finished();
+            remove_journal(&cfg.dir);
             tracing::info!(file = %verified.file_name, safety = %safety.file_name, "Restore: done");
             Ok(RestoreOutcome::Restored(Restored {
                 file_name: verified.file_name.clone(),
@@ -631,19 +632,26 @@ async fn panicked_outcome(
 async fn remove_own_journal(dir: &Path, restore_id: &str) {
     let dir = dir.to_path_buf();
     let restore_id = restore_id.to_string();
-    let removed = tokio::task::spawn_blocking(move || match read_journal(&dir) {
+    let read = tokio::task::spawn_blocking(move || match read_journal(&dir) {
         Ok(Some(journal)) if journal.restore_id == restore_id => {
             remove_journal(&dir);
-            true
+            if journal_path(&dir).exists() {
+                // The next boot will roll back to the safety backup: say so.
+                Err("this restore's journal could not be removed; the next boot will put the safety backup back".to_string())
+            } else {
+                Ok(true)
+            }
         }
-        _ => false,
+        Ok(Some(_)) => Ok(false),
+        Ok(None) => Err("no journal in the folder".to_string()),
+        Err(e) => Err(e),
     })
     .await
-    .unwrap_or(false);
-    if removed {
-        tracing::warn!("Restore: the journal written before the panic was removed; nothing was changed");
-    } else {
-        tracing::error!("Restore: a journal is in the folder but is not this restore's; left in place");
+    .unwrap_or_else(|e| Err(format!("journal task ended abnormally: {e}")));
+    match read {
+        Ok(true) => tracing::warn!("Restore: the journal written before the panic was removed; nothing was changed"),
+        Ok(false) => tracing::error!("Restore: the journal in the folder is another restore's; left in place"),
+        Err(e) => tracing::error!(error = %e, "Restore: the journal written before the panic could not be checked; left in place"),
     }
 }
 

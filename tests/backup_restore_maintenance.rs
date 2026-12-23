@@ -168,7 +168,8 @@ async fn the_restore_post_is_admitted_until_its_handler_releases_it(pool: DbPool
                     })
                     .await
                     .unwrap();
-                    tokio::task::yield_now().await;
+                    // Long enough for an unblocked drain to finish.
+                    tokio::time::sleep(Duration::from_millis(300)).await;
                     assert!(!begin.is_finished(), "the drain waits for the admitted POST");
                     // ... and goes through once the handler released it.
                     admission.release();

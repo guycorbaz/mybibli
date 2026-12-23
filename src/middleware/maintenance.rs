@@ -111,8 +111,8 @@ pub enum Halt {
 
 impl Halt {
     pub fn of(maintenance: &crate::services::maintenance::Maintenance) -> Option<Halt> {
-        // A restart is the right step even if a rollback failed before
-        // (it cannot: both end the restore), so the stuck text wins.
+        // Both end a restore, so at most one is set; were both set, the
+        // stuck text (restore by hand) would be the one to follow.
         match maintenance.stuck() {
             Some(safety) => Some(Halt::Stuck(safety)),
             None if maintenance.restart_needed() => Some(Halt::RestartNeeded),

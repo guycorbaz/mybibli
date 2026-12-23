@@ -366,6 +366,12 @@ pub fn done_text(outcome: &RestoreOutcome, loc: &str) -> String {
     }
 }
 
+/// Whether the answer offers "Log in again": not while maintenance stays on
+/// (stuck, or a restart needed — story 22-3).
+pub fn shows_login(outcome: &RestoreOutcome) -> bool {
+    !matches!(outcome, RestoreOutcome::Stuck { .. } | RestoreOutcome::RestartNeeded)
+}
+
 /// `POST /admin/backups/restore/{name}` — the restore.
 pub async fn restore_run(
     State(state): State<AppState>,
@@ -399,7 +405,7 @@ pub async fn restore_run(
     let html = RestoreDone {
         text: done_text(&outcome, loc),
         login_label: t("admin.backups.restore.login_again", loc),
-        show_login: !matches!(outcome, RestoreOutcome::Stuck { .. } | RestoreOutcome::RestartNeeded),
+        show_login: shows_login(&outcome),
     }
     .render()
     .map_err(|_| AppError::TemplateRenderFailed { template: "admin_backups_restore_done" })?;
