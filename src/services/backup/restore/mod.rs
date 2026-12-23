@@ -156,7 +156,7 @@ pub enum RestoreOutcome {
     /// D10 — the rollback failed too: maintenance stays on until a restart;
     /// the safety backup is to be restored by hand.
     Stuck { safety: String },
-    /// Story 22-3 (#740) — the backup was restored (journal removed), then
+    /// Story 22-3 (#740) — the backup was restored (audit row written), then
     /// reloading the caches panicked: maintenance stays on until a restart,
     /// which is all it takes. Never restore the safety backup then.
     RestartNeeded,
@@ -256,7 +256,8 @@ async fn apply(
 }
 
 /// D13 — the audit row, in the database as it now is (best effort).
-async fn audit(pool: &DbPool, journal: &Journal, verified: Option<&Verified>, admin: &str, outcome: &str) {
+/// Returns whether the row was written (story 22-3: it settles the journal).
+async fn audit(pool: &DbPool, journal: &Journal, verified: Option<&Verified>, admin: &str, outcome: &str) -> bool {
     let details = serde_json::json!({
         "restore_id": journal.restore_id,
         "backup": journal.backup,
@@ -281,9 +282,10 @@ async fn audit(pool: &DbPool, journal: &Journal, verified: Option<&Verified>, ad
         .map(|_| ()),
         Err(e) => Err(e),
     };
-    if let Err(e) = written {
+    if let Err(e) = &written {
         tracing::warn!(error = %e, outcome, "Restore: the audit row could not be written");
     }
+    written.is_ok()
 }
 
 /// The core sequence (T10): safety backup, journal, apply, audit; rollback
@@ -294,15 +296,16 @@ async fn audit(pool: &DbPool, journal: &Journal, verified: Option<&Verified>, ad
 pub struct Progress {
     changed: std::sync::atomic::AtomicBool,
     safety: std::sync::Mutex<Option<String>>,
-    /// Story 22-3 (#740): set once the backup is restored and its journal
-    /// removed — a panic after it needs a restart, not a rollback.
+    /// Story 22-3 (#740): set once the backup is restored and its audit row
+    /// written (before the journal removal) — a panic after it needs a restart, not a rollback.
     finished: std::sync::atomic::AtomicBool,
     /// Story 22-3 (#740): set once this restore's journal is written.
     journal_written: std::sync::atomic::AtomicBool,
 }
 
 impl Progress {
-    fn mark_journal_written(&self) {
+    fn mark_journal_written(&self, safety: &str) {
+        *self.safety.lock().unwrap_or_else(|p| p.into_inner()) = Some(safety.to_string());
         self.journal_written.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
@@ -412,7 +415,7 @@ pub async fn restore_core(
         tracing::error!(error = %e, "Restore abandoned: the journal could not be written; nothing was changed");
         return Err(RestoreError::Failed(BackupError::Io(format!("journal: {e}"))));
     }
-    progress.mark_journal_written();
+    progress.mark_journal_written(&safety.file_name);
     test_panic_hook(&verified.file_name, PanicPoint::AfterJournal);
     tracing::warn!(
         file = %verified.file_name,
@@ -425,12 +428,18 @@ pub async fn restore_core(
     test_panic_hook(&verified.file_name, PanicPoint::AfterFirstChange);
     match apply(pool, cfg, verified, local_id).await {
         Ok(()) => {
-            audit(pool, &journal, Some(verified), admin, "restored").await;
+            let audited = audit(pool, &journal, Some(verified), admin, "restored").await;
             // Story 22-3 (#740): from here a panic must not send anyone to
             // the safety backup — the restore is done, and its audit row
-            // makes the boot treat a leftover journal as settled.
-            progress.mark_finished();
+            // makes the boot treat a leftover journal as settled. Without
+            // the row, only a journal really gone makes a restart safe.
+            if audited {
+                progress.mark_finished();
+            }
             remove_journal(&cfg.dir);
+            if !audited && !journal_path(&cfg.dir).exists() {
+                progress.mark_finished();
+            }
             tracing::info!(file = %verified.file_name, safety = %safety.file_name, "Restore: done");
             Ok(RestoreOutcome::Restored(Restored {
                 file_name: verified.file_name.clone(),
@@ -443,7 +452,7 @@ pub async fn restore_core(
             tracing::error!(file = %verified.file_name, error = %e, "Restore failed; putting the library back from the safety backup");
             match rollback(pool, cfg, &journal.safety, local_id).await {
                 Ok(()) => {
-                    audit(pool, &journal, Some(verified), admin, "rolled_back").await;
+                    let _ = audit(pool, &journal, Some(verified), admin, "rolled_back").await;
                     remove_journal(&cfg.dir);
                     tracing::warn!(safety = %journal.safety, "Restore: the library was put back from the safety backup");
                     Ok(RestoreOutcome::RolledBack { safety: journal.safety })
@@ -601,8 +610,8 @@ pub async fn restore_backup(
 /// on, the next boot puts the safety backup back from the journal). Before
 /// it, nothing was changed — and a journal this restore wrote is removed,
 /// or the next boot would roll back to the safety backup and drop the work
-/// entered since (story 22-3, #740). After the restore finished (journal
-/// removed), only the caches may be stale: a restart is enough.
+/// entered since (story 22-3, #740). After the restore finished (audit row
+/// written), only the caches may be stale: a restart is enough.
 async fn panicked_outcome(
     progress: &Progress,
     dir: &Path,
@@ -618,8 +627,14 @@ async fn panicked_outcome(
             Ok(RestoreOutcome::Stuck { safety })
         }
         None => {
-            if progress.journal_written() {
-                remove_own_journal(dir, restore_id).await;
+            if progress.journal_written() && !remove_own_journal(dir, restore_id).await {
+                // The journal stays: the next boot puts the safety backup
+                // back. Keep maintenance on (stuck, safety named) so no
+                // work is entered that the boot would drop.
+                if let Some(safety) = progress.safety.lock().unwrap_or_else(|p| p.into_inner()).clone() {
+                    tracing::error!(safety = %safety, "Restore panicked before the first change and its journal stayed; maintenance stays on until a restart");
+                    return Ok(RestoreOutcome::Stuck { safety });
+                }
             }
             tracing::error!("Restore panicked before the first change; nothing was changed");
             Err(RestoreError::Failed(BackupError::Io("the restore panicked".to_string())))
@@ -629,7 +644,8 @@ async fn panicked_outcome(
 
 /// Story 22-3 (#740): remove the journal only when it carries this
 /// restore's id (never another restore's, never an unreadable one).
-async fn remove_own_journal(dir: &Path, restore_id: &str) {
+/// Returns false only when this restore's journal is still there.
+async fn remove_own_journal(dir: &Path, restore_id: &str) -> bool {
     let dir = dir.to_path_buf();
     let restore_id = restore_id.to_string();
     let read = tokio::task::spawn_blocking(move || match read_journal(&dir) {
@@ -643,15 +659,24 @@ async fn remove_own_journal(dir: &Path, restore_id: &str) {
             }
         }
         Ok(Some(_)) => Ok(false),
-        Ok(None) => Err("no journal in the folder".to_string()),
+        Ok(None) => Ok(false),
         Err(e) => Err(e),
     })
     .await
     .unwrap_or_else(|e| Err(format!("journal task ended abnormally: {e}")));
     match read {
-        Ok(true) => tracing::warn!("Restore: the journal written before the panic was removed; nothing was changed"),
-        Ok(false) => tracing::error!("Restore: the journal in the folder is another restore's; left in place"),
-        Err(e) => tracing::error!(error = %e, "Restore: the journal written before the panic could not be checked; left in place"),
+        Ok(true) => {
+            tracing::warn!("Restore: the journal written before the panic was removed; nothing was changed");
+            true
+        }
+        Ok(false) => {
+            tracing::warn!("Restore: no journal of this restore in the folder (absent, or another restore's, left in place)");
+            true
+        }
+        Err(e) => {
+            tracing::error!(error = %e, "Restore: the journal written before the panic could not be checked or removed; left in place");
+            false
+        }
     }
 }
 
@@ -736,7 +761,7 @@ pub async fn recover_at_boot(pool: &DbPool, cfg: &BackupConfig) -> Result<Option
         .await
         .map_err(|e| stuck(e.0))?;
     drop(guard);
-    audit(pool, &journal, Some(&verified), "", "rolled_back_at_boot").await;
+    let _ = audit(pool, &journal, Some(&verified), "", "rolled_back_at_boot").await;
     remove_journal(&cfg.dir);
     tracing::warn!(safety = %journal.safety, "The library was put back from the safety backup at boot");
     Ok(Some(journal.safety))
@@ -808,7 +833,7 @@ mod tests {
             started_at: "2026-11-26T08:00:00Z".into(),
         };
         let progress = Progress::default();
-        progress.mark_journal_written();
+        progress.mark_journal_written("mybibli-0123456789abcdef-20261126T080000Z.tar.gz");
 
         write_journal(dir, &journal("another")).unwrap();
         assert!(panicked_outcome(&progress, dir, "mine").await.is_err());
@@ -818,8 +843,13 @@ mod tests {
         assert!(panicked_outcome(&progress, dir, "mine").await.is_err());
         assert_eq!(read_journal(dir), Ok(None), "this restore's journal is removed");
 
+        // An unreadable journal stays — and maintenance stays on (stuck),
+        // since the next boot will act on it.
         std::fs::write(dir.join(".restore-in-progress.json"), b"not json").unwrap();
-        assert!(panicked_outcome(&progress, dir, "mine").await.is_err());
+        assert!(matches!(
+            panicked_outcome(&progress, dir, "mine").await,
+            Ok(RestoreOutcome::Stuck { .. })
+        ));
         assert!(dir.join(".restore-in-progress.json").exists(), "an unreadable journal stays");
     }
 

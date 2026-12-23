@@ -382,8 +382,12 @@ pub async fn restore_run(
 ) -> Result<Response, AppError> {
     // Story 22-3 (#740): the maintenance layer admitted this POST for the
     // session and CSRF layers; let it go before the restore drains.
-    if let Some(Extension(admission)) = &admission {
-        admission.release();
+    match &admission {
+        Some(Extension(admission)) => admission.release(),
+        // The maintenance layer and this route disagree on the path: the
+        // request holds a plain admission, and the restore's drain will
+        // wait for it until it times out.
+        None => tracing::warn!(file = %name, "Restore POST without its maintenance admission"),
     }
     session.require_role_with_return(Role::Admin, RETURN_TO, locale.0)?;
     let loc = locale.0;

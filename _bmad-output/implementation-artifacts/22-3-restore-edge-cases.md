@@ -12,7 +12,7 @@ Epic 22, decision D5. Code: `src/services/backup/restore/mod.rs`, `src/services/
 
 ## Acceptance Criteria
 
-1. **Finished flag (item 1).** `Progress` carries `finished`, set right after a successful restore wrote its audit row and removed its journal. A panic after it (the cache reloads) answers `RestoreOutcome::RestartNeeded`: maintenance stays on until a restart (`Maintenance::mark_restart_needed`, backup guard kept like a stuck restore), the modal and every page show `error.restore.restart_needed` (approved copy), no "Log in again" link. Never the "restore the safety backup by hand" text.
+1. **Finished flag (item 1).** `Progress` carries `finished`, set right after a successful restore wrote its audit row (before it removes its journal: the audit row already makes the boot treat the journal as settled). A panic after it (the cache reloads) answers `RestoreOutcome::RestartNeeded`: maintenance stays on until a restart (`Maintenance::mark_restart_needed`, backup guard kept like a stuck restore), the modal and every page show `error.restore.restart_needed` (approved copy), no "Log in again" link. Never the "restore the safety backup by hand" text.
 2. **Journal written, nothing changed (item 2).** `Progress` records the journal write; a panic between it and the first change (`mark_changed`) removes the journal **when it carries this `restore_id`** (an unreadable journal or another restore's is left, logged `error`), then answers "nothing was changed" as before; maintenance ends, the guard is free.
 3. **Restore POST admitted (item 3).** The maintenance layer gives the restore POST an `Admission` like any request (refused with the maintenance answer while active), carried to the handler in a `RestoreAdmission` request extension; `restore_run` releases it first thing, before the restore drains. Session resolution and CSRF of that POST never run during a load.
 4. **Tests.** A debug-only hook (`PANIC_AT`: file name + `PanicPoint::{AfterJournal, AfterFirstChange, InCacheReload}`) injects a panic at each point; integration tests assert outcome, journal and maintenance / guard state for each; the admission test shows a drain waits for the admitted POST until its handler releases it; the restart text is asserted on a page; `tests/backup_restore.rs` and `tests/backup_restore_maintenance.rs` stay green; locale parity.
@@ -52,3 +52,20 @@ Dismissed:
 - Restart text shown to every visitor — same as the stuck text: the maintenance page is one page for all.
 - Key under `error.restore` — placement and apostrophe as approved; German "Sicherheitssicherung" is the approved wording.
 - `arm_panic` twice for one file — no test does.
+
+### Pass 2 — 2026-12-23 (same three layers)
+
+No High. DE / IT lines checked again byte for byte: no finding.
+
+Fixed:
+- [Medium] A panic before the first change whose journal then could not be removed (or is unreadable) said "nothing was changed" while the next boot would roll back and drop the work entered since: it is now **stuck** with the safety backup named (maintenance on until a restart; restoring that backup by hand gives the state the library holds), so no work is entered in between. The safety name is recorded with the journal write.
+- [Medium / Low] `finished` assumed the `restored` audit row was written: `audit` now returns whether it was; `finished` is set when it was, or when the journal is really gone — otherwise a later panic stays "stuck" (the boot will roll back, as the text says).
+- [Low] Comments and AC 1 aligned with the order (audit row, `finished`, journal removal); "no journal of this restore" logged as `warn`, not as an error; a restore POST without its admission is logged (`warn`).
+
+Dismissed / accepted:
+- D-22-3-1 (rollback then panic) — with the project lead.
+- The audit-row-then-panic window inside `audit` — the row is the last statement there; a panic after it and before the return is not reachable.
+- Response-path layers after the handler released the admission — the restore holds maintenance from its drain to its end; only a stuck / restart state keeps it after, and those requests are the restore POST's own answer.
+- Namespace, apostrophe, German wording, operator text for every visitor — as approved (pass 1).
+- `RestartNeeded` names no file — the modal names the restored file just before (success line) only when no panic; logs carry the safety name on the stuck paths. Accepted.
+- The admission test is time-based (300 ms) — accepted; the positive half (drain completes after the release) is deterministic.
