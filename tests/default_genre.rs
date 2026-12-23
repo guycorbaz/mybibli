@@ -69,6 +69,16 @@ async fn the_migration_records_the_seeded_genre(pool: MySqlPool) {
     assert_eq!(DefaultGenreService::id(&pool).await.unwrap(), seeded);
 }
 
+/// The story's migration, read from the embedded migrator by its name (a
+/// test never names the newest migration's number, #758).
+fn migration_sql() -> &'static str {
+    mybibli::db::MIGRATOR
+        .iter()
+        .find(|m| m.description == "settings default genre id")
+        .map(|m| &*m.sql)
+        .expect("the 22-2 migration is embedded")
+}
+
 /// The migration's statement, run again on a database where the seeded
 /// genre was renamed before the upgrade: it writes no row (Rule #20).
 #[sqlx::test(migrations = "./migrations")]
@@ -81,12 +91,12 @@ async fn the_migration_writes_nothing_without_the_exact_seeded_name(pool: MySqlP
         .unwrap();
     for renamed in ["Sans genre", "non classé", "Non classe"] {
         rename(&pool, seeded, renamed).await;
-        let sql = include_str!("../migrations/20261223100000_settings_default_genre_id.sql");
+        let sql = migration_sql();
         sqlx::raw_sql(sql).execute(&pool).await.unwrap();
         assert_eq!(setting(&pool).await, None, "{renamed}");
     }
     rename(&pool, seeded, "Non classé").await;
-    let sql = include_str!("../migrations/20261223100000_settings_default_genre_id.sql");
+    let sql = migration_sql();
     sqlx::raw_sql(sql).execute(&pool).await.unwrap();
     assert_eq!(setting(&pool).await.unwrap().0, seeded.to_string());
 }
