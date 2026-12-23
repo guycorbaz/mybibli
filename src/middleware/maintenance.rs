@@ -8,9 +8,10 @@
 //! request holds a read guard of the maintenance gate for its duration,
 //! so a restore waits for it before touching anything.
 //!
-//! The restore POST is the one route that takes no read guard (exact
-//! method and path shape, [`is_restore_post`]): it is the request that
-//! takes the write guard.
+//! The restore POST (exact method and path shape, [`is_restore_post`])
+//! takes its read guard like any request, but hands it to its handler in a
+//! [`RestoreAdmission`], dropped there before the restore asks for the
+//! write guard (story 22-3, #740).
 //!
 //! The answer reads no database and no session: a standalone page for a
 //! direct navigation, an error FeedbackEntry with `HX-Retarget:
@@ -42,6 +43,29 @@ pub fn is_restore_post(method: &Method, path: &str) -> bool {
         && path
             .strip_prefix("/admin/backups/restore/")
             .is_some_and(|name| !name.is_empty() && !name.contains('/'))
+}
+
+/// Story 22-3 (#740): the restore POST's admission, carried to its handler
+/// in a request extension and released there before the restore starts.
+#[derive(Debug, Clone)]
+pub struct RestoreAdmission(
+    std::sync::Arc<std::sync::Mutex<Option<crate::services::maintenance::Admission>>>,
+);
+
+impl RestoreAdmission {
+    fn new(admission: crate::services::maintenance::Admission) -> Self {
+        RestoreAdmission(std::sync::Arc::new(std::sync::Mutex::new(Some(admission))))
+    }
+
+    /// Drop the admission (idempotent).
+    pub fn release(&self) {
+        self.0.lock().unwrap_or_else(|p| p.into_inner()).take();
+    }
+
+    /// Whether the admission is still held (tests).
+    pub fn is_held(&self) -> bool {
+        self.0.lock().unwrap_or_else(|p| p.into_inner()).is_some()
+    }
 }
 
 #[derive(Template)]
@@ -76,16 +100,40 @@ fn is_modal_confirm(headers: &axum::http::HeaderMap) -> bool {
         .is_some_and(|v| v.eq_ignore_ascii_case("true"))
 }
 
-/// The maintenance text in `loc` (the stuck text once a rollback failed).
-pub fn maintenance_text(stuck: Option<&str>, loc: &str) -> String {
-    match stuck {
-        Some(safety) => rust_i18n::t!("maintenance.stuck", locale = loc, safety = safety).to_string(),
+/// Why maintenance stays on, when it does not end by itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Halt {
+    /// D10: the rollback failed — the safety backup is restored by hand.
+    Stuck(String),
+    /// Story 22-3 (#740): the restore worked; a restart is enough.
+    RestartNeeded,
+}
+
+impl Halt {
+    pub fn of(maintenance: &crate::services::maintenance::Maintenance) -> Option<Halt> {
+        // A restart is the right step even if a rollback failed before
+        // (it cannot: both end the restore), so the stuck text wins.
+        match maintenance.stuck() {
+            Some(safety) => Some(Halt::Stuck(safety)),
+            None if maintenance.restart_needed() => Some(Halt::RestartNeeded),
+            None => None,
+        }
+    }
+}
+
+/// The maintenance text in `loc` (the stuck or restart text once halted).
+pub fn maintenance_text(halt: Option<&Halt>, loc: &str) -> String {
+    match halt {
+        Some(Halt::Stuck(safety)) => {
+            rust_i18n::t!("maintenance.stuck", locale = loc, safety = safety.as_str()).to_string()
+        }
+        Some(Halt::RestartNeeded) => rust_i18n::t!("error.restore.restart_needed", locale = loc).to_string(),
         None => rust_i18n::t!("maintenance.text", locale = loc).to_string(),
     }
 }
 
 fn answer(state: &AppState, request: &Request) -> Response {
-    let stuck = state.backup.maintenance.stuck();
+    let halt = Halt::of(&state.backup.maintenance);
     let path = request.uri().path();
     let mut response = if path.starts_with("/api/") {
         (
@@ -95,7 +143,7 @@ fn answer(state: &AppState, request: &Request) -> Response {
             .into_response()
     } else {
         let loc = locale_of(state, request);
-        let text = maintenance_text(stuck.as_deref(), loc);
+        let text = maintenance_text(halt.as_ref(), loc);
         if crate::middleware::htmx::is_htmx(request.headers()) {
             let entry = crate::utils::feedback_html("error", &text, "");
             if is_modal_confirm(request.headers()) {
@@ -150,9 +198,15 @@ pub async fn maintenance_middleware(State(state): State<AppState>, request: Requ
     }
     let maintenance = state.backup.maintenance.clone();
     if is_restore_post(request.method(), path) {
-        if maintenance.is_active() {
+        // Story 22-3 (#740, item 3): session resolution and CSRF of this
+        // POST run under an admission like any request; the handler drops
+        // it first thing (`RestoreAdmission::release`), before the restore
+        // asks for the write guard — so they never run during a load.
+        let Some(admission) = maintenance.enter() else {
             return answer(&state, &request);
-        }
+        };
+        let mut request = request;
+        request.extensions_mut().insert(RestoreAdmission::new(admission));
         return next.run(request).await;
     }
     match maintenance.enter() {
@@ -196,7 +250,10 @@ mod tests {
     #[test]
     fn the_text_names_the_safety_backup_once_stuck() {
         assert!(maintenance_text(None, "en").starts_with("mybibli is restoring a backup."));
-        let stuck = maintenance_text(Some("mybibli-x.tar.gz"), "fr");
+        let restart = maintenance_text(Some(&Halt::RestartNeeded), "en");
+        assert!(restart.starts_with("The backup was restored"), "{restart}");
+        assert!(restart.contains("Do not restore the safety backup"), "{restart}");
+        let stuck = maintenance_text(Some(&Halt::Stuck("mybibli-x.tar.gz".into())), "fr");
         assert!(stuck.contains("mybibli-x.tar.gz"), "{stuck}");
     }
 }

@@ -428,6 +428,7 @@ error:
     failed: "La sauvegarde n'a pas pu être écrite ; rien n'a été conservé. Réessayez ; si l'échec se répète, les journaux en donnent la raison."
   # Story 19-8 (#657, D5, D8, D9) — restore refusals.
   restore:
+    restart_needed: "La sauvegarde a été restaurée, mais mybibli n’a pas pu terminer le rechargement de ses réglages. Ne restaurez pas la sauvegarde de sécurité : redémarrez mybibli, puis reconnectez-vous."
     damaged: "Cette sauvegarde ne peut pas être restaurée : son contenu ne correspond pas à sa somme de contrôle ; le fichier est endommagé ou incomplet. Rien n'a été modifié. Utilisez une autre sauvegarde, ou copiez celle-ci à nouveau depuis son origine."
     no_sidecar: "Cette sauvegarde ne peut pas être restaurée : son fichier de contrôle %{file}.sha256 est absent ; mybibli ne peut pas la vérifier. Rien n'a été modifié. Copiez ce fichier à côté de la sauvegarde, puis réessayez."
     newer: "Cette sauvegarde a été écrite par une version plus récente de mybibli (%{version}) et ne peut pas être restaurée par celle-ci (%{current}). Rien n'a été modifié. Mettez mybibli à jour en %{version} ou plus, puis réessayez."

@@ -425,6 +425,7 @@ error:
     failed: "Die Sicherung konnte nicht geschrieben werden, daher wurde nichts behalten. Versuchen Sie es erneut; wenn es weiterhin fehlschlägt, nennen die Protokolle den Grund."
   # Story 19-8 (#657, D5, D8, D9) — restore refusals.
   restore:
+    restart_needed: "Die Sicherung wurde wiederhergestellt, aber mybibli konnte seine Einstellungen nicht vollständig neu laden. Stellen Sie die Sicherheitssicherung nicht wieder her: Starten Sie mybibli neu und melden Sie sich dann erneut an."
     damaged: "Diese Sicherung kann nicht wiederhergestellt werden: Ihr Inhalt stimmt nicht mit ihrer Prüfsumme überein, die Datei ist also beschädigt oder unvollständig. Es wurde nichts geändert. Verwenden Sie eine andere Sicherung oder kopieren Sie diese erneut von ihrem Ursprungsort."
     no_sidecar: "Diese Sicherung kann nicht wiederhergestellt werden: Ihre Prüfdatei %{file}.sha256 fehlt, daher kann mybibli sie nicht prüfen. Es wurde nichts geändert. Kopieren Sie diese Datei neben die Sicherung und versuchen Sie es dann erneut."
     newer: "Diese Sicherung wurde von einer neueren mybibli-Version (%{version}) geschrieben und kann von dieser (%{current}) nicht wiederhergestellt werden. Es wurde nichts geändert. Aktualisieren Sie mybibli auf %{version} oder neuer und versuchen Sie es dann erneut."

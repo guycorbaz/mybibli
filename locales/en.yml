@@ -429,6 +429,7 @@ error:
     failed: "The backup could not be written, so nothing was kept. Try again; if it keeps failing, the logs say why."
   # Story 19-8 (#657, D5, D8, D9) — restore refusals.
   restore:
+    restart_needed: "The backup was restored, but mybibli could not finish reloading its settings. Do not restore the safety backup: restart mybibli, then log in again."
     damaged: "This backup cannot be restored: its content does not match its checksum, so the file is damaged or incomplete. Nothing was changed. Use another backup, or copy this one again from where it came from."
     no_sidecar: "This backup cannot be restored: its checksum file %{file}.sha256 is missing, so mybibli cannot check it. Nothing was changed. Copy that file next to the backup, then try again."
     newer: "This backup was written by a newer mybibli (%{version}) and cannot be restored by this one (%{current}). Nothing was changed. Update mybibli to %{version} or later, then try again."

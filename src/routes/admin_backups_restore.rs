@@ -355,9 +355,14 @@ pub fn done_text(outcome: &RestoreOutcome, loc: &str) -> String {
             rust_i18n::t!("admin.backups.restore.rolled_back", locale = loc, safety = safety.as_str())
                 .to_string()
         }
-        RestoreOutcome::Stuck { safety } => {
-            crate::middleware::maintenance::maintenance_text(Some(safety), loc)
-        }
+        RestoreOutcome::Stuck { safety } => crate::middleware::maintenance::maintenance_text(
+            Some(&crate::middleware::maintenance::Halt::Stuck(safety.clone())),
+            loc,
+        ),
+        RestoreOutcome::RestartNeeded => crate::middleware::maintenance::maintenance_text(
+            Some(&crate::middleware::maintenance::Halt::RestartNeeded),
+            loc,
+        ),
     }
 }
 
@@ -367,7 +372,13 @@ pub async fn restore_run(
     session: Session,
     Extension(locale): Extension<Locale>,
     Path(name): Path<String>,
+    admission: Option<Extension<crate::middleware::maintenance::RestoreAdmission>>,
 ) -> Result<Response, AppError> {
+    // Story 22-3 (#740): the maintenance layer admitted this POST for the
+    // session and CSRF layers; let it go before the restore drains.
+    if let Some(Extension(admission)) = &admission {
+        admission.release();
+    }
     session.require_role_with_return(Role::Admin, RETURN_TO, locale.0)?;
     let loc = locale.0;
     let admin = match session.user_id {
@@ -388,7 +399,7 @@ pub async fn restore_run(
     let html = RestoreDone {
         text: done_text(&outcome, loc),
         login_label: t("admin.backups.restore.login_again", loc),
-        show_login: !matches!(outcome, RestoreOutcome::Stuck { .. }),
+        show_login: !matches!(outcome, RestoreOutcome::Stuck { .. } | RestoreOutcome::RestartNeeded),
     }
     .render()
     .map_err(|_| AppError::TemplateRenderFailed { template: "admin_backups_restore_done" })?;

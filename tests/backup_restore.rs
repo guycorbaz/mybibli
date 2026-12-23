@@ -829,9 +829,9 @@ async fn a_panic_after_the_first_change_keeps_maintenance_and_the_guard(pool: Db
     let fx = fixture(&pool, "restore_admin_panic").await;
     seed(&pool, &fx.f.covers()).await;
     let backup = write_backup(&pool, &fx.state.backup).await.unwrap();
-    *restore::PANIC_AFTER_FIRST_CHANGE.lock().unwrap() = Some(backup.file_name.clone());
+    *restore::PANIC_AT.lock().unwrap() = Some((backup.file_name.clone(), restore::PanicPoint::AfterFirstChange));
     let outcome = restore::restore_backup(&fx.state, &backup.file_name, "x").await;
-    *restore::PANIC_AFTER_FIRST_CHANGE.lock().unwrap() = None;
+    *restore::PANIC_AT.lock().unwrap() = None;
     let Ok(RestoreOutcome::Stuck { safety }) = outcome else {
         panic!("a panic after the first change is stuck: {outcome:?}");
     };
@@ -839,6 +839,43 @@ async fn a_panic_after_the_first_change_keeps_maintenance_and_the_guard(pool: Db
     assert!(fx.state.backup.maintenance.is_active(), "maintenance stays on");
     assert!(fx.state.backup.guard.clone().try_lock_owned().is_err(), "the guard is kept");
     assert!(fx.f.backups().join(JOURNAL_NAME).exists(), "the next boot finds the journal");
+    assert_stuck_blocks_backups_and_rotation(&fx).await;
+}
+
+/// Story 22-3 (#740, item 2): a panic between the journal write and the
+/// first change removes this restore's journal — nothing was changed, and
+/// the next boot must not roll back to the safety backup.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_panic_before_the_first_change_removes_its_journal(pool: DbPool) {
+    let fx = fixture(&pool, "restore_admin_panic_journal").await;
+    seed(&pool, &fx.f.covers()).await;
+    let backup = write_backup(&pool, &fx.state.backup).await.unwrap();
+    *restore::PANIC_AT.lock().unwrap() = Some((backup.file_name.clone(), restore::PanicPoint::AfterJournal));
+    let outcome = restore::restore_backup(&fx.state, &backup.file_name, "x").await;
+    *restore::PANIC_AT.lock().unwrap() = None;
+    assert!(matches!(outcome, Err(restore::RestoreError::Failed(_))), "nothing was changed: {outcome:?}");
+    assert!(!fx.f.backups().join(JOURNAL_NAME).exists(), "the journal is removed");
+    assert!(!fx.state.backup.maintenance.is_active(), "maintenance ends");
+    assert!(fx.state.backup.guard.clone().try_lock_owned().is_ok(), "the guard is free");
+}
+
+/// Story 22-3 (#740, item 1): a panic after the restore finished (in the
+/// cache reloads) asks for a restart — never for the safety backup.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_panic_after_the_restore_finished_asks_for_a_restart(pool: DbPool) {
+    let fx = fixture(&pool, "restore_admin_panic_reload").await;
+    seed(&pool, &fx.f.covers()).await;
+    let backup = write_backup(&pool, &fx.state.backup).await.unwrap();
+    *restore::PANIC_AT.lock().unwrap() = Some((backup.file_name.clone(), restore::PanicPoint::InCacheReload));
+    let outcome = restore::restore_backup(&fx.state, &backup.file_name, "x").await;
+    *restore::PANIC_AT.lock().unwrap() = None;
+    assert!(matches!(outcome, Ok(RestoreOutcome::RestartNeeded)), "{outcome:?}");
+    assert!(!fx.f.backups().join(JOURNAL_NAME).exists(), "the journal was removed: no boot rollback");
+    assert!(fx.state.backup.maintenance.is_active(), "maintenance stays on until a restart");
+    assert_eq!(fx.state.backup.maintenance.stuck(), None, "not stuck: nothing to restore by hand");
+    assert!(fx.state.backup.guard.clone().try_lock_owned().is_err(), "the guard is kept");
+    let text = mybibli::routes::admin_backups_restore::done_text(&RestoreOutcome::RestartNeeded, "en");
+    assert!(text.contains("Do not restore the safety backup"), "{text}");
     assert_stuck_blocks_backups_and_rotation(&fx).await;
 }
 
