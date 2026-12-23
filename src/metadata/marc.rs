@@ -102,6 +102,32 @@ pub fn indicator2(datafield: &str) -> Option<char> {
     (chars.next() == Some(quote)).then_some(value)
 }
 
+/// Every non-empty subfield of one datafield slice from [`datafields`], in
+/// document order, as `(code, raw value)` (story 22-5: 245 $n / $p are read
+/// in the order they appear).
+pub fn subfields_in(datafield: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut rest = datafield;
+    while let Some(start) = rest.find(r#"code=""#) {
+        let after = &rest[start + r#"code=""#.len()..];
+        let Some(quote) = after.find('"') else { break };
+        let code = after[..quote].to_string();
+        let Some(gt) = after.find('>') else { break };
+        let content = &after[gt + 1..];
+        let end = match (content.find("</subfield>"), content.find("</mxc:subfield>")) {
+            (Some(a), Some(b)) => a.min(b),
+            (Some(a), None) | (None, Some(a)) => a,
+            (None, None) => break,
+        };
+        let value = content[..end].trim();
+        if !value.is_empty() {
+            out.push((code, value.to_string()));
+        }
+        rest = &content[end..];
+    }
+    out
+}
+
 /// First non-empty `subfield[@code=code]` value inside one datafield slice.
 fn first_subfield_in(datafield: &str, code: &str) -> Option<String> {
     let code_pattern = format!(r#"code="{code}""#);
@@ -477,5 +503,18 @@ mod tests {
         assert_eq!(page_count_from_extent("245, [3] p. ;"), Some(245));
         assert_eq!(page_count_from_extent("[48] p. :"), Some(48));
         assert_eq!(page_count_from_extent("[16] p. of plates, 245 p."), Some(245));
+    }
+
+    #[test]
+    fn subfields_in_reads_every_subfield_in_order() {
+        let df = r#"<datafield tag="245" ind1="1" ind2="0"><subfield code="a">T.</subfield><subfield code="n">Part 2,</subfield><subfield code="b"></subfield><mxc:subfield code="p">Name</mxc:subfield></datafield>"#;
+        assert_eq!(
+            subfields_in(df),
+            vec![
+                ("a".to_string(), "T.".to_string()),
+                ("n".to_string(), "Part 2,".to_string()),
+                ("p".to_string(), "Name".to_string()),
+            ]
+        );
     }
 }

@@ -53,7 +53,7 @@ use crate::models::media_type::MediaType;
 
 use super::marc::{
     controlfield, datafields, decode_xml_text, extract_subfield, indicator2,
-    page_count_from_extent, trim_isbd_punctuation,
+    page_count_from_extent, subfields_in, trim_isbd_punctuation,
 };
 use super::provider::{MetadataError, MetadataProvider, MetadataResult};
 
@@ -242,6 +242,119 @@ fn publisher_name(raw: Option<String>) -> Option<String> {
     Some(inner)
 }
 
+/// The title with the 245 part number(s) $n and part name(s) $p appended in
+/// ISBD order (story 22-5, #504): `". "` before a part number, and before a
+/// part name that follows none; `", "` before a part name that follows its
+/// number — "Title. Part 2, The return".
+fn with_part_title(title: String, field_245: Option<&str>) -> String {
+    let Some(df) = field_245 else { return title };
+    let mut out = title;
+    let mut after_number = false;
+    for (code, raw) in subfields_in(df) {
+        if code != "n" && code != "p" {
+            continue;
+        }
+        let Some(part) = descriptive(Some(raw)) else { continue };
+        if code == "p" && after_number {
+            out.push_str(", ");
+        } else {
+            out.push_str(". ");
+        }
+        out.push_str(&part);
+        after_number = code == "n";
+    }
+    out
+}
+
+/// Authors of a MARC 21 record (story 22-5, #504, D9):
+/// - the personal main entry 100 $a; without one, the corporate (110) or
+///   meeting (111) main entry $a;
+/// - each 700 $a that names an author (no relator, or an author relator —
+///   [`is_author_entry`]); a 700 with $t (a related work) is skipped;
+/// - without a 100, each 710 / 711 $a that names an author the same way.
+///
+/// Personal names are inverted ([`invert_name`]); corporate and meeting
+/// names are kept as written. Every other added entry (translator,
+/// illustrator, editor…) is dropped.
+fn authors_of(record: &str) -> Vec<String> {
+    let mut authors: Vec<String> = Vec::new();
+    let mut push = |name: String| {
+        if !authors.contains(&name) {
+            authors.push(name);
+        }
+    };
+    let personal_main: Vec<&str> = datafields(record, "100");
+    for df in &personal_main {
+        if let Some(name) = descriptive(extract_subfield(df, "100", "a")) {
+            push(invert_name(&name));
+        }
+    }
+    let has_personal_main = !personal_main.is_empty();
+    if !has_personal_main {
+        for tag in ["110", "111"] {
+            for df in datafields(record, tag) {
+                if let Some(name) = descriptive(extract_subfield(df, tag, "a")) {
+                    push(name);
+                }
+            }
+        }
+    }
+    for df in datafields(record, "700") {
+        // A 700 with $t is a name-title added entry: a related work
+        // (e.g. "Shakespeare, William. Hamlet"), not a contributor.
+        if extract_subfield(df, "700", "t").is_some() || !is_author_entry(df, "e") {
+            continue;
+        }
+        if let Some(name) = descriptive(extract_subfield(df, "700", "a")) {
+            push(invert_name(&name));
+        }
+    }
+    if !has_personal_main {
+        // In a 711 the relator term is $j ($e is a subordinate unit).
+        for (tag, term) in [("710", "e"), ("711", "j")] {
+            for df in datafields(record, tag) {
+                if extract_subfield(df, tag, "t").is_some() || !is_author_entry(df, term) {
+                    continue;
+                }
+                if let Some(name) = descriptive(extract_subfield(df, tag, "a")) {
+                    push(name);
+                }
+            }
+        }
+    }
+    authors
+}
+
+/// An added entry names an author when it carries no relator at all, or
+/// when one of its relators is the author's — `$4 aut` (code or relator
+/// URI) or the term `author` in `term_code` ($e, or $j for a meeting).
+/// Positive shape (Rule #20): any other relator — `trl`, `ill`,
+/// `"translator."`, `"editor"` — is not an author.
+fn is_author_entry(datafield: &str, term_code: &str) -> bool {
+    let mut has_relator = false;
+    for (code, raw) in subfields_in(datafield) {
+        let value = decode_xml_text(&raw);
+        let value = value
+            .trim()
+            .trim_end_matches(['.', ',', ';', ':'])
+            .trim()
+            .to_lowercase();
+        if code == "4" {
+            has_relator = true;
+            let code_value = value.rsplit('/').next().unwrap_or("");
+            if code_value == "aut" {
+                return true;
+            }
+        } else if code == term_code {
+            has_relator = true;
+            if value == "author" {
+                return true;
+            }
+        }
+    }
+    !has_relator
+}
+
 /// `"Bloch, Joshua"` → `"Joshua Bloch"` (the BnF provider's convention). Only
 /// a name with exactly one `", "` is inverted; anything else is kept as is.
 fn invert_name(name: &str) -> String {
@@ -395,23 +508,8 @@ impl LibraryOfCongressProvider {
     pub fn parse_marcxml_record(body: &str) -> Option<MetadataResult> {
         let record = first_record(body)?;
         let title = descriptive(extract_subfield(record, "245", "a"))?;
-
-        let mut authors: Vec<String> = Vec::new();
-        for tag in ["100", "700"] {
-            for df in datafields(record, tag) {
-                // A 700 with $t is a name-title added entry: a related work
-                // (e.g. "Shakespeare, William. Hamlet"), not a contributor.
-                if tag == "700" && extract_subfield(df, tag, "t").is_some() {
-                    continue;
-                }
-                if let Some(name) = descriptive(extract_subfield(df, tag, "a")) {
-                    let name = invert_name(&name);
-                    if !authors.contains(&name) {
-                        authors.push(name);
-                    }
-                }
-            }
-        }
+        let title = with_part_title(title, datafields(record, "245").first().copied());
+        let authors = authors_of(record);
 
         // Publication statement: 264 with ind2="1" is the publication proper
         // (ind2 0/2/3/4 are production, distribution, manufacture, copyright);
@@ -747,8 +845,8 @@ mod tests {
         assert_eq!(r.subtitle, None);
         assert_eq!(
             r.authors,
-            vec!["Joshua Bloch".to_string(), "Neal Gafter".to_string()],
-            "100 first, 700 next, duplicates and name-title 700s skipped"
+            vec!["Joshua Bloch".to_string()],
+            "100 first; a `contributor.` 700, a duplicate and a name-title 700 skipped (story 22-5)"
         );
         assert_eq!(
             r.publisher.as_deref(),
@@ -1152,5 +1250,115 @@ mod tests {
             LibraryOfCongressProvider::with_base_url(reqwest::Client::new(), "http://127.0.0.1:1");
         assert!(p.lookup_by_isbn("///???").await.unwrap().is_none());
         assert!(p.lookup_marc_zones("///").await.is_none());
+    }
+
+    // ── Story 22-5 (#504, D9): part titles and authors ──────────────────
+
+    /// One SRU record holding `fields` (raw datafields).
+    fn record_with(fields: &str) -> String {
+        format!(
+            r#"<zs:searchRetrieveResponse xmlns:zs="http://www.loc.gov/zing/srw/"><zs:numberOfRecords>1</zs:numberOfRecords><zs:records><zs:record><zs:recordData><record xmlns="http://www.loc.gov/MARC21/slim">{fields}</record></zs:recordData></zs:record></zs:records></zs:searchRetrieveResponse>"#
+        )
+    }
+
+    fn parsed(fields: &str) -> MetadataResult {
+        LibraryOfCongressProvider::parse_marcxml_record(&record_with(fields)).expect("record")
+    }
+
+    #[test]
+    fn part_number_and_name_are_appended_in_isbd_order() {
+        let r = parsed(
+            r#"<datafield tag="245" ind1="1" ind2="0"><subfield code="a">Star wars.</subfield><subfield code="n">Part 2,</subfield><subfield code="p">The clone wars /</subfield><subfield code="c">X.</subfield></datafield>"#,
+        );
+        assert_eq!(r.title.as_deref(), Some("Star wars. Part 2, The clone wars"));
+    }
+
+    #[test]
+    fn a_part_name_alone_and_repeated_parts_follow_isbd() {
+        let alone = parsed(
+            r#"<datafield tag="245" ind1="0" ind2="0"><subfield code="a">Collected works.</subfield><subfield code="p">Poems :</subfield><subfield code="b">early years.</subfield></datafield>"#,
+        );
+        assert_eq!(alone.title.as_deref(), Some("Collected works. Poems"));
+        assert_eq!(alone.subtitle.as_deref(), Some("early years"));
+        let two = parsed(
+            r#"<datafield tag="245" ind1="0" ind2="0"><subfield code="a">Handbook.</subfield><subfield code="n">Volume 1.</subfield><subfield code="n">Part B</subfield></datafield>"#,
+        );
+        assert_eq!(two.title.as_deref(), Some("Handbook. Volume 1. Part B"));
+    }
+
+    #[test]
+    fn a_title_without_parts_is_unchanged() {
+        let r = parsed(r#"<datafield tag="245" ind1="1" ind2="0"><subfield code="a">Effective Java /</subfield></datafield>"#);
+        assert_eq!(r.title.as_deref(), Some("Effective Java"));
+    }
+
+    const TITLE: &str = r#"<datafield tag="245" ind1="1" ind2="0"><subfield code="a">T.</subfield></datafield>"#;
+
+    #[test]
+    fn a_corporate_main_entry_is_the_author_without_a_100() {
+        let r = parsed(&format!(
+            r#"<datafield tag="110" ind1="2" ind2=" "><subfield code="a">International Monetary Fund.</subfield><subfield code="b">Research Dept.</subfield></datafield>{TITLE}<datafield tag="710" ind1="2" ind2=" "><subfield code="a">World Bank,</subfield><subfield code="e">author.</subfield></datafield><datafield tag="710" ind1="2" ind2=" "><subfield code="a">Brookings Institution,</subfield><subfield code="e">publisher.</subfield></datafield>"#
+        ));
+        assert_eq!(
+            r.authors,
+            vec!["International Monetary Fund".to_string(), "World Bank".to_string()],
+            "110 $a, then an author 710; a publisher 710 dropped"
+        );
+    }
+
+    #[test]
+    fn a_meeting_main_entry_is_the_author_and_711_reads_its_relator_in_j() {
+        let r = parsed(&format!(
+            r#"<datafield tag="111" ind1="2" ind2=" "><subfield code="a">Conference on Data Systems</subfield><subfield code="d">(1959 :</subfield></datafield>{TITLE}<datafield tag="711" ind1="2" ind2=" "><subfield code="a">Symposium on Logic</subfield><subfield code="e">Steering Committee</subfield></datafield><datafield tag="711" ind1="2" ind2=" "><subfield code="a">Workshop on Graphs</subfield><subfield code="j">host institution.</subfield></datafield>"#
+        ));
+        assert_eq!(
+            r.authors,
+            vec!["Conference on Data Systems".to_string(), "Symposium on Logic".to_string()],
+            "a 711 $e is a subordinate unit, not a relator; a host 711 dropped"
+        );
+    }
+
+    #[test]
+    fn corporate_entries_are_not_added_when_a_100_is_present() {
+        let r = parsed(&format!(
+            r#"<datafield tag="100" ind1="1" ind2=" "><subfield code="a">Doe, Jane.</subfield></datafield><datafield tag="110" ind1="2" ind2=" "><subfield code="a">Acme Corp.</subfield></datafield>{TITLE}<datafield tag="710" ind1="2" ind2=" "><subfield code="a">Sponsor Inc.</subfield></datafield>"#
+        ));
+        assert_eq!(r.authors, vec!["Jane Doe".to_string()]);
+    }
+
+    #[test]
+    fn translators_and_illustrators_are_not_authors() {
+        let r = parsed(&format!(
+            r#"<datafield tag="100" ind1="1" ind2=" "><subfield code="a">Eco, Umberto.</subfield></datafield>{TITLE}
+            <datafield tag="700" ind1="1" ind2=" "><subfield code="a">Weaver, William,</subfield><subfield code="4">trl</subfield></datafield>
+            <datafield tag="700" ind1="1" ind2=" "><subfield code="a">Smith, Ann,</subfield><subfield code="e">illustrator.</subfield></datafield>
+            <datafield tag="700" ind1="1" ind2=" "><subfield code="a">Roe, Max,</subfield><subfield code="4">aut</subfield></datafield>
+            <datafield tag="700" ind1="1" ind2=" "><subfield code="a">Poe, Lou,</subfield><subfield code="4">http://id.loc.gov/vocabulary/relators/aut</subfield></datafield>
+            <datafield tag="700" ind1="1" ind2=" "><subfield code="a">Kay, Sam,</subfield><subfield code="e">author,</subfield><subfield code="e">illustrator.</subfield></datafield>
+            <datafield tag="700" ind1="1" ind2=" "><subfield code="a">Lee, Kim.</subfield></datafield>
+            <datafield tag="700" ind1="1" ind2=" "><subfield code="a">Fox, Al,</subfield><subfield code="e">editor.</subfield><subfield code="4">edt</subfield></datafield>
+            <datafield tag="700" ind1="1" ind2="2"><subfield code="a">Gosling, James.</subfield><subfield code="t">Java.</subfield><subfield code="4">aut</subfield></datafield>"#
+        ));
+        assert_eq!(
+            r.authors,
+            vec![
+                "Umberto Eco".to_string(),
+                "Max Roe".to_string(),
+                "Lou Poe".to_string(),
+                "Sam Kay".to_string(),
+                "Kim Lee".to_string(),
+            ],
+            "trl / illustrator / editor dropped; aut (code or URI), `author,` and no relator kept; name-title skipped"
+        );
+    }
+
+    #[test]
+    fn author_relator_is_a_positive_shape() {
+        let entry = |subs: &str| format!(r#"<datafield tag="700" ind1="1" ind2=" "><subfield code="a">A, B.</subfield>{subs}</datafield>"#);
+        assert!(is_author_entry(&entry(""), "e"));
+        assert!(is_author_entry(&entry(r#"<subfield code="e">Author.</subfield>"#), "e"));
+        assert!(!is_author_entry(&entry(r#"<subfield code="e">author of introduction.</subfield>"#), "e"));
+        assert!(!is_author_entry(&entry(r#"<subfield code="4">auth</subfield>"#), "e"));
+        assert!(!is_author_entry(&entry(r#"<subfield code="e">co-author.</subfield>"#), "e"));
     }
 }

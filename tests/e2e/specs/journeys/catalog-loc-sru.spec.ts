@@ -26,6 +26,7 @@ import { loginAs } from "../../helpers/auth";
 
 const LOC_PRIMARY_ISBN = "9780449000038";
 const LOC_CHALLENGE_ISBN = "9780449000045";
+const LOC_MAPPING_ISBN = "9780449000052";
 
 /** Scan on /catalog, then poll the title page until `expected` shows. */
 async function scanAndOpenTitle(page: Page, isbn: string, expected: string) {
@@ -84,5 +85,22 @@ test.describe("Library of Congress through SRU (#495)", () => {
     // (That LoC was asked, logged the challenge and did not retry is pinned
     // by the provider's unit tests against a mock SRU server.)
     await expect(page.locator("main")).toContainText("Open Library");
+  });
+
+  test("part title, corporate authors kept and a translator not shown as author (#504)", async ({
+    page,
+  }) => {
+    await loginAs(page, "librarian");
+
+    // 245 $a + $n + $p in ISBD order.
+    await scanAndOpenTitle(page, LOC_MAPPING_ISBN, "Mapping handbook. Part 2, Coastlines");
+
+    const main = page.locator("main");
+    // 110 $a (no 100) and an author 710 $a, kept as written.
+    await expect(main).toContainText("Congress Mapping Society");
+    await expect(main).toContainText("Coastal Survey Office");
+    // A translator 700 is not an author: neither inverted nor as written.
+    await expect(main).not.toContainText("Tess Translator");
+    await expect(main).not.toContainText("Translator, Tess");
   });
 });
