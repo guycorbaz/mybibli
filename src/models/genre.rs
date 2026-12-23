@@ -231,7 +231,8 @@ impl GenreModel {
         .bind(DEFAULT_GENRE_SETTING)
         .fetch_optional(&mut *tx)
         .await?;
-        if default.is_some_and(|(v,)| v == id.to_string()) {
+        let default_id = default.and_then(|(v,)| crate::services::default_genre::parse_genre_id(&v));
+        if default_id == Some(id) {
             tx.rollback().await?;
             return Ok(GenreDeleteOutcome::IsDefault);
         }

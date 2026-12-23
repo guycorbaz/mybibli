@@ -2,7 +2,7 @@
 //!
 //! The genre given to titles created without one (scan, manual title, an
 //! edit with no genre) is the one whose id the K/V setting
-//! [`KEY_DEFAULT_GENRE_ID`] holds. Its name is any text an admin chooses,
+//! [`DEFAULT_GENRE_SETTING`] holds. Its name is any text an admin chooses,
 //! like every other genre: it is never looked up by name, except once in
 //! the recovery path below.
 //!
@@ -10,15 +10,16 @@
 //! genre): the genre named `genre.default_name` in the instance's default
 //! language is created — a trashed namesake reactivated, a live namesake
 //! adopted (the UNIQUE index would refuse a second one) — and its id is
-//! recorded at once.
+//! recorded, guarded by the setting row's version read before: a "Make
+//! default" committed meanwhile wins. Reference data is never translated
+//! (NFR41): the localized name is only the name mybibli gives a genre it
+//! has to create; once created it is ordinary text an admin may change.
 
 use crate::db::DbPool;
 use crate::error::AppError;
 use crate::models::CreateOutcome;
 use crate::models::genre::GenreModel;
-
-/// The settings key holding the default genre's id (decimal text).
-pub const KEY_DEFAULT_GENRE_ID: &str = crate::models::genre::DEFAULT_GENRE_SETTING;
+use crate::models::genre::DEFAULT_GENRE_SETTING;
 
 /// The recorded default genre and its setting row's version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,14 +43,7 @@ pub struct DefaultGenreService;
 impl DefaultGenreService {
     /// The recorded default genre when the setting names a live genre.
     pub async fn recorded(pool: &DbPool) -> Result<Option<DefaultGenre>, AppError> {
-        let row: Option<(String, i32)> = sqlx::query_as(
-            "SELECT setting_value, version FROM settings \
-             WHERE setting_key = ? AND deleted_at IS NULL",
-        )
-        .bind(KEY_DEFAULT_GENRE_ID)
-        .fetch_optional(pool)
-        .await?;
-        let Some((value, setting_version)) = row else {
+        let Some((value, setting_version)) = Self::setting_row(pool).await? else {
             return Ok(None);
         };
         let Some(id) = parse_genre_id(&value) else {
@@ -66,6 +60,17 @@ impl DefaultGenreService {
         }))
     }
 
+    /// The setting row as stored (value, version), live or not.
+    async fn setting_row(pool: &DbPool) -> Result<Option<(String, i32)>, AppError> {
+        Ok(sqlx::query_as(
+            "SELECT setting_value, version FROM settings \
+             WHERE setting_key = ? AND deleted_at IS NULL",
+        )
+        .bind(DEFAULT_GENRE_SETTING)
+        .fetch_optional(pool)
+        .await?)
+    }
+
     /// The default genre's id, recovering it (see the module docs) when the
     /// setting names no live genre.
     pub async fn id(pool: &DbPool) -> Result<u64, AppError> {
@@ -76,6 +81,8 @@ impl DefaultGenreService {
     }
 
     async fn recover(pool: &DbPool) -> Result<u64, AppError> {
+        // The row as it stands now: the write below is guarded by it.
+        let before = Self::setting_row(pool).await?;
         // The instance's default language, validated as everywhere else.
         let language = crate::config::AppSettings::load_from_db(pool)
             .await?
@@ -93,27 +100,45 @@ impl DefaultGenreService {
                 })?,
             Err(e) => return Err(e),
         };
-        // An admin may have recorded a default meanwhile: theirs wins.
-        if let Some(recorded) = Self::recorded(pool).await? {
-            return Ok(recorded.id);
+        if Self::record(pool, id, before.map(|(_, version)| version)).await? {
+            tracing::warn!(genre_id = id, name = %name, "Default genre was missing — recorded again");
+            return Ok(id);
         }
-        Self::record(pool, id).await?;
-        tracing::warn!(genre_id = id, name = %name, "Default genre was missing — recorded again");
-        Ok(id)
+        // Someone recorded a default meanwhile ("Make default", another
+        // recovery): theirs wins.
+        match Self::recorded(pool).await? {
+            Some(recorded) => Ok(recorded.id),
+            None => Err(AppError::Internal(
+                "default genre changed during recovery and names no live genre".to_string(),
+            )),
+        }
     }
 
-    /// Record `id` as the default genre, creating the setting row if needed.
-    async fn record(pool: &DbPool, id: u64) -> Result<(), AppError> {
-        sqlx::query(
-            "INSERT INTO settings (setting_key, setting_value, version) VALUES (?, ?, 1) \
-             ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), \
-             version = version + 1, deleted_at = NULL",
-        )
-        .bind(KEY_DEFAULT_GENRE_ID)
-        .bind(id.to_string())
-        .execute(pool)
-        .await?;
-        Ok(())
+    /// Record `id` as the default genre: insert the row when there was
+    /// none, else update it only if its version is still `version`.
+    /// Returns whether this call wrote it.
+    async fn record(pool: &DbPool, id: u64, version: Option<i32>) -> Result<bool, AppError> {
+        let written = match version {
+            None => sqlx::query(
+                "INSERT IGNORE INTO settings (setting_key, setting_value, version) VALUES (?, ?, 1)",
+            )
+            .bind(DEFAULT_GENRE_SETTING)
+            .bind(id.to_string())
+            .execute(pool)
+            .await?
+            .rows_affected(),
+            Some(version) => sqlx::query(
+                "UPDATE settings SET setting_value = ?, version = version + 1 \
+                 WHERE setting_key = ? AND version = ? AND deleted_at IS NULL",
+            )
+            .bind(id.to_string())
+            .bind(DEFAULT_GENRE_SETTING)
+            .bind(version)
+            .execute(pool)
+            .await?
+            .rows_affected(),
+        };
+        Ok(written == 1)
     }
 }
 

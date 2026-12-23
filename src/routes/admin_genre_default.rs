@@ -18,7 +18,7 @@ use crate::routes::admin_reference_data::{
     success_feedback,
 };
 use crate::services::admin_system::save_setting;
-use crate::services::default_genre::KEY_DEFAULT_GENRE_ID;
+use crate::models::genre::DEFAULT_GENRE_SETTING;
 
 #[derive(Deserialize)]
 pub struct MakeDefaultForm {
@@ -64,7 +64,7 @@ pub async fn genres_make_default(
             rust_i18n::t!("error.reference_data.not_found", locale = loc).to_string(),
         ));
     }
-    save_setting(&mut *tx, KEY_DEFAULT_GENRE_ID, &id.to_string(), form.setting_version)
+    save_setting(&mut *tx, DEFAULT_GENRE_SETTING, &id.to_string(), form.setting_version)
         .await
         .map_err(|e| match e {
             AppError::VersionMismatch { .. } => AppError::Conflict(

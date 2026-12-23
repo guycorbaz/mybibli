@@ -72,10 +72,11 @@ async function deleteGenre(page: Page, name: string): Promise<void> {
   const id = (await li.getAttribute("data-entry-id"))!;
   const version = (await li.locator("[data-action='inline-form-edit']").getAttribute("data-version"))!;
   const headers = await csrfHeaders(page);
-  await page.request.post(`/admin/reference-data/genres/${id}/delete`, {
+  const res = await page.request.post(`/admin/reference-data/genres/${id}/delete`, {
     headers: { ...headers, "HX-Request": "true" },
     form: { version, _csrf_token: headers["X-CSRF-Token"] ?? "" },
   });
+  expect(res.status(), await res.text()).toBe(200);
 }
 
 test.describe("Story 22-2 — the default genre is found by its id", () => {

@@ -6,7 +6,8 @@ use crate::common::web::{Browser, seed_admin, seed_librarian};
 
 use axum::http::StatusCode;
 use mybibli::routes::build_router;
-use mybibli::services::default_genre::{DefaultGenreService, KEY_DEFAULT_GENRE_ID};
+use mybibli::models::genre::DEFAULT_GENRE_SETTING;
+use mybibli::services::default_genre::DefaultGenreService;
 use mybibli::services::title::TitleService;
 use sqlx::MySqlPool;
 
@@ -19,7 +20,7 @@ async fn genre_count(pool: &MySqlPool) -> i64 {
 
 async fn setting(pool: &MySqlPool) -> Option<(String, i32)> {
     sqlx::query_as("SELECT setting_value, version FROM settings WHERE setting_key = ?")
-        .bind(KEY_DEFAULT_GENRE_ID)
+        .bind(DEFAULT_GENRE_SETTING)
         .fetch_optional(pool)
         .await
         .unwrap()
@@ -68,6 +69,28 @@ async fn the_migration_records_the_seeded_genre(pool: MySqlPool) {
     assert_eq!(DefaultGenreService::id(&pool).await.unwrap(), seeded);
 }
 
+/// The migration's statement, run again on a database where the seeded
+/// genre was renamed before the upgrade: it writes no row (Rule #20).
+#[sqlx::test(migrations = "./migrations")]
+async fn the_migration_writes_nothing_without_the_exact_seeded_name(pool: MySqlPool) {
+    let seeded = seeded_default_id(&pool).await;
+    sqlx::query("DELETE FROM settings WHERE setting_key = ?")
+        .bind(DEFAULT_GENRE_SETTING)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for renamed in ["Sans genre", "non classé", "Non classe"] {
+        rename(&pool, seeded, renamed).await;
+        let sql = include_str!("../migrations/20261223100000_settings_default_genre_id.sql");
+        sqlx::raw_sql(sql).execute(&pool).await.unwrap();
+        assert_eq!(setting(&pool).await, None, "{renamed}");
+    }
+    rename(&pool, seeded, "Non classé").await;
+    let sql = include_str!("../migrations/20261223100000_settings_default_genre_id.sql");
+    sqlx::raw_sql(sql).execute(&pool).await.unwrap();
+    assert_eq!(setting(&pool).await.unwrap().0, seeded.to_string());
+}
+
 #[sqlx::test(migrations = "./migrations")]
 async fn a_renamed_default_keeps_receiving_scanned_titles(pool: MySqlPool) {
     let seeded = seeded_default_id(&pool).await;
@@ -112,7 +135,7 @@ async fn a_trashed_default_is_created_again_in_the_default_language(pool: MySqlP
 async fn a_live_genre_with_the_default_name_is_adopted(pool: MySqlPool) {
     set_language(&pool, "en").await;
     sqlx::query("DELETE FROM settings WHERE setting_key = ?")
-        .bind(KEY_DEFAULT_GENRE_ID)
+        .bind(DEFAULT_GENRE_SETTING)
         .execute(&pool)
         .await
         .unwrap();
@@ -129,7 +152,7 @@ async fn an_unparsable_setting_reads_as_absent(pool: MySqlPool) {
     set_language(&pool, "fr").await;
     let seeded = seeded_default_id(&pool).await;
     sqlx::query("UPDATE settings SET setting_value = 'x1' WHERE setting_key = ?")
-        .bind(KEY_DEFAULT_GENRE_ID)
+        .bind(DEFAULT_GENRE_SETTING)
         .execute(&pool)
         .await
         .unwrap();
@@ -159,10 +182,17 @@ async fn make_default_moves_the_setting_and_a_stale_version_is_refused(pool: MyS
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    // Button and badge share the row's control id (focus kept, Rule #21).
-    let badge = format!("id=\"admin-ref-genres-default-control-{other}\" data-default-genre-badge");
-    assert!(body.contains(&badge), "{body}");
-    assert!(body.contains(&format!("id=\"admin-ref-genres-default-control-{seeded}\"\n                    data-make-default-genre")));
+    // Button and badge share the row's control id (focus kept, Rule #21):
+    // the new default's control is the badge, the old default's the button.
+    let control = |id: u64| {
+        let start = body
+            .find(&format!("id=\"admin-ref-genres-default-control-{id}\""))
+            .expect("control");
+        let end = body[start..].find('>').unwrap() + start;
+        body[start..end].to_string()
+    };
+    assert!(control(other).contains("data-default-genre-badge"), "{body}");
+    assert!(control(seeded).contains("data-make-default-genre"), "{body}");
     assert_eq!(DefaultGenreService::id(&pool).await.unwrap(), other);
 
     // The page still holds the old version: refused, nothing changes.
@@ -267,13 +297,24 @@ async fn the_default_genre_cannot_be_deleted_even_unused(pool: MySqlPool) {
     seed_admin(&pool, "admin22d").await;
     let seeded = seeded_default_id(&pool).await;
     let other = new_genre(&pool, "Essais 22").await;
+    let version: i32 = sqlx::query_scalar("SELECT version FROM genres WHERE id = ?")
+        .bind(seeded)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let used: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM titles WHERE genre_id = ?")
+        .bind(seeded)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(used, 0, "the default genre is unused here");
     let router = build_router(state_with_pool(pool.clone()));
     let admin = Browser::login(&router, "admin22d").await;
 
     let (status, body) = admin
         .get(
             &router,
-            &format!("/admin/reference-data/genres/{seeded}/delete-modal?version=1"),
+            &format!("/admin/reference-data/genres/{seeded}/delete-modal?version={version}"),
         )
         .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
@@ -283,7 +324,7 @@ async fn the_default_genre_cannot_be_deleted_even_unused(pool: MySqlPool) {
         .post_form(
             &router,
             &format!("/admin/reference-data/genres/{seeded}/delete"),
-            &format!("version=1&_csrf_token={}", admin.csrf),
+            &format!("version={version}&_csrf_token={}", admin.csrf),
         )
         .await;
     assert_eq!(status, StatusCode::CONFLICT);
@@ -318,9 +359,15 @@ async fn the_home_page_hides_the_default_genre_chip_by_id(pool: MySqlPool) {
     assert!(body.contains("ZzOtherChip22"), "an ordinary genre has its chip");
     assert!(!body.contains("ZzDefaultChip22"), "the renamed default has none");
 
-    // The uncategorized filter creates nothing.
+    // The uncategorized filter lists the renamed default's titles and
+    // creates nothing.
+    let (title, _) = TitleService::create_from_isbn(&pool, "9782205001211", None, "en")
+        .await
+        .expect("create title");
+    assert_eq!(title.genre_id, seeded);
     let before = genre_count(&pool).await;
-    let (status, _) = visitor.get(&router, "/?filter=uncategorized").await;
+    let (status, body) = visitor.get(&router, "/?filter=uncategorized").await;
     assert_eq!(status, StatusCode::OK);
+    assert!(body.contains(&format!("/title/{}", title.id)), "the title is listed");
     assert_eq!(genre_count(&pool).await, before);
 }
