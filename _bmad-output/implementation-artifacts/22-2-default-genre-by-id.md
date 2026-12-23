@@ -138,3 +138,24 @@ Dismissed:
 
 Noted for the project lead:
 - D3 said "a conflict reuses the existing settings conflict copy"; the story uses `error.reference_data.version_mismatch` ("Your change was not saved: another administrator changed this entry meanwhile. Reload the page, then make your change again.") rather than `error.admin_system.version_mismatch` ("Settings were modified by another admin — reload and retry"): the panel is Reference data and the first follows the error-message guide.
+
+### Pass 2 — 2026-12-23 (same three layers)
+
+No High. DE / IT lines checked again: no finding.
+
+Fixed:
+- [Medium] Recovery could overwrite a "Make default" committed between its check and its write: `record` is now guarded by the setting row's version read at the start of the recovery (`INSERT IGNORE` when there was no row, `UPDATE … WHERE version = ?` otherwise); when it loses, the recorded default wins.
+- [Low] The migration compares bytes (`CAST(name AS BINARY)`), so it does not depend on the column's character set (an external MariaDB defaulting to latin1 / utf8mb3 would have refused `COLLATE utf8mb4_bin`).
+- [Low] The delete check parses the setting with `parse_genre_id`, like every reader; one constant for the key (`models::genre::DEFAULT_GENRE_SETTING`).
+- [Low] Tests: `the_migration_writes_nothing_without_the_exact_seeded_name` (renamed, case and accent variants, then exact); the uncategorized filter lists the renamed default's title; the delete test uses the real version and checks the genre is unused; the control assertions no longer depend on template whitespace; the E2E clean-up checks its delete answer.
+- [Low] The module docs say why the recreated genre's name is localized while reference data is never translated (NFR41).
+
+Dismissed / accepted:
+- GET pages that can run the recovery, the migration's choice on damaged installs — decided in pass 1.
+- "Make default" refused by its own page after a recovery in between — only when the default went missing between the panel render (which recovers) and the click; the admin reloads.
+- Recovery does not lock the genre it records (a delete of that genre at the same instant leaves the setting on a trashed genre, recovered on the next read) — rare, self-healing.
+- No `admin_audit` row for a default change — System settings saves write none either; the change is logged (`info`).
+- The badge takes focus but is not in the Tab order — it replaces the button the user activated; the next Tab moves on from the row.
+
+Noted for the project lead:
+- The epic's E2E line says "refusal next to the row"; the story (AC 6) shows it as an entry in the feedback list, as every reference-data refusal does (the Delete × opens no modal for the default).
