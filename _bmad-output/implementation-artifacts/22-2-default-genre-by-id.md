@@ -115,3 +115,26 @@ Claude Opus 5.5 (claude-opus-5-5)
 - `locales/{en,fr,de,it}.yml` — `genre.default_name`, `admin.reference_data.genre_*`.
 - `tests/default_genre.rs` — new; `tests/integration.rs`; `tests/title_default_genre.rs` — note.
 - `tests/e2e/specs/journeys/admin-default-genre.spec.ts` — new; `tests/e2e/playwright.config.ts` — project.
+
+## Senior Developer Review (AI)
+
+### Pass 1 — 2026-12-23 (Blind Hunter, Edge Case Hunter, Acceptance Auditor)
+
+No High. Copy and DE / IT lines checked word for word against the approved table: no finding.
+
+Fixed:
+- [Medium] "Make default" and a delete could cross: the delete's default check ran outside its transaction. Now `GenreModel::delete_if_unused` reads the setting after its `FOR UPDATE` on the genre row and answers `GenreDeleteOutcome::IsDefault`; "Make default" share-locks the genre row by primary key before writing the setting, in one transaction (Rule #22). Lock-scope test `a_make_default_lock_does_not_block_another_genre`; model test `the_model_refuses_to_delete_the_default_genre`.
+- [Medium] Focus lost after "Make default" (Rule #21): the button and the badge carry the same id (`admin-ref-genres-default-control-{id}`, badge `tabindex="-1"`), so htmx puts focus back on the badge that replaced the button; the E2E asserts `toBeFocused()`.
+- [Medium] E2E clean-up: `afterAll` now deletes the spec's genre too (checked in the DB after a run).
+- [Medium] Route tests: anonymous → 303 `/login…`, wrong CSRF token → 403 (`make_default_needs_a_session_and_a_csrf_token`).
+- [Low] The default language is read through `AppSettings::load_from_db` (no second list of locales, Rule #1); recovery re-reads the setting before recording, so an admin's choice made meanwhile wins; the delete modal and delete record a missing default first (`current_default_genre`); import and module order; `tests/title_default_genre.rs` header wording.
+
+Dismissed:
+- The migration picks the re-created "Non classé" on an instance that already hit #788 / writes nothing on a renamed default — D2 as approved (no guessing; "Make default" repairs it), stated in the reply to the reporter.
+- E2E renames the genre by request — renaming is story 8-4's flow, covered by `admin-reference-data.spec.ts`; the story's own steps (scan, Make default, refusal) go through the UI.
+- Success feedback replaces `#feedback-list` — same as every sibling reference-data handler.
+- "Make default" on the current default bumps the version — harmless (the button is not offered there).
+- An anonymous home GET can recover the default — only when it is missing, as the old self-heal did.
+
+Noted for the project lead:
+- D3 said "a conflict reuses the existing settings conflict copy"; the story uses `error.reference_data.version_mismatch` ("Your change was not saved: another administrator changed this entry meanwhile. Reload the page, then make your change again.") rather than `error.admin_system.version_mismatch` ("Settings were modified by another admin — reload and retry"): the panel is Reference data and the first follows the error-message guide.
