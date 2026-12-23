@@ -1,6 +1,6 @@
 # Story 22.1: Search lookups fail loudly
 
-Status: review
+Status: done
 
 Closes #517 (`priority:P1`). Epic 22, first story, alone (Rule #27: P1 first).
 
@@ -77,7 +77,7 @@ Claude Opus 5.5 (claude-opus-5-5)
 
 No High. Fixed:
 - [Medium] Diagnostic context lost: each lookup failure is now logged (`warn`, `title_id`, `lookup`) before it propagates (`inspect_err`).
-- [Medium] Only one of the five lookups was tested failing: `every_lookup_propagates_its_error` makes each table fail in turn (genres, contributor_roles, volumes — count and added dates —, title_series) on the web and agent searches.
+- [Medium] Only one of the five lookups was tested failing: `every_lookup_propagates_its_error` makes each table fail in turn (genres, contributor_roles, volumes, title_series) on the web and agent searches. (Pass 2: the added dates read `volumes` after the count, so they cannot be made to fail alone; the comment says so.)
 - [Low] "No volume reads 0" untested: `a_title_without_volumes_counts_zero`.
 - [Low] The agent search's item was only counted: its fields are now asserted.
 
@@ -91,3 +91,10 @@ Dismissed:
 Accepted (Low, pre-existing, not changed by this story):
 - A title trashed between the exact lookup and the item's build reads `None` dates (`find_title_added` filters live titles); the title is gone, the race is narrow.
 - The five reads share no snapshot; values read on either side of a concurrent write can mix, as before.
+
+### Pass 2 — 2026-12-23 (same three layers)
+
+No High, no Medium left after triage — the story is clean (Rule #6).
+Fixed (Low): closure renamed `log_failure`; the absent-data test asserts empty `tome_positions` and present dates; the no-volume test checks the length before indexing; the test comment no longer claims the added dates are made to fail alone.
+Dismissed: the Blind Hunter's "which query failed" (the Acceptance Auditor checked that the lookups before `enrich_title` read `titles` only on the asserted paths; the V-code arm is asserted only with `contributor_roles`), "added dates not isolated" (no table makes it fail alone; same `?` pattern), and the pass-1 decisions raised again (whole page, no E2E, raw-SQL seed). The failure is logged at `warn` with its context and again where the answer is built: two lines, the first naming the lookup.
+Accepted (Low, pre-existing): `parse_memberships` skips a record that does not parse (only a series name containing the U+001E / U+001F control characters could produce one).

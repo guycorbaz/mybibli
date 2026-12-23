@@ -52,7 +52,7 @@ impl SearchService {
     /// a silently partial item. Each failure is logged with the title and
     /// the lookup before it propagates, so the log still says which broke.
     async fn enrich_title(pool: &DbPool, title: &TitleModel) -> Result<SearchResult, AppError> {
-        let failed = |lookup: &'static str| {
+        let log_failure = |lookup: &'static str| {
             let title_id = title.id;
             move |e: &AppError| {
                 tracing::warn!(error = %e, title_id, lookup, "Search result lookup failed");
@@ -60,20 +60,20 @@ impl SearchService {
         };
         let genre_name = GenreModel::find_name_by_id(pool, title.genre_id)
             .await
-            .inspect_err(failed("genre"))?;
+            .inspect_err(log_failure("genre"))?;
         let primary_contributor = TitleContributorModel::get_primary_contributor(pool, title.id)
             .await
-            .inspect_err(failed("primary contributor"))?;
+            .inspect_err(log_failure("primary contributor"))?;
         let volume_count = VolumeModel::count_by_title(pool, title.id)
             .await
-            .inspect_err(failed("volume count"))?;
+            .inspect_err(log_failure("volume count"))?;
         // Story 13-7 (#586) — the dates the search projection carries.
         let added = crate::models::date_added::find_title_added(pool, title.id)
             .await
-            .inspect_err(failed("added dates"))?;
+            .inspect_err(log_failure("added dates"))?;
         let tome_positions = crate::models::title_tome::TitleTomeModel::memberships(pool, title.id)
             .await
-            .inspect_err(failed("tome positions"))?;
+            .inspect_err(log_failure("tome positions"))?;
         Ok(SearchResult {
             id: title.id,
             title: title.title.clone(),

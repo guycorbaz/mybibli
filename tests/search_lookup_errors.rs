@@ -79,9 +79,11 @@ async fn exact_hits_propagate_a_lookup_error(pool: MySqlPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn every_lookup_propagates_its_error(pool: MySqlPool) {
     seed(&pool).await;
-    // One table per lookup: genre name, primary contributor, volume count
-    // (and the added dates, which read volumes too), tome memberships. The
-    // ISBN lookup before them reads `titles` only.
+    // One table per lookup: genre name, primary contributor, volume count,
+    // tome memberships. The added dates read `volumes` too, after the
+    // count, so no rename makes them fail alone: their `?` is the same
+    // pattern, read in review. The ISBN lookup before them reads `titles`
+    // only, so each `Err` comes from building the item.
     for table in ["genres", "contributor_roles", "volumes", "title_series"] {
         without_table(&pool, table).await;
         assert!(search(&pool, ISBN).await.is_err(), "{table}: web search");
@@ -112,6 +114,8 @@ async fn absent_data_still_gives_a_full_item(pool: MySqlPool) {
                 assert_eq!(item.genre_name, "", "{q}");
                 assert_eq!(item.primary_contributor, None, "{q}");
                 assert_eq!(item.volume_count, 1, "{q}");
+                assert!(item.tome_positions.is_empty(), "{q}");
+                assert!(item.created_at.is_some() && item.last_added_at.is_some(), "{q}");
             }
             SearchOutcome::Redirect(url) => panic!("unexpected redirect to {url}"),
             SearchOutcome::TitleIdMiss(miss) => panic!("unexpected miss {miss:?}"),
@@ -141,5 +145,6 @@ async fn a_title_without_volumes_counts_zero(pool: MySqlPool) {
         }
     }
     let items = catalog(&pool, ISBN).await.expect("catalog");
+    assert_eq!(items.len(), 1);
     assert_eq!(items[0].volume_count, 0);
 }
