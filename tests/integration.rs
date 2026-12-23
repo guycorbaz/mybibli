@@ -49,6 +49,7 @@ mod dashboard_recent_additions;
 mod dashboard_stats_by_genre;
 mod dashboard_unshelved;
 mod date_added;
+mod default_genre;
 mod default_skills;
 mod dewey_preserve_on_refetch;
 mod expected_tomes;

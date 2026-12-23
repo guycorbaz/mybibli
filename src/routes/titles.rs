@@ -787,8 +787,8 @@ pub async fn update_title(
     // Defensive fallback: if the submitted genre_id is 0 (missing field,
     // empty <select>, or a corrupt row where title.genre_id pointed at a
     // soft-deleted genre and the dropdown had no `selected` option), fall
-    // back to the seeded "Non classé" default — TitleService self-heals the
-    // row when missing, so this never errors on a clean schema.
+    // back to the default genre — found by its id and recovered when
+    // missing (story 22-2, `services::default_genre`).
     let resolved_genre_id = if form.genre_id == 0 {
         TitleService::find_default_genre_id(pool).await?
     } else {

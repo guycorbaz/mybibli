@@ -77,7 +77,7 @@ pub struct HomeTemplate {
     pub aria_filter_by: String,
     pub aria_press_to_remove: String,
     // Fix #205: label for the dedicated "uncategorized" filter chip
-    // (titles whose genre is the default "Non classé"). Localized.
+    // (titles whose genre is the default genre — story 22-2). Localized.
     pub label_uncategorized: String,
     pub col_title: String,
     pub col_contributor: String,
@@ -333,13 +333,11 @@ pub async fn home(
     // indicator filter is parsed (any role) so it doesn't double-fire
     // downstream.
     //
-    // Fix #205: `?filter=uncategorized` is a marketing alias for "show
-    // only titles whose genre is the default Non-classé bucket". We
-    // resolve it to that genre id at handler time (one async lookup,
-    // also self-heals via `TitleService::find_default_genre_id` if the
-    // row was soft-deleted) and treat it like an ordinary genre filter
-    // downstream. `parse_filter` itself stays pure / non-async / DB-
-    // free so existing call sites and tests don't have to move.
+    // Fix #205: `?filter=uncategorized` shows only titles whose genre is
+    // the default genre. Story 22-2 (#788): that genre is found by its id
+    // (`services::default_genre`), whatever its name; it is resolved at
+    // handler time and treated like an ordinary genre filter downstream.
+    // `parse_filter` itself stays pure / non-async / DB-free.
     let mut stale_genre_filter = false;
     // CR #279 — `?filter=no_volumes` short-circuit. Same handler-level
     // alias shape as `uncategorized` (#205): bypass `parse_filter`,
@@ -458,19 +456,15 @@ pub async fn home(
 
     // Load genres and volume states for filter tags.
     //
-    // Fix #314: strip the "Non classé" placeholder genre from the chip
-    // list — it's the seeded default for titles without a real
-    // classification (see `services::title::DEFAULT_GENRE_NAME`), and
-    // the dedicated `?filter=uncategorized` chip below (Fix #205) is
-    // the canonical one-click affordance for that bucket. Without this
-    // filter, users see two chips ("Non classé" and "Sans genre") that
-    // return the same titles — the template comment at home.html:92-96
-    // already encodes the intended invariant ("genre chips list named
-    // genres only").
+    // Fix #314: the default genre has no chip of its own — the dedicated
+    // `?filter=uncategorized` chip (Fix #205) is the one-click affordance
+    // for it. Story 22-2 (#788): it is hidden by id, so a renamed default
+    // never shows up as an ordinary genre.
+    let default_genre_id = TitleService::find_default_genre_id(pool).await?;
     let genres: Vec<GenreModel> = GenreModel::list_active(pool)
         .await?
         .into_iter()
-        .filter(|g| g.name != crate::services::title::DEFAULT_GENRE_NAME)
+        .filter(|g| g.id != default_genre_id)
         .collect();
     let volume_states = VolumeStateModel::list_active(pool).await?;
 

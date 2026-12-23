@@ -23,6 +23,7 @@ use crate::middleware::htmx::{HtmxResponse, HxRequest, OobUpdate};
 use crate::middleware::locale::Locale;
 use crate::models::contributor_role::ContributorRoleModel;
 use crate::models::genre::GenreModel;
+use crate::services::default_genre::{DefaultGenre, DefaultGenreService};
 use crate::models::location_node_type::LocationNodeTypeModel;
 use crate::models::volume_state::VolumeStateModel;
 use crate::models::{CONFLICT_NAME_TAKEN, CreateOutcome, DeleteOutcome};
@@ -93,7 +94,7 @@ pub struct VersionQuery {
 // ─── Display structs ───────────────────────────────────────────────
 
 #[derive(Debug, Clone)]
-struct RefRowDisplay {
+pub(crate) struct RefRowDisplay {
     id: u64,
     name: String,
     version: i32,
@@ -103,6 +104,22 @@ struct RefRowDisplay {
     usage_chip: String,
     edit_aria: String,
     delete_aria: String,
+    /// Story 22-2 (#788) — genres only: the default-genre badge or the
+    /// "Make default" action. Empty for the other sections.
+    genre_default: GenreDefaultDisplay,
+}
+
+/// Story 22-2 (#788) — what a genre row shows about the default genre.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct GenreDefaultDisplay {
+    /// Genres section row: true once filled (the other sections leave it).
+    shown: bool,
+    is_default: bool,
+    badge: String,
+    make_label: String,
+    make_aria: String,
+    /// `settings.version` of `default_genre_id`, posted by "Make default".
+    setting_version: i32,
 }
 
 #[derive(Debug, Clone)]
@@ -388,18 +405,71 @@ fn make_row(
             name = name
         )
         .to_string(),
+        genre_default: GenreDefaultDisplay::default(),
     }
 }
 
-async fn build_genre_rows(
+/// Story 22-2 (#788) — fill a genre row's default-genre part.
+fn with_genre_default(
+    mut row: RefRowDisplay,
+    default: &DefaultGenre,
+    loc: &'static str,
+) -> RefRowDisplay {
+    let is_default = row.id == default.id;
+    row.genre_default = GenreDefaultDisplay {
+        shown: true,
+        is_default,
+        badge: rust_i18n::t!("admin.reference_data.genre_default_badge", locale = loc).to_string(),
+        make_label: rust_i18n::t!("admin.reference_data.genre_make_default", locale = loc)
+            .to_string(),
+        make_aria: rust_i18n::t!(
+            "admin.reference_data.genre_make_default_aria",
+            locale = loc,
+            name = row.name.as_str()
+        )
+        .to_string(),
+        setting_version: default.setting_version,
+    };
+    row
+}
+
+/// Story 22-2 (#788) — the recorded default genre, recovering it first
+/// when the setting names no live genre, so the panel always shows one.
+pub(crate) async fn current_default_genre(
+    pool: &crate::db::DbPool,
+) -> Result<DefaultGenre, AppError> {
+    if let Some(recorded) = DefaultGenreService::recorded(pool).await? {
+        return Ok(recorded);
+    }
+    DefaultGenreService::id(pool).await?;
+    DefaultGenreService::recorded(pool)
+        .await?
+        .ok_or_else(|| AppError::Internal("default genre not recorded".to_string()))
+}
+
+/// Story 22-2 (#788, D4) — the default genre is never deleted.
+pub(crate) fn default_genre_delete_refused(loc: &'static str, name: &str) -> AppError {
+    AppError::Conflict(
+        rust_i18n::t!(
+            "admin.reference_data.genre_default_delete_refused",
+            locale = loc,
+            name = name
+        )
+        .to_string(),
+    )
+}
+
+pub(crate) async fn build_genre_rows(
     pool: &crate::db::DbPool,
     loc: &'static str,
 ) -> Result<Vec<RefRowDisplay>, AppError> {
+    let default = current_default_genre(pool).await?;
     let entries = GenreModel::list_all(pool).await?;
     let mut rows = Vec::with_capacity(entries.len());
     for e in entries {
         let usage = GenreModel::count_usage(pool, e.id).await?;
-        rows.push(make_row(e.id, &e.name, e.version, false, usage, loc, false));
+        let row = make_row(e.id, &e.name, e.version, false, usage, loc, false);
+        rows.push(with_genre_default(row, &default, loc));
     }
     Ok(rows)
 }
@@ -443,7 +513,7 @@ async fn build_node_type_rows(
     Ok(rows)
 }
 
-fn render_genres_list(entries: Vec<RefRowDisplay>, loc: &'static str) -> Result<String, AppError> {
+pub(crate) fn render_genres_list(entries: Vec<RefRowDisplay>, loc: &'static str) -> Result<String, AppError> {
     AdminRefGenresList {
         entries,
         empty_state: rust_i18n::t!("admin.reference_data.empty_state", locale = loc).to_string(),
@@ -652,7 +722,12 @@ pub async fn genres_rename(
         .await?
         .ok_or_else(|| AppError::NotFound("genre".to_string()))?;
     let usage = GenreModel::count_usage(&state.pool, id).await?;
-    let entry = make_row(row.id, &row.name, row.version, false, usage, loc, false);
+    let default = current_default_genre(&state.pool).await?;
+    let entry = with_genre_default(
+        make_row(row.id, &row.name, row.version, false, usage, loc, false),
+        &default,
+        loc,
+    );
     let row_html = AdminRefGenreRow { entry }
         .render()
         .map_err(|_| AppError::Internal("genre row render failed".to_string()))?;
@@ -679,6 +754,9 @@ pub async fn genres_delete_modal(
     let row = GenreModel::find_by_id(&state.pool, id)
         .await?
         .ok_or_else(|| AppError::NotFound("genre".to_string()))?;
+    if DefaultGenreService::recorded(&state.pool).await?.map(|d| d.id) == Some(id) {
+        return Err(default_genre_delete_refused(loc, &row.name));
+    }
     let html = render_delete_modal(
         Section::Genres,
         loc,
@@ -702,6 +780,9 @@ pub async fn genres_delete(
     let row = GenreModel::find_by_id(&state.pool, id)
         .await?
         .ok_or_else(|| AppError::NotFound("genre".to_string()))?;
+    if DefaultGenreService::recorded(&state.pool).await?.map(|d| d.id) == Some(id) {
+        return Err(default_genre_delete_refused(loc, &row.name));
+    }
     match GenreModel::delete_if_unused(&state.pool, id, form.version).await? {
         DeleteOutcome::InUse(usage) => {
             return Err(in_use_conflict(loc, Section::Genres, usage));

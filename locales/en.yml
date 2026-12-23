@@ -786,6 +786,8 @@ audio:
   enable: Enable scan sounds
   disable: Disable scan sounds
 genre:
+  # Story 22-2 (#788): name of the default genre when mybibli has to create it again.
+  default_name: "Uncategorized"
   # Fix #107: rendered in place of `genre_name` when the title's genre row
   # has been soft-deleted (orphan FK). Defense-in-depth — story 8-4's
   # deletion guard prevents this via the supported path.
@@ -1186,6 +1188,12 @@ admin:
     coming_in_story: "Coming in story %{story}"
     trash_preview: "Preview of soft-deleted items — full list and restore UI shipping in story 8-5."
   reference_data:
+    # Story 22-2 (#788): the default genre.
+    genre_default_badge: "Default"
+    genre_make_default: "Make default"
+    genre_make_default_aria: "Make default: “%{name}”"
+    genre_made_default: "“%{name}” is now the default genre: titles created without a genre go there. Titles already filed keep their genre."
+    genre_default_delete_refused: "“%{name}” cannot be deleted: it is the default genre, given to titles created without one. Make another genre the default first, then delete this one."
     panel_heading: Reference data
     section_genres: Genres
     section_volume_states: Volume states

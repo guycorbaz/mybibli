@@ -4,6 +4,10 @@
 //! the helper must return a valid `Non classé` row even after admin deletes
 //! it, so the update-title handler's fallback path never hits an FK violation.
 //!
+//! Story 22-2 (#788): the default genre is found by its id; these cases run
+//! with the seeded default language (`fr`), so the recovered genre is the
+//! one named "Non classé" (`genre.default_name` in French).
+//!
 //! To run locally:
 //!
 //!     docker compose -f tests/docker-compose.rust-test.yml up -d
