@@ -460,11 +460,16 @@ pub async fn home(
     // `?filter=uncategorized` chip (Fix #205) is the one-click affordance
     // for it. Story 22-2 (#788): it is hidden by id, so a renamed default
     // never shows up as an ordinary genre.
-    let default_genre_id = TitleService::find_default_genre_id(pool).await?;
+    // A failed recovery only shows the default's chip; it never takes the
+    // whole home page down (the error is logged).
+    let default_genre_id = TitleService::find_default_genre_id(pool)
+        .await
+        .inspect_err(|e| tracing::warn!(error = %e, "Default genre unavailable for the chip list"))
+        .ok();
     let genres: Vec<GenreModel> = GenreModel::list_active(pool)
         .await?
         .into_iter()
-        .filter(|g| g.id != default_genre_id)
+        .filter(|g| Some(g.id) != default_genre_id)
         .collect();
     let volume_states = VolumeStateModel::list_active(pool).await?;
 

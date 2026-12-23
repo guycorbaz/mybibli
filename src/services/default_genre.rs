@@ -43,7 +43,7 @@ pub struct DefaultGenreService;
 impl DefaultGenreService {
     /// The recorded default genre when the setting names a live genre.
     pub async fn recorded(pool: &DbPool) -> Result<Option<DefaultGenre>, AppError> {
-        let Some((value, setting_version)) = Self::setting_row(pool).await? else {
+        let Some((value, setting_version, true)) = Self::setting_row(pool).await? else {
             return Ok(None);
         };
         let Some(id) = parse_genre_id(&value) else {
@@ -60,11 +60,13 @@ impl DefaultGenreService {
         }))
     }
 
-    /// The setting row as stored (value, version), live or not.
-    async fn setting_row(pool: &DbPool) -> Result<Option<(String, i32)>, AppError> {
+    /// The setting row as stored (value, version, live), live or not: a
+    /// soft-deleted row still holds the key, so recovery must update it
+    /// rather than insert next to it.
+    async fn setting_row(pool: &DbPool) -> Result<Option<(String, i32, bool)>, AppError> {
         Ok(sqlx::query_as(
-            "SELECT setting_value, version FROM settings \
-             WHERE setting_key = ? AND deleted_at IS NULL",
+            "SELECT setting_value, version, deleted_at IS NULL FROM settings \
+             WHERE setting_key = ?",
         )
         .bind(DEFAULT_GENRE_SETTING)
         .fetch_optional(pool)
@@ -100,7 +102,7 @@ impl DefaultGenreService {
                 })?,
             Err(e) => return Err(e),
         };
-        if Self::record(pool, id, before.map(|(_, version)| version)).await? {
+        if Self::record(pool, id, before.map(|(_, version, _)| version)).await? {
             tracing::warn!(genre_id = id, name = %name, "Default genre was missing — recorded again");
             return Ok(id);
         }
@@ -128,8 +130,8 @@ impl DefaultGenreService {
             .await?
             .rows_affected(),
             Some(version) => sqlx::query(
-                "UPDATE settings SET setting_value = ?, version = version + 1 \
-                 WHERE setting_key = ? AND version = ? AND deleted_at IS NULL",
+                "UPDATE settings SET setting_value = ?, version = version + 1, deleted_at = NULL \
+                 WHERE setting_key = ? AND version = ?",
             )
             .bind(id.to_string())
             .bind(DEFAULT_GENRE_SETTING)

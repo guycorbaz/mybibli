@@ -1,6 +1,6 @@
 # Story 22.2: The default genre is found by its id
 
-Status: review
+Status: done
 
 Closes #788 (`priority:P1`, filed by KoenR3). Epic 22, line 22.2 → 22.6 → 22.7.
 
@@ -159,3 +159,15 @@ Dismissed / accepted:
 
 Noted for the project lead:
 - The epic's E2E line says "refusal next to the row"; the story (AC 6) shows it as an entry in the feedback list, as every reference-data refusal does (the Delete × opens no modal for the default).
+
+### Pass 3 — 2026-12-23 (same three layers)
+
+No High, no new Medium: the story is clean (Rule #6). DE / IT lines checked again: no finding. The Medium items the blind layer re-raised (renamed default before the upgrade, GET pages that can recover) are the decisions of pass 1.
+
+Fixed (Low):
+- A soft-deleted `default_genre_id` row (no code writes one) would have made recovery fail on every scan: recovery now reads the row live or not and revives it (`a_soft_deleted_setting_row_is_revived`).
+- The migration converts the column to utf8mb4 before the exact comparison (`CONVERT(name USING utf8mb4) COLLATE utf8mb4_bin`): the pass-2 byte comparison still depended on the column's character set.
+- The home page no longer fails when the default cannot be recovered: the chip list then hides nothing and logs a `warn`.
+- `templates/pages/home.html` comment no longer names "Non classé".
+
+Accepted: no retry when an adopted namesake vanishes between the conflict and the lookup (a delete at the same instant; the next request recovers); "Make default" on the current default; no audit row; the settings reload in recovery (only when the default is missing); two extra reads per home page; no concurrency test of the same-genre race (the lock order is checked by the lock-scope test and by reading).

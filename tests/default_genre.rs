@@ -91,6 +91,27 @@ async fn the_migration_writes_nothing_without_the_exact_seeded_name(pool: MySqlP
     assert_eq!(setting(&pool).await.unwrap().0, seeded.to_string());
 }
 
+/// A soft-deleted setting row still holds the key: recovery revives it
+/// instead of failing on every scan.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_soft_deleted_setting_row_is_revived(pool: MySqlPool) {
+    let seeded = seeded_default_id(&pool).await;
+    sqlx::query("UPDATE settings SET deleted_at = NOW() WHERE setting_key = ?")
+        .bind(DEFAULT_GENRE_SETTING)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(DefaultGenreService::id(&pool).await.unwrap(), seeded);
+    let live: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM settings WHERE setting_key = ? AND deleted_at IS NULL",
+    )
+    .bind(DEFAULT_GENRE_SETTING)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(live, 1);
+}
+
 #[sqlx::test(migrations = "./migrations")]
 async fn a_renamed_default_keeps_receiving_scanned_titles(pool: MySqlPool) {
     let seeded = seeded_default_id(&pool).await;
