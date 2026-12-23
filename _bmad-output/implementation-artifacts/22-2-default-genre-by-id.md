@@ -1,0 +1,92 @@
+# Story 22.2: The default genre is found by its id
+
+Status: ready-for-dev
+
+Closes #788 (`priority:P1`, filed by KoenR3). Epic 22, line 22.2 → 22.6 → 22.7.
+
+## Story
+
+As the person running the library,
+I want to rename the default genre into my library's language,
+so that a scan never creates a second "Non classé" and the uncategorized filter stays true.
+
+## Acceptance Criteria
+
+1. **Migration** `migrations/20261223100000_settings_default_genre_id.sql` writes `settings.default_genre_id` = the id of the live genre named exactly "Non classé" (`name COLLATE utf8mb4_bin = 'Non classé'`, positive shape, Rule #20); when there is none, no row is written. `genres.name` is UNIQUE, so there is at most one such row. Idempotent (`ON DUPLICATE KEY UPDATE setting_key = setting_key`).
+2. **Lookup** — `TitleService::find_default_genre_id` moves to a new `src/services/default_genre.rs` (`DefaultGenreService::id(pool)`; `TitleService::find_default_genre_id` may stay as a one-line delegate if that keeps call sites small). It reads `default_genre_id` joined to a **live** genre (`g.deleted_at IS NULL`). When the setting is absent, unparsable, or names a missing or trashed genre, it:
+   - computes the name `t!("genre.default_name", locale = <instance default language>)` (the `default_language` setting, read from the DB — the function has no `AppState`);
+   - creates that genre (`GenreModel::create`: a trashed namesake is reactivated); if a **live** genre already holds that exact name, it adopts that genre (D2 clarification below);
+   - records its id with an upsert (`INSERT … ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), version = version + 1`), logs one `warn` (`genre_id`, `name`), and returns it.
+   It never matches the seeded French name again.
+3. **Callers** — `create_from_isbn`, `create_from_code` (`services/title.rs`), `?filter=uncategorized` (`routes/home.rs:358`) and the edit form's `genre_id == 0` (`routes/titles.rs:793`) use the new lookup. While the setting names a live genre none of them writes a genre row.
+4. **Home chips** — the genre chip list hides the default genre **by id** (`routes/home.rs:470`), whatever its name. Comments naming "Non classé" are updated.
+5. **Admin → Reference data → Genres** —
+   - the default genre's row shows the badge `admin.reference_data.genre_default_badge`;
+   - every other live genre's row shows a "Make default" button (`admin.reference_data.genre_make_default`, accessible name `…_make_default_aria`, which starts with the visible label — WCAG 2.5.3, unit test `starts_with`);
+   - `POST /admin/reference-data/genres/{id}/make-default` (Admin, CSRF, form field `setting_version`) writes the setting through `services::admin_system::save_setting` (version-guarded); a stale version → `error.reference_data.version_mismatch` (existing copy); an unknown or trashed genre → `error.reference_data.not_found`; success re-renders the genres list (`#admin-ref-genres-list`) and appends the feedback `admin.reference_data.genre_made_default` (success entry). No title changes genre.
+   - New handlers live in a new `src/routes/admin_genre_default.rs` (Rule #12: `admin_reference_data.rs` is at 1569 lines).
+6. **Delete refused** — the × on the default row stays (so the refusal is visible): `GET …/genres/{id}/delete-modal` for the default genre answers the refusal `admin.reference_data.genre_default_delete_refused` as a `Conflict` (FeedbackEntry in `#feedback-list`, no modal), and `POST …/genres/{id}/delete` refuses the same way (race: the genre became default after the modal opened). Refused even when the genre is unused.
+7. **Cleanup** — `DEFAULT_GENRE_NAME` and its pinning test (`services/title.rs:906`) are removed; no Rust code names "Non classé" outside the migration, the seed and the `fr` locale.
+8. **Locales** — the approved keys in en / fr / de / it (epic 22 § Approved copy, *22.2 Default genre*); `cargo test --test integration locale_parity::` passes.
+9. **DB tests** (`tests/default_genre.rs`, declared in `tests/integration.rs`):
+   - migration shape: the setting row exists on a fresh migrated DB and names the "Non classé" genre;
+   - rename the default, then `create_from_isbn` → the title gets the renamed genre, genre count unchanged;
+   - rename, then the uncategorized filter path (`DefaultGenreService::id`) → no new row;
+   - setting naming a trashed genre → one genre created, named in the default language (set `default_language` to `en` → "Uncategorized"), setting updated, a second call returns the same id;
+   - setting absent and a live genre already named "Uncategorized" → that genre is adopted, no new row;
+   - make-default: stale version refused, success moves the setting;
+   - delete of the default refused when unused; delete of another unused genre still works.
+10. **Route / unit tests**: the home chip filter by id (renamed default hidden, other genres shown); the make-default route (Admin only: Librarian 403, Anonymous redirect; CSRF); the delete-modal refusal.
+11. **E2E** (`tests/e2e/specs/journeys/admin-default-genre.spec.ts`, own `specIsbn` id, own `VCODE_BLOCKS` entry if it creates volumes), in its **own Playwright project chained after the others** (it renames the instance's default genre, which every other worker's scans see — like `admin-system-settings`): `loginAs("admin")` → Admin → Reference data → Genres: rename the default genre (spec-unique name) → scan a new ISBN on `/catalog` → the title page shows the renamed genre → "Make default" on a genre the spec created → the badge moves → open the delete of the (new) default: the refusal text is visible (Rule #3) → restore: make the original genre default again and rename it back to its original name, and delete the spec's genre (`afterAll`, even on failure). i18n-aware matchers (EN + FR).
+12. Gates: `cargo clippy --all-targets -- -D warnings`, the touched unit + DB tests, `cargo sqlx prepare --check --workspace -- --all-targets` (regenerate `.sqlx/` if a `query!` changes), `npx tsc --noEmit`, the flake grep gate, the new spec under `CI=true npx playwright test --workers=2 --no-deps <spec>` and the genre / catalog specs.
+
+## Tasks / Subtasks
+
+- [ ] Migration (AC 1)
+- [ ] `services/default_genre.rs` + callers + chip filter (AC 2–4)
+- [ ] Admin badge, make-default route, delete refusal (AC 5–6)
+- [ ] Remove `DEFAULT_GENRE_NAME` (AC 7)
+- [ ] Locale keys, four files (AC 8)
+- [ ] DB, route and unit tests (AC 9–10)
+- [ ] E2E spec + Playwright project (AC 11)
+- [ ] Gates (AC 12)
+
+## Dev Notes
+
+### Decisions (epic 22, approved 2026-12-23)
+
+- D2, D3, D4 — `_bmad-output/planning-artifacts/epics.md` § Epic 22. Approved copy: § *22.2 Default genre* (four locales).
+- **D2 clarification (development, invisible to a library that never lost its default):** in the recovery path only (setting absent or pointing at a gone genre), a **live** genre already holding the exact localized default name is adopted instead of failing on the UNIQUE index. It is the one place a name is read, once, and the id is recorded at once. A visible decision is not changed: the library ends with one default genre either way.
+- Rule #25 checklist: (a) no secret written; (b) no clock; (c) no threshold; (d) "Make default: “X”" starts with "Make default" (unit test); (e) no new URL naming a record outside the Admin-only route.
+
+### What to know about the code
+
+- `find_default_genre_id` today: `src/services/title.rs:372-413` (by name; reactivate; insert). Callers: `title.rs:132`, `:210`; `routes/home.rs:358`; `routes/titles.rs:793`. Chip filter: `routes/home.rs:470-474`.
+- `GenreModel` (`src/models/genre.rs`): `create` reactivates a trashed namesake (`CreateOutcome::{Created, Reactivated}`), `Conflict(CONFLICT_NAME_TAKEN)` for a live one; `delete_if_unused`; `list_all`; `find_by_id`.
+- Settings K/V: `settings (setting_key PK, setting_value TEXT, version, deleted_at)`; `services::admin_system::save_setting(executor, key, value, expected_version)` (version-guarded UPDATE, `check_update_result`). `AppSettings::load_from_db` ignores unknown keys (`src/config.rs:827`), so `default_genre_id` needs no cache entry: it is read from the DB on each use (the four callers already hit the DB). Do **not** add it to `routes/admin_system.rs::fetch_setting_rows` (it is not a System-tab setting).
+- Reference-data panel: `src/routes/admin_reference_data.rs` (`RefRowDisplay`, `AdminRefGenreRow`, `AdminRefGenresList`, `Section::Genres`, `in_use_conflict`), templates `templates/fragments/admin_ref_genre_row.html`, `admin_ref_genres_list.html`. Admin handlers start with `session.require_role_with_return(Role::Admin, …)?`. Delete modal = Pattern B in `#admin-modal-slot`.
+- Errors: propagate `AppError` with `?` — `AppError::IntoResponse` renders a FeedbackEntry retargeted to `#feedback-list` (and `mybibli.js` shows it for 4xx).
+- The setting value is a decimal id string; parse with `u64::from_str`, any other text reads as absent.
+- Backups dump `settings` with every row, so a restore brings `default_genre_id` back with its genres.
+- CSP: no inline script/style; HTMX `hx-post` with CSRF via `csrf.js`; forms carry `_csrf_token`.
+
+### E2E notes
+
+- A spec changing instance-wide state runs in its own project chained after the others (`tests/e2e/playwright.config.ts`, see `admin-system-settings`); run alone with `npx playwright test --no-deps <spec>`.
+- Selectors by id: give the badge and the button stable ids (`#admin-ref-genres-default-badge`, `#admin-ref-genres-make-default-{id}`).
+- Modal clicks through `confirmAdminModal(page)` (`helpers/modal.ts`) if a confirm is involved; `expectHtmxProcessed` before typing into swapped content.
+
+### References
+
+- Issue #788 (steps, cause, call sites — verified 2026-12-23); reply posted on #788.
+- `CLAUDE.md` — Reference data CRUD pattern (story 8-4), System settings pattern (story 8-5), Accessible names, E2E Test Patterns.
+
+## Dev Agent Record
+
+### Agent Model Used
+
+### Debug Log References
+
+### Completion Notes List
+
+### File List
