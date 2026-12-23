@@ -1,6 +1,6 @@
 # Story 22.1: Search lookups fail loudly
 
-Status: ready-for-dev
+Status: review
 
 Closes #517 (`priority:P1`). Epic 22, first story, alone (Rule #27: P1 first).
 
@@ -21,11 +21,11 @@ so that I never act on a partial result (no genre, no author, `volume_count: 0`)
 
 ## Tasks / Subtasks
 
-- [ ] Make `enrich_title` fallible (AC 1)
-- [ ] Propagate at the four call sites (AC 2)
-- [ ] Check the three surfaces map the error as stated (AC 3) — read only; change nothing unless a surface swallows it
-- [ ] DB tests (AC 5) in a new `tests/search_lookup_errors.rs`, declared in `tests/integration.rs` (`every_test_file_is_declared`); use `crate::common`
-- [ ] Gates (AC 6)
+- [x] Make `enrich_title` fallible (AC 1)
+- [x] Propagate at the four call sites (AC 2)
+- [x] Check the three surfaces map the error as stated (AC 3) — read only; change nothing unless a surface swallows it
+- [x] DB tests (AC 5) in a new `tests/search_lookup_errors.rs`, declared in `tests/integration.rs` (`every_test_file_is_declared`); use `crate::common`
+- [x] Gates (AC 6)
 
 ## Dev Notes
 
@@ -52,8 +52,21 @@ so that I never act on a partial result (no genre, no author, `volume_count: 0`)
 
 ### Agent Model Used
 
+Claude Opus 5.5 (claude-opus-5-5)
+
 ### Debug Log References
+
+- `cargo test --test integration -- search_lookup_errors:: search_isbn10:: title_id_search::` — 14 passed.
+- `cargo clippy --all-targets -- -D warnings` — clean; `cargo test --lib services::search` — 9 passed; `cargo sqlx prepare --check --workspace -- --all-targets` — clean (no query change).
 
 ### Completion Notes List
 
+- `enrich_title` returns `Result<SearchResult, AppError>`; its five lookups use `?`; the four call sites propagate.
+- AC 3 checked by reading: home (`routes/home.rs:405`), API v1 (`routes/api_v1.rs:83`) and both MCP tools (`search_titles.rs:95`, `list_titles_without_cover.rs:65`) already propagate the `AppError` with `?`. No change there.
+- The error test renames `contributor_roles` in its own fresh database, so the primary-contributor lookup fails; before the change the four exact paths answered `Ok` with a partial item, so the test fails on the old code.
+
 ### File List
+
+- `src/services/search.rs` — `enrich_title` fallible, four call sites.
+- `tests/search_lookup_errors.rs` — new (two DB tests).
+- `tests/integration.rs` — declares the new module.

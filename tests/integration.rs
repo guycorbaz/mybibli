@@ -105,6 +105,7 @@ mod scan_undo_integration;
 mod scan_vcode_case;
 mod search_filter_browse;
 mod search_isbn10;
+mod search_lookup_errors;
 mod seed_drift;
 mod seed_gate;
 mod seeded_users;
