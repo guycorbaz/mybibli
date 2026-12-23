@@ -439,9 +439,10 @@ class MockMetadataHandler(http.server.BaseHTTPRequestHandler):
     # on www.loc.gov, and is answered by Open Library further down the chain.
     LOC_PRIMARY_ISBN = "9780449000038"
     LOC_CHALLENGE_ISBN = "9780449000045"
-    # Story 22-5 (#504): a part title (245 $n / $p), a corporate main entry
-    # (110, no 100), an author 710, a translator 700 that must not become an
-    # author.
+    # Story 22-5 (#504): a part title (245 $n / $p), no main entry, a
+    # translator 700 (the first author before 22-5), a sponsor 710 without
+    # relator, then an author 710 — the one mybibli now credits (it stores
+    # the first author only).
     LOC_MAPPING_ISBN = "9780449000052"
 
     # --- K10plus mock (#450) ----------------------------------------
@@ -521,10 +522,7 @@ class MockMetadataHandler(http.server.BaseHTTPRequestHandler):
             body = """<?xml version="1.0"?>
 <zs:searchRetrieveResponse xmlns:zs="http://www.loc.gov/zing/srw/"><zs:numberOfRecords>1</zs:numberOfRecords><zs:records><zs:record><zs:recordData><record xmlns="http://www.loc.gov/MARC21/slim">
   <controlfield tag="008">200101s2020    nyu           000 0 eng d</controlfield>
-  <datafield tag="110" ind1="2" ind2=" ">
-    <subfield code="a">Congress Mapping Society.</subfield>
-  </datafield>
-  <datafield tag="245" ind1="1" ind2="0">
+  <datafield tag="245" ind1="0" ind2="0">
     <subfield code="a">Mapping handbook.</subfield>
     <subfield code="n">Part 2,</subfield>
     <subfield code="p">Coastlines /</subfield>

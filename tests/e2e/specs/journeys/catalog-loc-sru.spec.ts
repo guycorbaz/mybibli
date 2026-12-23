@@ -87,7 +87,7 @@ test.describe("Library of Congress through SRU (#495)", () => {
     await expect(page.locator("main")).toContainText("Open Library");
   });
 
-  test("part title, corporate authors kept and a translator not shown as author (#504)", async ({
+  test("part title kept, a corporate author credited and a translator not (#504)", async ({
     page,
   }) => {
     await loginAs(page, "librarian");
@@ -96,13 +96,12 @@ test.describe("Library of Congress through SRU (#495)", () => {
     await scanAndOpenTitle(page, LOC_MAPPING_ISBN, "Mapping handbook. Part 2, Coastlines");
 
     const main = page.locator("main");
-    // 110 $a (no 100) and an author 710 $a, kept as written.
-    await expect(main).toContainText("Congress Mapping Society");
+    // No main entry: the author 710 is the first author, so the credited one.
     await expect(main).toContainText("Coastal Survey Office");
-    // A translator 700 is not an author: neither inverted nor as written.
+    // The translator 700 (the first author before #504) is not credited.
     await expect(main).not.toContainText("Tess Translator");
     await expect(main).not.toContainText("Translator, Tess");
-    // A 710 without an author relator (a sponsor) is not an author either.
+    // Nor is the 710 without an author relator (a sponsor).
     await expect(main).not.toContainText("Sponsoring Foundation");
   });
 });
