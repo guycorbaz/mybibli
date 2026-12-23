@@ -1177,9 +1177,9 @@ mod tests {
             problem_of(&errors, "contributors[9].name"),
             FieldProblem::Missing
         );
-        // 255 bytes pass even when that is fewer characters.
+        // Story 22-4: 255 characters pass, whatever their bytes (510 here).
         let ok = validate_fields(
-            &fields(json!({"contributors": [{"name": "é".repeat(127), "role": "Auteur"}]})),
+            &fields(json!({"contributors": [{"name": "é".repeat(255), "role": "Auteur"}]})),
             &roles(),
             YEAR,
         );

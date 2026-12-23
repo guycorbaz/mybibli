@@ -50,6 +50,27 @@ async fn a_find_or_create_never_returns_a_contributor_trashed_meanwhile(pool: Db
     assert_eq!(live, Some(resolved.id));
 }
 
+/// Item 2 (review) — a contributor renamed since the name read is not
+/// this name's: the find-or-create creates the name instead.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_find_or_create_never_returns_a_contributor_renamed_meanwhile(pool: DbPool) {
+    let old = insert(&pool, "Maurice Tillieux").await;
+    let mut renaming = pool.begin().await.unwrap();
+    sqlx::query("UPDATE contributors SET name = 'M. Tillieux' WHERE id = ?")
+        .bind(old)
+        .execute(&mut *renaming)
+        .await
+        .unwrap();
+    let p = pool.clone();
+    let found =
+        tokio::spawn(async move { ContributorService::find_or_create(&p, "Maurice Tillieux").await });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    renaming.commit().await.unwrap();
+    let resolved = found.await.unwrap().unwrap();
+    assert_ne!(resolved.id, old, "never the renamed contributor");
+    assert_eq!(resolved.name, "Maurice Tillieux");
+}
+
 /// Item 3 (Rule #22) — a Trash restore locks its row by primary key (no
 /// range on `idx_*_deleted_at`): a restore of another trashed row of the
 /// same table does not wait for it. On `borrowers`, a table with no other
@@ -131,5 +152,9 @@ async fn a_contributor_name_is_limited_in_characters(pool: DbPool) {
     let long = "é".repeat(255);
     let created = ContributorService::find_or_create(&pool, &long).await.unwrap();
     assert_eq!(created.name, long, "stored whole");
-    assert!(ContributorService::find_or_create(&pool, &"é".repeat(256)).await.is_err());
+    let refused = ContributorService::find_or_create(&pool, &"é".repeat(256)).await;
+    assert!(
+        matches!(refused, Err(mybibli::error::AppError::BadRequest(_))),
+        "refused as too long: {refused:?}"
+    );
 }

@@ -74,7 +74,7 @@ impl McpTool for ProposeTitleMetadata {
          breaks and tabs are allowed in `description` only); `dewey_code` is not made of \
          digits, '.' and '/' with at least one digit; `publication_year` is before 1000 or after next year; \
          `contributors` is empty, holds more than 50 entries, repeats a name and role, has a \
-         blank name or one over 255 bytes, or a role the library does not define (the \
+         blank name or one over 255 characters, or a role the library does not define (the \
          message lists the valid roles). Also refused: a source that is not an http(s) URL; a \
          key that was revoked or lacks the propose scope. Text is stored as plain text (NFC, \
          inner spaces of one-line values collapsed); zero-width and direction characters are \
