@@ -171,3 +171,8 @@ Fixed (Low):
 - `templates/pages/home.html` comment no longer names "Non classé".
 
 Accepted: no retry when an adopted namesake vanishes between the conflict and the lookup (a delete at the same instant; the next request recovers); "Make default" on the current default; no audit row; the settings reload in recovery (only when the default is missing); two extra reads per home page; no concurrency test of the same-genre race (the lock order is checked by the lock-scope test and by reading).
+
+## Project lead's answers (Rule #25) — 2026-12-23
+
+- Conflict copy of "Make default": `error.reference_data.version_mismatch` (the Reference data panel's copy) is kept instead of D3's settings copy — approved.
+- Refusal to delete the default genre: shown in the feedback list, as every reference-data refusal, not next to the row — approved.
