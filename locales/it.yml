@@ -419,6 +419,7 @@ error:
     failed: "Non è stato possibile scrivere il backup, quindi non è stato conservato nulla. Riprova; se continua a non riuscire, i log ne indicano il motivo."
   # Story 19-8 (#657, D5, D8, D9) — restore refusals.
   restore:
+    restart_needed: "Il backup è stato ripristinato, ma mybibli non è riuscito a ricaricare completamente le sue impostazioni. Non ripristinare il backup di sicurezza: riavvia mybibli, poi accedi di nuovo."
     damaged: "Questo backup non può essere ripristinato: il suo contenuto non corrisponde alla sua checksum, quindi il file è danneggiato o incompleto. Non è stato modificato nulla. Usa un altro backup, oppure copia di nuovo questo dalla sua origine."
     no_sidecar: "Questo backup non può essere ripristinato: il suo file di controllo %{file}.sha256 è assente, quindi mybibli non può verificarlo. Non è stato modificato nulla. Copia quel file accanto al backup, poi riprova."
     newer: "Questo backup è stato scritto da una versione più recente di mybibli (%{version}) e non può essere ripristinato da questa (%{current}). Non è stato modificato nulla. Aggiorna mybibli alla %{version} o successiva, poi riprova."

@@ -122,6 +122,107 @@ async fn a_stuck_restore_names_the_safety_backup_to_restore_by_hand(pool: DbPool
     assert!(page.contains("restore the backup mybibli-0123456789abcdef-20261126T080000Z.tar.gz by hand"), "{page}");
 }
 
+/// Story 22-3 (#740): the restore text after a panic in the cache reloads
+/// says a restart is enough, never "restore the safety backup".
+#[sqlx::test(migrations = "./migrations")]
+async fn a_restart_needed_restore_says_restart_not_restore(pool: DbPool) {
+    let state = common::mcp::state_with_pool(pool.clone());
+    let app = app(state.clone());
+    let guard = state.backup.maintenance.begin(Duration::from_secs(1)).await.unwrap();
+    state.backup.maintenance.mark_restart_needed(None);
+    drop(guard);
+    assert!(state.backup.maintenance.is_active(), "maintenance stays on until a restart");
+    let res = send(
+        &app,
+        Request::get("/").header("cookie", "lang=en").body(Body::empty()).unwrap(),
+    )
+    .await;
+    assert_eq!(res.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let page = body_string(res).await;
+    assert!(page.contains("Do not restore the safety backup: restart mybibli"), "{page}");
+}
+
+/// Story 22-3 (#740, item 3): the restore POST holds an admission through
+/// the layers inside the maintenance one; a restore's drain waits for it
+/// until the handler releases it.
+#[sqlx::test(migrations = "./migrations")]
+async fn the_restore_post_is_admitted_until_its_handler_releases_it(pool: DbPool) {
+    use mybibli::middleware::maintenance::RestoreAdmission;
+    let mut state = common::mcp::state_with_pool(pool.clone());
+    state.backup.maintenance = Arc::new(Maintenance::with_drain(Duration::from_secs(10)));
+    let m = state.backup.maintenance.clone();
+    let router = axum::Router::new()
+        .route(
+            "/admin/backups/restore/{name}",
+            axum::routing::post(move |axum::Extension(admission): axum::Extension<RestoreAdmission>| {
+                let m = m.clone();
+                async move {
+                    assert!(admission.is_held(), "admitted by the maintenance layer");
+                    // A drain started now waits for this request...
+                    let mm = m.clone();
+                    let begin = tokio::spawn(async move { mm.begin(Duration::from_secs(5)).await });
+                    tokio::time::timeout(Duration::from_secs(5), async {
+                        while !m.is_active() {
+                            tokio::task::yield_now().await;
+                        }
+                    })
+                    .await
+                    .unwrap();
+                    // Long enough for an unblocked drain to finish.
+                    tokio::time::sleep(Duration::from_millis(300)).await;
+                    assert!(!begin.is_finished(), "the drain waits for the admitted POST");
+                    // ... and goes through once the handler released it.
+                    admission.release();
+                    let guard = tokio::time::timeout(Duration::from_secs(5), begin)
+                        .await
+                        .unwrap()
+                        .unwrap()
+                        .expect("drained after the release");
+                    drop(guard);
+                    "ok"
+                }
+            }),
+        )
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            mybibli::middleware::maintenance::maintenance_middleware,
+        ))
+        .with_state(state.clone());
+    let res = router
+        .oneshot(
+            Request::post("/admin/backups/restore/mybibli-0123456789abcdef-20261126T080000Z.tar.gz")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert!(!state.backup.maintenance.is_active());
+}
+
+/// Story 22-3 (review pass 3): on the real router the restore route gets
+/// its admission — a backup name absent from the folder is the ordinary
+/// refusal, not the internal error a missing admission answers.
+#[sqlx::test(migrations = "./migrations")]
+async fn the_real_restore_route_receives_its_admission(pool: DbPool) {
+    seed_admin(&pool, "restore_admission_admin").await;
+    let state = common::mcp::state_with_pool(pool.clone());
+    let app = app(state.clone());
+    let admin = Browser::login(&app, "restore_admission_admin").await;
+    let res = admin
+        .send(
+            &app,
+            "POST",
+            "/admin/backups/restore/mybibli-0123456789abcdef-20261126T080000Z.tar.gz",
+            "",
+            true,
+        )
+        .await;
+    assert_eq!(res.status(), StatusCode::CONFLICT, "the ordinary refusal");
+    assert!(!state.backup.maintenance.is_active());
+    assert!(state.backup.maintenance.enter().is_some(), "no admission left behind");
+}
+
 /// A handler that runs until told to stop, behind the maintenance layer.
 #[sqlx::test(migrations = "./migrations")]
 async fn a_request_started_before_is_waited_for(pool: DbPool) {

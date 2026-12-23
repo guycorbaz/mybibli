@@ -42,6 +42,10 @@ pub struct Maintenance {
     gate: Arc<RwLock<()>>,
     generation: AtomicU64,
     stuck: Mutex<Option<String>>,
+    /// Story 22-3 (#740): the restore worked but the caches could not be
+    /// reloaded (a panic after it finished): maintenance stays on until a
+    /// restart, which reloads them — never restore the safety backup.
+    restart_needed: AtomicBool,
     /// Story 19-8 review (pass 1): once stuck, the backup guard is kept here
     /// for the life of the process — no scheduled backup of the half-loaded
     /// database, no rotation that could delete the safety backup.
@@ -78,6 +82,7 @@ impl Maintenance {
             gate: Arc::new(RwLock::new(())),
             generation: AtomicU64::new(0),
             stuck: Mutex::new(None),
+            restart_needed: AtomicBool::new(false),
             kept_guard: Mutex::new(None),
             drain,
         }
@@ -100,6 +105,27 @@ impl Maintenance {
     /// The safety backup to restore by hand, once a rollback failed.
     pub fn stuck(&self) -> Option<String> {
         self.stuck.lock().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
+    /// Story 22-3: whether the process must be restarted (see the field).
+    pub fn restart_needed(&self) -> bool {
+        self.restart_needed.load(Ordering::SeqCst)
+    }
+
+    /// Stuck or waiting for a restart: maintenance never ends by itself.
+    fn halted(&self) -> bool {
+        self.stuck().is_some() || self.restart_needed()
+    }
+
+    /// Story 22-3 (#740): the restore finished, then the cache reloads
+    /// panicked. Active until a restart; the backup guard (when given) is
+    /// kept until then, like [`Self::mark_stuck`].
+    pub fn mark_restart_needed(&self, guard: Option<tokio::sync::OwnedMutexGuard<()>>) {
+        self.restart_needed.store(true, Ordering::SeqCst);
+        if let Some(guard) = guard {
+            *self.kept_guard.lock().unwrap_or_else(|p| p.into_inner()) = Some(guard);
+        }
+        self.active.store(true, Ordering::SeqCst);
     }
 
     /// D10: the rollback failed; the state stays active until a restart,
@@ -152,7 +178,7 @@ impl Maintenance {
                 })
             }
             Err(_) => {
-                if self.stuck().is_none() {
+                if !self.halted() {
                     self.active.store(false, Ordering::SeqCst);
                 }
                 Err(DrainTimedOut)
@@ -171,7 +197,7 @@ pub struct MaintenanceGuard {
 
 impl Drop for MaintenanceGuard {
     fn drop(&mut self) {
-        if self.maintenance.stuck().is_none() {
+        if !self.maintenance.halted() {
             self.maintenance.active.store(false, Ordering::SeqCst);
         }
     }

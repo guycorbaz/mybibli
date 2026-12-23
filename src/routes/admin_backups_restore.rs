@@ -355,10 +355,21 @@ pub fn done_text(outcome: &RestoreOutcome, loc: &str) -> String {
             rust_i18n::t!("admin.backups.restore.rolled_back", locale = loc, safety = safety.as_str())
                 .to_string()
         }
-        RestoreOutcome::Stuck { safety } => {
-            crate::middleware::maintenance::maintenance_text(Some(safety), loc)
-        }
+        RestoreOutcome::Stuck { safety } => crate::middleware::maintenance::maintenance_text(
+            Some(&crate::middleware::maintenance::Halt::Stuck(safety.clone())),
+            loc,
+        ),
+        RestoreOutcome::RestartNeeded => crate::middleware::maintenance::maintenance_text(
+            Some(&crate::middleware::maintenance::Halt::RestartNeeded),
+            loc,
+        ),
     }
+}
+
+/// Whether the answer offers "Log in again": not while maintenance stays on
+/// (stuck, or a restart needed — story 22-3).
+pub fn shows_login(outcome: &RestoreOutcome) -> bool {
+    !matches!(outcome, RestoreOutcome::Stuck { .. } | RestoreOutcome::RestartNeeded)
 }
 
 /// `POST /admin/backups/restore/{name}` — the restore.
@@ -367,6 +378,7 @@ pub async fn restore_run(
     session: Session,
     Extension(locale): Extension<Locale>,
     Path(name): Path<String>,
+    admission: Option<Extension<crate::middleware::maintenance::RestoreAdmission>>,
 ) -> Result<Response, AppError> {
     session.require_role_with_return(Role::Admin, RETURN_TO, locale.0)?;
     let loc = locale.0;
@@ -380,6 +392,18 @@ pub async fn restore_run(
         None => String::new(),
     };
     tracing::info!(admin = %admin, file = %name, "Restore requested from Admin → Backups");
+    // Story 22-3 (#740): the maintenance layer admitted this POST (session,
+    // CSRF, the reads above); let it go right before the restore drains.
+    match &admission {
+        Some(Extension(admission)) => admission.release(),
+        None => {
+            // The maintenance layer and this route disagree on the path:
+            // the request holds a plain admission the restore's drain would
+            // wait for until it times out. Refuse at once instead.
+            tracing::error!("Restore POST without its maintenance admission");
+            return Err(AppError::Internal("restore POST without its maintenance admission".to_string()));
+        }
+    }
     let outcome = match restore::restore_backup(&state, &name, &admin).await {
         Ok(outcome) => outcome,
         // Inside the UX-DR8 modal: a 409 lands in its error region.
@@ -388,7 +412,7 @@ pub async fn restore_run(
     let html = RestoreDone {
         text: done_text(&outcome, loc),
         login_label: t("admin.backups.restore.login_again", loc),
-        show_login: !matches!(outcome, RestoreOutcome::Stuck { .. }),
+        show_login: shows_login(&outcome),
     }
     .render()
     .map_err(|_| AppError::TemplateRenderFailed { template: "admin_backups_restore_done" })?;
