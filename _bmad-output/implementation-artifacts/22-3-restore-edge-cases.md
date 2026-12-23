@@ -1,6 +1,6 @@
 # Story 22.3: Restore edge cases (closes #740)
 
-Status: review
+Status: done
 
 ## Story
 
@@ -84,3 +84,12 @@ Dismissed / accepted:
 - A successful restore whose audit row and journal removal both fail, without a panic, is undone by the next boot — the double failure #740 sends to the manual (D-22-3-2, story 22-11).
 - Maintenance dropping during the unwind — the guard lives outside the `catch_unwind` future (confirmed in passes 1–2).
 - The unreachable "journal stays, no safety name" fallback; another restore's journal treated as not ours; blocking file calls inline in `restore_core` (as before this story); the admission released before the role check (nothing there touches the database but the session already read); `arm_panic` leak on a failed assertion (the entry names that test's own file only); copy namespace and wording (approved).
+
+### Pass 4 — 2026-12-23 (same three layers)
+
+No High, no new Medium: the story is clean (Rule #6), apart from D-22-3-1, which waits for the project lead and blocks the merge (Rule #25). The Mediums the blind layer re-raised are D-22-3-1 and D-22-3-2. DE / IT lines: no finding.
+
+Fixed (Low):
+- The admission is released right before `restore_backup` (after the role check and the username read), so nothing of this POST reads the database outside it; a missing admission is refused after the role check (an anonymous request still gets the login redirect), without logging the URL's file name.
+
+Accepted: the `/api/*` maintenance answer keeps "try again in a minute" while stuck or waiting for a restart (as stuck already did; agent-facing English, D8); the time-based half of the admission test; the reload hook placed before the reloads (a panic inside them reaches the same `catch_unwind`); `Halt` states not mutually enforced (each ends a restore; stuck wins).

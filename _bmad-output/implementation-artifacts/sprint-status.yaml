@@ -430,7 +430,7 @@ development_status:
   epic-22: in-progress
   22-1-search-lookups-fail-loudly: done
   22-2-default-genre-by-id: done
-  22-3-restore-edge-cases: review
+  22-3-restore-edge-cases: done
   22-4-contributor-races-remaining: backlog
   22-5-loc-marc-mapping: backlog
   22-6-searchable-series-field: backlog
