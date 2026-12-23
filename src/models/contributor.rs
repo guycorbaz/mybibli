@@ -92,8 +92,13 @@ impl ContributorModel {
         conn: &mut MySqlConnection,
         name: &str,
     ) -> Result<ContributorModel, AppError> {
-        if let Some(existing) = Self::find_by_name_exact_in(conn, name).await? {
-            return Ok(existing);
+        // Story 22-4 (#722 item 2): the plain name read may see a contributor
+        // trashed meanwhile (an older snapshot, a delete racing it): re-read
+        // it by primary key, share-locked, and create when it is gone.
+        if let Some(existing) = Self::find_by_name_exact_in(conn, name).await?
+            && let Some(live) = Self::live_locked_in(conn, existing.id).await?
+        {
+            return Ok(live);
         }
 
         let done = sqlx::query(
@@ -106,20 +111,32 @@ impl ContributorModel {
         let id = done.last_insert_id();
         tracing::debug!(name = %name, id, "Contributor found or created");
 
+        Self::live_locked_in(conn, id)
+            .await?
+            .ok_or_else(|| AppError::Internal(format!("contributor {id} vanished after find-or-create")))
+    }
+
+    /// The live contributor `id`, share-locked by primary key (Rule #22).
+    async fn live_locked_in(
+        conn: &mut MySqlConnection,
+        id: u64,
+    ) -> Result<Option<ContributorModel>, AppError> {
         let row = sqlx::query(
             "SELECT id, name, biography, version FROM contributors \
              WHERE id = ? AND deleted_at IS NULL LOCK IN SHARE MODE",
         )
         .bind(id)
         .fetch_optional(&mut *conn)
-        .await?
-        .ok_or_else(|| AppError::Internal(format!("contributor {id} vanished after find-or-create")))?;
-        Ok(ContributorModel {
-            id: row.try_get("id")?,
-            name: row.try_get("name")?,
-            biography: row.try_get("biography")?,
-            version: row.try_get("version")?,
-        })
+        .await?;
+        match row {
+            Some(row) => Ok(Some(ContributorModel {
+                id: row.try_get("id")?,
+                name: row.try_get("name")?,
+                biography: row.try_get("biography")?,
+                version: row.try_get("version")?,
+            })),
+            None => Ok(None),
+        }
     }
 
     pub async fn search_by_name(

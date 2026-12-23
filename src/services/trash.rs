@@ -62,9 +62,11 @@ impl TrashService {
         // hard-deleting (or restoring) the row between our UPDATE-returning-0
         // and the follow-up SELECT.
         let mut tx = pool.begin().await?;
+        // Story 22-4 (#722 item 3, Rule #22): the row by its primary key
+        // only, never a range of `idx_*_deleted_at`.
         let result = sqlx::query(
             &format!(
-                "UPDATE {} SET {} WHERE id = ? AND deleted_at IS NOT NULL AND version = ?",
+                "UPDATE {} FORCE INDEX (PRIMARY) SET {} WHERE id = ? AND deleted_at IS NOT NULL AND version = ?",
                 table,
                 restore_set_clause(table)
             ),
@@ -245,7 +247,7 @@ impl TrashService {
         // Now restore: UPDATE with optimistic locking
         let result = sqlx::query(
             &format!(
-                "UPDATE {} SET {} WHERE id = ? AND deleted_at IS NOT NULL AND version = ?",
+                "UPDATE {} FORCE INDEX (PRIMARY) SET {} WHERE id = ? AND deleted_at IS NOT NULL AND version = ?",
                 table,
                 restore_set_clause(table)
             ),

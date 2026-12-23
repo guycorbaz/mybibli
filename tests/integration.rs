@@ -36,6 +36,7 @@ mod connection_lost_overlay;
 mod contextual_help_tooltips;
 mod contributor_delete_modal;
 mod contributor_live_name;
+mod contributor_races;
 mod cookieless_requests;
 mod cover_consistency;
 mod cover_manual_survives_refetch;

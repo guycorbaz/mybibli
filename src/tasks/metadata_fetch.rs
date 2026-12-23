@@ -529,7 +529,23 @@ pub async fn do_update(
 }
 
 /// Add an author contributor to a title (if not already present).
+/// Story 22-4 (#722 item 7): one retry when InnoDB picks this insert as a
+/// deadlock victim (three find-or-creates of a new name around a rollback).
 async fn add_author_contributor(
+    pool: &DbPool,
+    title_id: u64,
+    author_name: &str,
+) -> Result<(), AppError> {
+    match add_author_contributor_once(pool, title_id, author_name).await {
+        Err(AppError::Database(e)) if crate::services::acceptance::is_deadlock(&e) => {
+            tracing::info!(title_id, author = %author_name, "Author credit hit a deadlock; retrying once");
+            add_author_contributor_once(pool, title_id, author_name).await
+        }
+        other => other,
+    }
+}
+
+async fn add_author_contributor_once(
     pool: &DbPool,
     title_id: u64,
     author_name: &str,
