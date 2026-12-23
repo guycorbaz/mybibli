@@ -73,7 +73,7 @@ use crate::models::contributor::TitleContributorModel;
 use crate::models::contributor_role::ContributorRoleModel;
 use crate::models::proposal::{ProposalKind, ProposalTarget, ProposalTargetTable};
 use crate::models::title::TitleModel;
-use crate::services::contributor::MAX_CONTRIBUTOR_NAME_BYTES;
+use crate::services::contributor::MAX_CONTRIBUTOR_NAME_CHARS;
 use crate::services::proposals::{
     FiledProposal, MAX_ITEM_VALUES_BYTES, NewProposal, NewProposalItem, ProposalError,
     ProposalService, Refusal, RefusalClass, validate_sources,
@@ -140,9 +140,6 @@ pub enum FieldProblem {
     TooLongChars {
         max: usize,
     },
-    TooLongBytes {
-        max: usize,
-    },
     ControlCharacter,
     DeweyShape,
     YearOutOfRange {
@@ -177,7 +174,6 @@ impl fmt::Display for FieldProblem {
                  title, it does not erase a value)"
             ),
             TooLongChars { max } => write!(f, "is longer than {max} characters"),
-            TooLongBytes { max } => write!(f, "is longer than {max} bytes (UTF-8)"),
             ControlCharacter => write!(
                 f,
                 "contains a control or invisible character (line break, tab, zero-width or \
@@ -563,15 +559,7 @@ fn contributors(
         }
         let name = match obj.get("name") {
             None => Err(FieldProblem::Missing),
-            Some(v) => text(v, usize::MAX, false).and_then(|n| {
-                if n.len() > MAX_CONTRIBUTOR_NAME_BYTES {
-                    Err(FieldProblem::TooLongBytes {
-                        max: MAX_CONTRIBUTOR_NAME_BYTES,
-                    })
-                } else {
-                    Ok(n)
-                }
-            }),
+            Some(v) => text(v, MAX_CONTRIBUTOR_NAME_CHARS, false),
         };
         let role = match obj.get("role") {
             None => Err(FieldProblem::Missing),
@@ -1167,7 +1155,7 @@ mod tests {
         );
         assert_eq!(
             problem_of(&errors, "contributors[3].name"),
-            FieldProblem::TooLongBytes { max: 255 }
+            FieldProblem::TooLongChars { max: 255 }
         );
         assert!(matches!(
             problem_of(&errors, "contributors[4].id"),
@@ -1189,9 +1177,9 @@ mod tests {
             problem_of(&errors, "contributors[9].name"),
             FieldProblem::Missing
         );
-        // 255 bytes pass even when that is fewer characters.
+        // Story 22-4: 255 characters pass, whatever their bytes (510 here).
         let ok = validate_fields(
-            &fields(json!({"contributors": [{"name": "é".repeat(127), "role": "Auteur"}]})),
+            &fields(json!({"contributors": [{"name": "é".repeat(255), "role": "Auteur"}]})),
             &roles(),
             YEAR,
         );

@@ -7,10 +7,12 @@ use crate::models::contributor::{
 };
 use crate::models::title::TitleModel;
 
-/// At most this many bytes in a contributor name (the rule of
+/// At most this many characters in a contributor name (the rule of
 /// [`ContributorService::find_or_create`], reused by the metadata
-/// proposal of story 11-13).
-pub const MAX_CONTRIBUTOR_NAME_BYTES: usize = 255;
+/// proposal of story 11-13). Story 22-4 (#722 item 4): counted in
+/// characters, as the `contributors.name VARCHAR(255)` column counts them
+/// (utf8mb4) — a name of 255 accented characters is no longer refused.
+pub const MAX_CONTRIBUTOR_NAME_CHARS: usize = 255;
 
 pub struct ContributorService;
 
@@ -44,7 +46,7 @@ impl ContributorService {
                 rust_i18n::t!("contributor.error.name_required").to_string(),
             ));
         }
-        if trimmed.len() > MAX_CONTRIBUTOR_NAME_BYTES {
+        if trimmed.chars().count() > MAX_CONTRIBUTOR_NAME_CHARS {
             return Err(AppError::BadRequest(
                 rust_i18n::t!("contributor.error.name_too_long").to_string(),
             ));
@@ -148,7 +150,7 @@ impl ContributorService {
                 rust_i18n::t!("contributor.error.name_required", locale = loc).to_string(),
             ));
         }
-        if trimmed.len() > MAX_CONTRIBUTOR_NAME_BYTES {
+        if trimmed.chars().count() > MAX_CONTRIBUTOR_NAME_CHARS {
             return Err(AppError::BadRequest(
                 rust_i18n::t!("contributor.error.name_too_long", locale = loc).to_string(),
             ));

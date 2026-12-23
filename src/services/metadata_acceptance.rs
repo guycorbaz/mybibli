@@ -461,9 +461,15 @@ async fn accept_in(
                 applied.contributors_present.push((contributor.name, role));
                 continue;
             }
-            TitleContributorModel::add_to_title_in(conn, title.id, contributor.id, c.role_id)
-                .await?;
-            applied.contributors_added.push((contributor.name, role));
+            // Story 22-4 (#722 item 8): a credit added by hand since the
+            // filing (same contributor, same role) is already present.
+            match TitleContributorModel::add_to_title_in(conn, title.id, contributor.id, c.role_id).await {
+                Ok(()) => applied.contributors_added.push((contributor.name, role)),
+                Err(AppError::BadRequest(code)) if code == "DUPLICATE_CONTRIBUTOR_ROLE" => {
+                    applied.contributors_present.push((contributor.name, role));
+                }
+                Err(e) => return Err(e.into()),
+            }
         }
     }
     Ok(AcceptOutcome::Accepted(applied))

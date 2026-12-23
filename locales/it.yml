@@ -1711,7 +1711,6 @@ proposals:
   edit_error_tome_isbn_mismatch: "La posizione %{position} è il volume atteso «%{title}» (ISBN %{isbn}), un libro diverso da questo titolo"
   edit_error_blank: "un valore è obbligatorio"
   edit_error_too_long: "al massimo %{max} caratteri"
-  edit_error_too_long_bytes: "un nome ha al massimo %{max} byte"
   edit_error_control: "niente a capo né caratteri di controllo"
   edit_error_dewey: "solo cifre, punti e barre, con almeno una cifra (es. 843.914)"
   edit_error_year_range: "un anno tra %{min} e %{max}"

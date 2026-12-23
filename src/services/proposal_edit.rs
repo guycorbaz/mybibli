@@ -338,13 +338,6 @@ fn field_hint(p: &FieldProblem, loc: &str) -> String {
     match p {
         P::Missing | P::Blank => t!("proposals.edit_error_blank", locale = loc),
         P::TooLongChars { max } => t!("proposals.edit_error_too_long", locale = loc, max = max),
-        P::TooLongBytes { max } => {
-            t!(
-                "proposals.edit_error_too_long_bytes",
-                locale = loc,
-                max = max
-            )
-        }
         P::ControlCharacter => t!("proposals.edit_error_control", locale = loc),
         P::DeweyShape => t!("proposals.edit_error_dewey", locale = loc),
         P::YearOutOfRange { min, max } => t!(

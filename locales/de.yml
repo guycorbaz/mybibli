@@ -1725,7 +1725,6 @@ proposals:
   edit_error_tome_isbn_mismatch: "Position %{position} ist der erwartete Band „%{title}“ (ISBN %{isbn}), ein anderes Buch als dieser Titel"
   edit_error_blank: "ein Wert ist erforderlich"
   edit_error_too_long: "höchstens %{max} Zeichen"
-  edit_error_too_long_bytes: "ein Name hat höchstens %{max} Bytes"
   edit_error_control: "keine Zeilenumbrüche oder Steuerzeichen"
   edit_error_dewey: "nur Ziffern, Punkte und Schrägstriche, mit mindestens einer Ziffer (z. B. 843.914)"
   edit_error_year_range: "ein Jahr zwischen %{min} und %{max}"

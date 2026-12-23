@@ -92,34 +92,65 @@ impl ContributorModel {
         conn: &mut MySqlConnection,
         name: &str,
     ) -> Result<ContributorModel, AppError> {
-        if let Some(existing) = Self::find_by_name_exact_in(conn, name).await? {
-            return Ok(existing);
+        // Story 22-4 (#722 item 2): the plain name read may see a contributor
+        // trashed meanwhile (an older snapshot, a delete racing it): re-read
+        // it by primary key, share-locked, and create when it is gone.
+        // The re-read checks the name too: a contributor renamed meanwhile
+        // is not this name's.
+        if let Some(existing) = Self::find_by_name_exact_in(conn, name).await?
+            && let Some(live) = Self::live_locked_in(conn, existing.id, Some(name)).await?
+        {
+            return Ok(live);
         }
 
-        let done = sqlx::query(
-            "INSERT INTO contributors (name) VALUES (?) \
-             ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)",
-        )
-        .bind(name)
-        .execute(&mut *conn)
-        .await?;
-        let id = done.last_insert_id();
-        tracing::debug!(name = %name, id, "Contributor found or created");
+        // Story 22-4 (review): on an autocommit connection the row the
+        // upsert matched may be trashed before the read below; it then left
+        // the live-name key, so a second upsert creates the name.
+        for _ in 0..2 {
+            let done = sqlx::query(
+                "INSERT INTO contributors (name) VALUES (?) \
+                 ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)",
+            )
+            .bind(name)
+            .execute(&mut *conn)
+            .await?;
+            let id = done.last_insert_id();
+            tracing::debug!(name = %name, id, "Contributor found or created");
+            if let Some(live) = Self::live_locked_in(conn, id, None).await? {
+                return Ok(live);
+            }
+        }
+        Err(AppError::Internal(format!(
+            "contributor {name:?} vanished twice after find-or-create"
+        )))
+    }
 
+    /// The live contributor `id` (still named `name` when given, column
+    /// collation), share-locked by primary key (Rule #22).
+    async fn live_locked_in(
+        conn: &mut MySqlConnection,
+        id: u64,
+        name: Option<&str>,
+    ) -> Result<Option<ContributorModel>, AppError> {
         let row = sqlx::query(
             "SELECT id, name, biography, version FROM contributors \
-             WHERE id = ? AND deleted_at IS NULL LOCK IN SHARE MODE",
+             WHERE id = ? AND deleted_at IS NULL AND (? IS NULL OR name = ?) \
+             LOCK IN SHARE MODE",
         )
         .bind(id)
+        .bind(name)
+        .bind(name)
         .fetch_optional(&mut *conn)
-        .await?
-        .ok_or_else(|| AppError::Internal(format!("contributor {id} vanished after find-or-create")))?;
-        Ok(ContributorModel {
-            id: row.try_get("id")?,
-            name: row.try_get("name")?,
-            biography: row.try_get("biography")?,
-            version: row.try_get("version")?,
-        })
+        .await?;
+        match row {
+            Some(row) => Ok(Some(ContributorModel {
+                id: row.try_get("id")?,
+                name: row.try_get("name")?,
+                biography: row.try_get("biography")?,
+                version: row.try_get("version")?,
+            })),
+            None => Ok(None),
+        }
     }
 
     pub async fn search_by_name(
@@ -457,10 +488,9 @@ impl TitleContributorModel {
         match result {
             Ok(_) => Ok(()),
             Err(e) => {
-                let err_str = e.to_string();
-                if err_str.contains("Duplicate entry")
-                    || err_str.contains("uq_title_contributor_role")
-                {
+                // Story 22-4: only this credit's key (the acceptance reads
+                // the code as "already present").
+                if duplicate_on(&e, "uq_title_contributor_role") {
                     Err(AppError::BadRequest(
                         "DUPLICATE_CONTRIBUTOR_ROLE".to_string(),
                     ))
@@ -537,6 +567,11 @@ impl TitleContributorModel {
 // `routes/catalog.rs` (which load the model alongside `ContributorModel`)
 // keep compiling without churn.
 pub use crate::models::contributor_role::ContributorRoleModel;
+
+/// A duplicate-key error (1062) on the unique key `key`.
+fn duplicate_on(e: &sqlx::Error, key: &str) -> bool {
+    crate::db::is_duplicate_entry(e) && e.to_string().contains(key)
+}
 
 #[cfg(test)]
 mod tests {
