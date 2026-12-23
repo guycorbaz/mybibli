@@ -1,6 +1,6 @@
 # Story 22.4: Contributor races, the remaining items (closes #722)
 
-Status: review
+Status: done
 
 ## Story
 
@@ -26,7 +26,7 @@ Epic 22, decision D6, Rule #22. Files: `models/contributor.rs`, `services/trash.
 - Tests `tests/contributor_races.rs`: `a_find_or_create_never_returns_a_contributor_trashed_meanwhile`, `a_trash_restore_does_not_lock_other_trashed_rows`, `a_new_name_insert_does_not_lock_a_name_in_another_gap`, `a_contributor_name_is_limited_in_characters`; `metadata_proposals` unit test now expects `TooLongChars`.
 - Item 8 has no race test: the acceptance reads the credits with `lock_credits_in` (`FOR UPDATE`, story 11-18), so a hand add committed before is seen and one after waits — the 1062 the new `match` catches is already prevented; the mapping (only a duplicate on `uq_title_contributor_role`) is defence in depth.
 - Item 7 has no test: a three-way insert deadlock around a rollback cannot be set up reliably; the retry covers SQLSTATE 40001 only and the credit insert is idempotent (`INSERT IGNORE`).
-- No E2E: no visible behaviour changes (Rule #3 covers features and bug fixes users see; the races are DB-level and covered by integration tests).
+- No E2E: no copy changes; the only visible effect is a refusal lifted (accented names of 128–255 characters, wrongly refused before) — covered by `a_contributor_name_is_limited_in_characters`; the races are DB-level and covered by integration tests.
 
 ## Senior Developer Review (AI)
 
@@ -47,3 +47,16 @@ Dismissed / accepted:
 - `maxlength="255"` counts UTF-16 units: names outside the BMP only; accepted.
 - The timing-based waits in the tests (same idiom as `contributor_live_name.rs`); the item 6 test covers two gaps only (same-gap waits are the documented next-key behaviour); immediate retry without backoff (one retry).
 - Item 9 in the closing comment instead of the migration — an applied migration cannot be edited (sqlx checksum).
+
+### Pass 2 — 2026-12-23 (same three layers)
+
+No High; the Mediums of the blind layer are pass-1 decisions (lock test not discriminating, autocommit share lock, item 7 untested) or not reachable (a trashed credit is reactivated before the insert, so "already present" is never false). DE / IT: no finding.
+
+Fixed (Low):
+- The rename test asserts the find-or-create waits on the row being renamed (as the trash test).
+- After the upsert, a row trashed before the share-locked read (autocommit paths) no longer gives an internal error: the upsert runs once more and creates the name.
+- The record says the one visible effect (a wrong refusal lifted).
+
+Accepted: a legacy duplicate (slot ≠ 0) is not tried when the lowest-id namesake is trashed or renamed meanwhile — goes with the duplicate merge (#591); the duplicate code stays a string (existing pattern); long lines left as written (no formatter on this repository).
+
+The story is clean (Rule #6).

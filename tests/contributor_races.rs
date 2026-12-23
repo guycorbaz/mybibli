@@ -62,9 +62,12 @@ async fn a_find_or_create_never_returns_a_contributor_renamed_meanwhile(pool: Db
         .await
         .unwrap();
     let p = pool.clone();
-    let found =
+    let mut found =
         tokio::spawn(async move { ContributorService::find_or_create(&p, "Maurice Tillieux").await });
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(
+        tokio::time::timeout(Duration::from_millis(300), &mut found).await.is_err(),
+        "the re-read waits on the row being renamed"
+    );
     renaming.commit().await.unwrap();
     let resolved = found.await.unwrap().unwrap();
     assert_ne!(resolved.id, old, "never the renamed contributor");

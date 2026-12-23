@@ -103,19 +103,26 @@ impl ContributorModel {
             return Ok(live);
         }
 
-        let done = sqlx::query(
-            "INSERT INTO contributors (name) VALUES (?) \
-             ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)",
-        )
-        .bind(name)
-        .execute(&mut *conn)
-        .await?;
-        let id = done.last_insert_id();
-        tracing::debug!(name = %name, id, "Contributor found or created");
-
-        Self::live_locked_in(conn, id, None)
-            .await?
-            .ok_or_else(|| AppError::Internal(format!("contributor {id} vanished after find-or-create")))
+        // Story 22-4 (review): on an autocommit connection the row the
+        // upsert matched may be trashed before the read below; it then left
+        // the live-name key, so a second upsert creates the name.
+        for _ in 0..2 {
+            let done = sqlx::query(
+                "INSERT INTO contributors (name) VALUES (?) \
+                 ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)",
+            )
+            .bind(name)
+            .execute(&mut *conn)
+            .await?;
+            let id = done.last_insert_id();
+            tracing::debug!(name = %name, id, "Contributor found or created");
+            if let Some(live) = Self::live_locked_in(conn, id, None).await? {
+                return Ok(live);
+            }
+        }
+        Err(AppError::Internal(format!(
+            "contributor {name:?} vanished twice after find-or-create"
+        )))
     }
 
     /// The live contributor `id` (still named `name` when given, column
