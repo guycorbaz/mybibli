@@ -49,16 +49,31 @@ impl SearchService {
     /// not an error (a trashed genre reads `""`, no credit `None`, no
     /// volume `0`): those lookups answer `Ok`, so an `Err` here is a real
     /// database failure and the caller answers its usual error instead of
-    /// a silently partial item.
+    /// a silently partial item. Each failure is logged with the title and
+    /// the lookup before it propagates, so the log still says which broke.
     async fn enrich_title(pool: &DbPool, title: &TitleModel) -> Result<SearchResult, AppError> {
-        let genre_name = GenreModel::find_name_by_id(pool, title.genre_id).await?;
-        let primary_contributor =
-            TitleContributorModel::get_primary_contributor(pool, title.id).await?;
-        let volume_count = VolumeModel::count_by_title(pool, title.id).await?;
+        let failed = |lookup: &'static str| {
+            let title_id = title.id;
+            move |e: &AppError| {
+                tracing::warn!(error = %e, title_id, lookup, "Search result lookup failed");
+            }
+        };
+        let genre_name = GenreModel::find_name_by_id(pool, title.genre_id)
+            .await
+            .inspect_err(failed("genre"))?;
+        let primary_contributor = TitleContributorModel::get_primary_contributor(pool, title.id)
+            .await
+            .inspect_err(failed("primary contributor"))?;
+        let volume_count = VolumeModel::count_by_title(pool, title.id)
+            .await
+            .inspect_err(failed("volume count"))?;
         // Story 13-7 (#586) — the dates the search projection carries.
-        let added = crate::models::date_added::find_title_added(pool, title.id).await?;
-        let tome_positions =
-            crate::models::title_tome::TitleTomeModel::memberships(pool, title.id).await?;
+        let added = crate::models::date_added::find_title_added(pool, title.id)
+            .await
+            .inspect_err(failed("added dates"))?;
+        let tome_positions = crate::models::title_tome::TitleTomeModel::memberships(pool, title.id)
+            .await
+            .inspect_err(failed("tome positions"))?;
         Ok(SearchResult {
             id: title.id,
             title: title.title.clone(),

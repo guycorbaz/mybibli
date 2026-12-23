@@ -16,7 +16,10 @@ async fn search(
     SearchService::search(pool, query, None, None, &None, &None, 1, false, false, None).await
 }
 
-async fn catalog(pool: &MySqlPool, query: &str) -> Result<usize, mybibli::error::AppError> {
+async fn catalog(
+    pool: &MySqlPool,
+    query: &str,
+) -> Result<Vec<mybibli::models::title::SearchResult>, mybibli::error::AppError> {
     SearchService::search_catalog(
         pool,
         &CatalogSearch {
@@ -26,7 +29,7 @@ async fn catalog(pool: &MySqlPool, query: &str) -> Result<usize, mybibli::error:
         },
     )
     .await
-    .map(|list| list.items.len())
+    .map(|list| list.items)
 }
 
 /// A title with an ISBN and one volume labelled [`VCODE`].
@@ -43,20 +46,49 @@ async fn seed(pool: &MySqlPool) -> u64 {
     title.id
 }
 
+/// Make the lookups that read `table` fail, as a real database failure
+/// would: a statement on a missing table errors. The test database is the
+/// test's own, and the table is put back afterwards.
+async fn without_table(pool: &MySqlPool, table: &str) {
+    sqlx::query(&format!("RENAME TABLE {table} TO {table}_gone"))
+        .execute(pool)
+        .await
+        .expect("rename");
+}
+
+async fn restore_table(pool: &MySqlPool, table: &str) {
+    sqlx::query(&format!("RENAME TABLE {table}_gone TO {table}"))
+        .execute(pool)
+        .await
+        .expect("rename back");
+}
+
 #[sqlx::test(migrations = "./migrations")]
 async fn exact_hits_propagate_a_lookup_error(pool: MySqlPool) {
     let id = seed(&pool).await;
-    // The primary-contributor lookup joins this table: once it is gone,
-    // that lookup fails with a statement error (a real database failure).
-    sqlx::query("RENAME TABLE contributor_roles TO contributor_roles_gone")
-        .execute(&pool)
-        .await
-        .expect("rename");
+    // The primary-contributor lookup is the only reader of this table on
+    // these paths: each `Err` comes from building the item.
+    without_table(&pool, "contributor_roles").await;
 
     assert!(search(&pool, ISBN).await.is_err(), "ISBN arm");
     assert!(search(&pool, VCODE).await.is_err(), "V-code arm");
     assert!(search(&pool, &format!("#{id}")).await.is_err(), "#id arm");
     assert!(catalog(&pool, ISBN).await.is_err(), "agent catalog search");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn every_lookup_propagates_its_error(pool: MySqlPool) {
+    seed(&pool).await;
+    // One table per lookup: genre name, primary contributor, volume count
+    // (and the added dates, which read volumes too), tome memberships. The
+    // ISBN lookup before them reads `titles` only.
+    for table in ["genres", "contributor_roles", "volumes", "title_series"] {
+        without_table(&pool, table).await;
+        assert!(search(&pool, ISBN).await.is_err(), "{table}: web search");
+        assert!(catalog(&pool, ISBN).await.is_err(), "{table}: agent search");
+        restore_table(&pool, table).await;
+    }
+    assert!(search(&pool, ISBN).await.is_ok(), "every table back");
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -85,5 +117,29 @@ async fn absent_data_still_gives_a_full_item(pool: MySqlPool) {
             SearchOutcome::TitleIdMiss(miss) => panic!("unexpected miss {miss:?}"),
         }
     }
-    assert_eq!(catalog(&pool, ISBN).await.expect("catalog"), 1);
+    let items = catalog(&pool, ISBN).await.expect("catalog");
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].genre_name, "");
+    assert_eq!(items[0].primary_contributor, None);
+    assert_eq!(items[0].volume_count, 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_title_without_volumes_counts_zero(pool: MySqlPool) {
+    let (title, _) = TitleService::create_from_isbn(&pool, ISBN, None, "en")
+        .await
+        .expect("create title");
+
+    for q in [ISBN.to_string(), format!("#{}", title.id)] {
+        match search(&pool, &q).await.expect("search") {
+            SearchOutcome::Results(list) => {
+                assert_eq!(list.items.len(), 1, "{q}");
+                assert_eq!(list.items[0].volume_count, 0, "{q}");
+            }
+            SearchOutcome::Redirect(url) => panic!("unexpected redirect to {url}"),
+            SearchOutcome::TitleIdMiss(miss) => panic!("unexpected miss {miss:?}"),
+        }
+    }
+    let items = catalog(&pool, ISBN).await.expect("catalog");
+    assert_eq!(items[0].volume_count, 0);
 }

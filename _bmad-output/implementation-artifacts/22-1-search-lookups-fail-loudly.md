@@ -70,3 +70,24 @@ Claude Opus 5.5 (claude-opus-5-5)
 - `src/services/search.rs` — `enrich_title` fallible, four call sites.
 - `tests/search_lookup_errors.rs` — new (two DB tests).
 - `tests/integration.rs` — declares the new module.
+
+## Senior Developer Review (AI)
+
+### Pass 1 — 2026-12-23 (Blind Hunter, Edge Case Hunter, Acceptance Auditor)
+
+No High. Fixed:
+- [Medium] Diagnostic context lost: each lookup failure is now logged (`warn`, `title_id`, `lookup`) before it propagates (`inspect_err`).
+- [Medium] Only one of the five lookups was tested failing: `every_lookup_propagates_its_error` makes each table fail in turn (genres, contributor_roles, volumes — count and added dates —, title_series) on the web and agent searches.
+- [Low] "No volume reads 0" untested: `a_title_without_volumes_counts_zero`.
+- [Low] The agent search's item was only counted: its fields are now asserted.
+
+Dismissed:
+- One failing item fails the whole page — the decision of the story (D1): a page of partial items is what #517 removes.
+- No test of what the user sees — each surface's existing error path (AC 3, read); no E2E possible for a DB failure (Dev Notes).
+- The test depends on which table a lookup reads — intended: the rename is the only portable way to make a statement fail; each table is named with its lookup.
+- Raw-SQL volume seed, "no credit assumed" — the assertions would catch a different seed.
+- `sprint-status.yaml` `epic-22: in-progress` in the first story's PR — the create-story workflow's step, done the same way by every epic's first story.
+
+Accepted (Low, pre-existing, not changed by this story):
+- A title trashed between the exact lookup and the item's build reads `None` dates (`find_title_added` filters live titles); the title is gone, the race is narrow.
+- The five reads share no snapshot; values read on either side of a concurrent write can mix, as before.
