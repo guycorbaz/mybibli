@@ -535,6 +535,9 @@ class MockMetadataHandler(http.server.BaseHTTPRequestHandler):
     <subfield code="e">translator.</subfield>
   </datafield>
   <datafield tag="710" ind1="2" ind2=" ">
+    <subfield code="a">Sponsoring Foundation.</subfield>
+  </datafield>
+  <datafield tag="710" ind1="2" ind2=" ">
     <subfield code="a">Coastal Survey Office,</subfield>
     <subfield code="e">author.</subfield>
   </datafield>

@@ -257,6 +257,10 @@ fn with_part_title(title: String, field_245: Option<&str>) -> String {
         let Some(part) = descriptive(Some(raw)) else { continue };
         if code == "p" && after_number {
             out.push_str(", ");
+        } else if out.ends_with(['?', '!', '.']) {
+            // "What now? Part 2", "Acme Inc. Papers" — the mark (or a kept
+            // abbreviation's period) already ends the title.
+            out.push(' ');
         } else {
             out.push_str(". ");
         }
@@ -268,10 +272,12 @@ fn with_part_title(title: String, field_245: Option<&str>) -> String {
 
 /// Authors of a MARC 21 record (story 22-5, #504, D9):
 /// - the personal main entry 100 $a; without one, the corporate (110) or
-///   meeting (111) main entry $a;
+///   meeting (111) main entry ([`corporate_name`]: $a and its subordinate
+///   units);
 /// - each 700 $a that names an author (no relator, or an author relator —
 ///   [`is_author_entry`]); a 700 with $t (a related work) is skipped;
-/// - without a 100, each 710 / 711 $a that names an author the same way.
+/// - without a 100, after the main entry, each 710 / 711 that carries an
+///   explicit author relator ([`has_author_relator`]).
 ///
 /// Personal names are inverted ([`invert_name`]); corporate and meeting
 /// names are kept as written. Every other added entry (translator,
@@ -283,17 +289,30 @@ fn authors_of(record: &str) -> Vec<String> {
             authors.push(name);
         }
     };
-    let personal_main: Vec<&str> = datafields(record, "100");
-    for df in &personal_main {
+    let mut has_personal_main = false;
+    for df in datafields(record, "100") {
         if let Some(name) = descriptive(extract_subfield(df, "100", "a")) {
             push(invert_name(&name));
+            has_personal_main = true;
         }
     }
-    let has_personal_main = !personal_main.is_empty();
     if !has_personal_main {
         for tag in ["110", "111"] {
             for df in datafields(record, tag) {
-                if let Some(name) = descriptive(extract_subfield(df, tag, "a")) {
+                if let Some(name) = corporate_name(df, tag) {
+                    push(name);
+                }
+            }
+        }
+        // In a 711 the relator term is $j ($e is a subordinate unit). An
+        // added corporate entry needs an explicit author relator: without
+        // one it is mostly a sponsor, an issuing body or a platform.
+        for (tag, term) in [("710", "e"), ("711", "j")] {
+            for df in datafields(record, tag) {
+                if extract_subfield(df, tag, "t").is_some() || !has_author_relator(df, term) {
+                    continue;
+                }
+                if let Some(name) = corporate_name(df, tag) {
                     push(name);
                 }
             }
@@ -309,28 +328,28 @@ fn authors_of(record: &str) -> Vec<String> {
             push(invert_name(&name));
         }
     }
-    if !has_personal_main {
-        // In a 711 the relator term is $j ($e is a subordinate unit).
-        for (tag, term) in [("710", "e"), ("711", "j")] {
-            for df in datafields(record, tag) {
-                if extract_subfield(df, tag, "t").is_some() || !is_author_entry(df, term) {
-                    continue;
-                }
-                if let Some(name) = descriptive(extract_subfield(df, tag, "a")) {
-                    push(name);
-                }
-            }
-        }
-    }
     authors
 }
 
 /// An added entry names an author when it carries no relator at all, or
 /// when one of its relators is the author's — `$4 aut` (code or relator
-/// URI) or the term `author` in `term_code` ($e, or $j for a meeting).
+/// URI) or the term `author` (pre-RDA: `joint author`, `jt. author`) in
+/// `term_code` ($e, or $j for a meeting).
 /// Positive shape (Rule #20): any other relator — `trl`, `ill`,
 /// `"translator."`, `"editor"` — is not an author.
 fn is_author_entry(datafield: &str, term_code: &str) -> bool {
+    relator_verdict(datafield, term_code).unwrap_or(true)
+}
+
+/// An added entry with an explicit author relator (an entry without any
+/// relator does not count).
+fn has_author_relator(datafield: &str, term_code: &str) -> bool {
+    relator_verdict(datafield, term_code) == Some(true)
+}
+
+/// `Some(true)` with an author relator, `Some(false)` with relators none of
+/// which is the author's, `None` without any relator.
+fn relator_verdict(datafield: &str, term_code: &str) -> Option<bool> {
     let mut has_relator = false;
     for (code, raw) in subfields_in(datafield) {
         let value = decode_xml_text(&raw);
@@ -343,16 +362,34 @@ fn is_author_entry(datafield: &str, term_code: &str) -> bool {
             has_relator = true;
             let code_value = value.rsplit('/').next().unwrap_or("");
             if code_value == "aut" {
-                return true;
+                return Some(true);
             }
         } else if code == term_code {
             has_relator = true;
-            if value == "author" {
-                return true;
+            // "joint author": the AACR2 term of pre-RDA records.
+            if matches!(value.as_str(), "author" | "joint author" | "jt. author") {
+                return Some(true);
             }
         }
     }
-    !has_relator
+    has_relator.then_some(false)
+}
+
+/// A corporate (110 / 710) or meeting (111 / 711) name: $a, then each
+/// subordinate unit — $b for a body, $e for a meeting — joined by `". "`
+/// ("United States. Congress. House"), kept as written otherwise.
+fn corporate_name(datafield: &str, tag: &str) -> Option<String> {
+    let unit = if tag.ends_with("11") { "e" } else { "b" };
+    let mut name = descriptive(extract_subfield(datafield, tag, "a"))?;
+    for (code, raw) in subfields_in(datafield) {
+        if code == unit
+            && let Some(part) = descriptive(Some(raw))
+        {
+            name.push_str(if name.ends_with('.') { " " } else { ". " });
+            name.push_str(&part);
+        }
+    }
+    Some(name)
 }
 
 /// `"Bloch, Joshua"` → `"Joshua Bloch"` (the BnF provider's convention). Only
@@ -1287,6 +1324,20 @@ mod tests {
     }
 
     #[test]
+    fn a_question_mark_ends_the_title_before_a_part() {
+        let r = parsed(r#"<datafield tag="245" ind1="0" ind2="0"><subfield code="a">What now?</subfield><subfield code="n">Part 2.</subfield></datafield>"#);
+        assert_eq!(r.title.as_deref(), Some("What now? Part 2"));
+    }
+
+    #[test]
+    fn an_empty_100_does_not_hide_the_corporate_main_entry() {
+        let r = parsed(&format!(
+            r#"<datafield tag="100" ind1="1" ind2=" "><subfield code="a"></subfield></datafield><datafield tag="110" ind1="2" ind2=" "><subfield code="a">Acme Society.</subfield></datafield>{TITLE}"#
+        ));
+        assert_eq!(r.authors, vec!["Acme Society".to_string()]);
+    }
+
+    #[test]
     fn a_title_without_parts_is_unchanged() {
         let r = parsed(r#"<datafield tag="245" ind1="1" ind2="0"><subfield code="a">Effective Java /</subfield></datafield>"#);
         assert_eq!(r.title.as_deref(), Some("Effective Java"));
@@ -1301,20 +1352,20 @@ mod tests {
         ));
         assert_eq!(
             r.authors,
-            vec!["International Monetary Fund".to_string(), "World Bank".to_string()],
-            "110 $a, then an author 710; a publisher 710 dropped"
+            vec!["International Monetary Fund. Research Dept.".to_string(), "World Bank".to_string()],
+            "110 $a + $b, then an author 710; a publisher 710 dropped"
         );
     }
 
     #[test]
     fn a_meeting_main_entry_is_the_author_and_711_reads_its_relator_in_j() {
         let r = parsed(&format!(
-            r#"<datafield tag="111" ind1="2" ind2=" "><subfield code="a">Conference on Data Systems</subfield><subfield code="d">(1959 :</subfield></datafield>{TITLE}<datafield tag="711" ind1="2" ind2=" "><subfield code="a">Symposium on Logic</subfield><subfield code="e">Steering Committee</subfield></datafield><datafield tag="711" ind1="2" ind2=" "><subfield code="a">Workshop on Graphs</subfield><subfield code="j">host institution.</subfield></datafield>"#
+            r#"<datafield tag="111" ind1="2" ind2=" "><subfield code="a">Conference on Data Systems</subfield><subfield code="d">(1959 :</subfield></datafield>{TITLE}<datafield tag="711" ind1="2" ind2=" "><subfield code="a">Symposium on Logic</subfield><subfield code="e">Steering Committee</subfield><subfield code="j">author.</subfield></datafield><datafield tag="711" ind1="2" ind2=" "><subfield code="a">Unmarked Meeting</subfield></datafield><datafield tag="711" ind1="2" ind2=" "><subfield code="a">Workshop on Graphs</subfield><subfield code="j">host institution.</subfield></datafield>"#
         ));
         assert_eq!(
             r.authors,
-            vec!["Conference on Data Systems".to_string(), "Symposium on Logic".to_string()],
-            "a 711 $e is a subordinate unit, not a relator; a host 711 dropped"
+            vec!["Conference on Data Systems".to_string(), "Symposium on Logic. Steering Committee".to_string()],
+            "a 711 $e is a subordinate unit; an author 711 ($j) kept, a host and an unmarked 711 dropped"
         );
     }
 
@@ -1357,8 +1408,35 @@ mod tests {
         let entry = |subs: &str| format!(r#"<datafield tag="700" ind1="1" ind2=" "><subfield code="a">A, B.</subfield>{subs}</datafield>"#);
         assert!(is_author_entry(&entry(""), "e"));
         assert!(is_author_entry(&entry(r#"<subfield code="e">Author.</subfield>"#), "e"));
+        assert!(is_author_entry(&entry(r#"<subfield code="e">joint author.</subfield>"#), "e"));
         assert!(!is_author_entry(&entry(r#"<subfield code="e">author of introduction.</subfield>"#), "e"));
         assert!(!is_author_entry(&entry(r#"<subfield code="4">auth</subfield>"#), "e"));
         assert!(!is_author_entry(&entry(r#"<subfield code="e">co-author.</subfield>"#), "e"));
+    }
+
+    #[test]
+    fn corporate_added_entries_need_an_author_relator_and_come_before_the_700s() {
+        let r = parsed(&format!(
+            r#"{TITLE}<datafield tag="700" ind1="1" ind2=" "><subfield code="a">Doe, Jane.</subfield></datafield><datafield tag="710" ind1="1" ind2=" "><subfield code="a">United States.</subfield><subfield code="b">Dept. of Labor.</subfield></datafield><datafield tag="710" ind1="2" ind2=" "><subfield code="a">Acme Inc.</subfield><subfield code="4">aut</subfield></datafield>"#
+        ));
+        assert_eq!(
+            r.authors,
+            vec!["Acme Inc.".to_string(), "Jane Doe".to_string()],
+            "an unmarked 710 (issuing body) dropped; the author 710 before the 700"
+        );
+    }
+
+    #[test]
+    fn a_corporate_name_keeps_its_subordinate_units() {
+        let r = parsed(&format!(
+            r#"<datafield tag="110" ind1="1" ind2=" "><subfield code="a">United States.</subfield><subfield code="b">Congress.</subfield><subfield code="b">House.</subfield></datafield>{TITLE}"#
+        ));
+        assert_eq!(r.authors, vec!["United States. Congress. House".to_string()]);
+    }
+
+    #[test]
+    fn a_kept_abbreviation_period_is_not_doubled_before_a_part() {
+        let r = parsed(r#"<datafield tag="245" ind1="0" ind2="0"><subfield code="a">Reports of Acme Inc.</subfield><subfield code="p">Papers.</subfield></datafield>"#);
+        assert_eq!(r.title.as_deref(), Some("Reports of Acme Inc. Papers"));
     }
 }

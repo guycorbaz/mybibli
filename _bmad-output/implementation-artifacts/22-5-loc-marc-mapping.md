@@ -28,3 +28,34 @@ Epic 22, decision D9 (confirmed by the project lead 2026-12-23). Files: `src/met
 - `library_of_congress::{with_part_title, authors_of, is_author_entry}`; `parse_marcxml_record` calls the first two.
 - Rule #20: this is provider mapping, not a rewrite of stored data — the part title only appends subfields that are present; the author rule keeps only listed shapes. No production MARC corpus is available locally (the NAS database is out of reach); the fixtures are modelled on real LoC records (Effective Java, the pre-RDA Bomsel record) plus the MARC 21 relator conventions.
 - `full_record_maps_the_descriptive_fields` now expects Joshua Bloch alone (Neal Gafter's 700 carries `$e contributor.`).
+
+## Decisions for the project lead (Rule #25) — open
+
+The review found that D9's wording ("110/111 $a …, then 710/711 $a") would show sponsors and truncated government names as authors. Implemented in the cautious direction, pending approval:
+
+- **D-22-5-1 — an added corporate entry (710 / 711) is an author only with an explicit author relator** (`$4 aut`, `$e author`; `$j` for a 711). Without a relator it is mostly a sponsor, an issuing body or a platform (AACR2 records rarely mark them), so it is dropped. The 110 / 111 main entry stays an author without a relator. A 700 without a relator stays an author (as before, D9).
+- **D-22-5-2 — a corporate or meeting name keeps its subordinate units**: $a, then each $b (body) / $e (meeting), joined by ". " — "United States. Congress. House", not "United States".
+
+## Senior Developer Review (AI)
+
+### Pass 1 — 2026-12-23 (Blind Hunter, Edge Case Hunter, Acceptance Auditor)
+
+No High. DE / IT: no locale change.
+
+Fixed:
+- [Medium] 710 / 711 without relator read as authors → D-22-5-1 (explicit author relator required).
+- [Medium] Corporate names cut to $a → D-22-5-2 (subordinate units kept).
+- [Medium] AACR2 relators `joint author`, `jt. author` now count as author.
+- [Medium] Doubled punctuation before a part ("What now?. Part 2", "Inc.. Papers"): no period added after `?`, `!` or a kept period.
+- [Medium / Low] A self-closing `<subfield code="b"/>` swallowed the next subfield: skipped.
+- [Low] An empty 100 no longer hides the 110 / 111 fallback.
+- [Low] Order: 110/111, then author 710/711, then 700s (D9's order).
+- E2E record gets an unmarked 710 (sponsor), asserted absent.
+
+Accepted:
+- Translators, illustrators, editors dropped rather than kept with their role — D9 (change request for roles by id).
+- The `contributor.` 700 of the Effective Java record (Neal Gafter) is no longer an author — D9's positive shape; a record marking a co-author "contributor" is a miss, not a false author.
+- $n / $p appended to the title even when $b precedes them — the title / subtitle split follows the fields, not their position.
+- Other namespace prefixes / single-quoted attributes — limits of the shared reader, older than this story (LoC SRU emits neither).
+- `subfields_in` beside `first_subfield_in` — rewriting the shared reader on it is out of this story's scope.
+- Rule #20 corpus: provider mapping, not a rewrite of stored data; positive shapes only.

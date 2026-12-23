@@ -113,6 +113,11 @@ pub fn subfields_in(datafield: &str) -> Vec<(String, String)> {
         let Some(quote) = after.find('"') else { break };
         let code = after[..quote].to_string();
         let Some(gt) = after.find('>') else { break };
+        // A self-closing `<subfield code="b"/>` is empty: skip it.
+        if after[..gt].ends_with('/') {
+            rest = &after[gt + 1..];
+            continue;
+        }
         let content = &after[gt + 1..];
         let end = match (content.find("</subfield>"), content.find("</mxc:subfield>")) {
             (Some(a), Some(b)) => a.min(b),
@@ -508,6 +513,11 @@ mod tests {
     #[test]
     fn subfields_in_reads_every_subfield_in_order() {
         let df = r#"<datafield tag="245" ind1="1" ind2="0"><subfield code="a">T.</subfield><subfield code="n">Part 2,</subfield><subfield code="b"></subfield><mxc:subfield code="p">Name</mxc:subfield></datafield>"#;
+        let self_closing = r#"<datafield tag="245"><subfield code="a">T.</subfield><subfield code="b"/><subfield code="n">2</subfield></datafield>"#;
+        assert_eq!(
+            subfields_in(self_closing),
+            vec![("a".to_string(), "T.".to_string()), ("n".to_string(), "2".to_string())]
+        );
         assert_eq!(
             subfields_in(df),
             vec![

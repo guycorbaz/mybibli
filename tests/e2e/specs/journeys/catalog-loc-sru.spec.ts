@@ -102,5 +102,7 @@ test.describe("Library of Congress through SRU (#495)", () => {
     // A translator 700 is not an author: neither inverted nor as written.
     await expect(main).not.toContainText("Tess Translator");
     await expect(main).not.toContainText("Translator, Tess");
+    // A 710 without an author relator (a sponsor) is not an author either.
+    await expect(main).not.toContainText("Sponsoring Foundation");
   });
 });
