@@ -17,6 +17,7 @@ import { loginAs } from "../../helpers/auth";
 import { csrfHeaders } from "../../helpers/csrf";
 import { scanTitleWithMetadata } from "../../helpers/catalog";
 import { specIsbn } from "../../helpers/isbn";
+import { expectHtmxProcessed } from "../../helpers/htmx";
 
 const PANEL = "/admin?tab=reference_data";
 
@@ -127,6 +128,9 @@ test.describe("Story 22-2 — the default genre is found by its id", () => {
     const makeDefault = otherRow.getByRole("button", {
       name: new RegExp(`^(Make default|Définir par défaut)\\b.*${other}`),
     });
+    // The row was just swapped in: wait for htmx to wire its button, or an
+    // Enter in the settle window does nothing.
+    await expectHtmxProcessed(makeDefault);
     await makeDefault.focus();
     await makeDefault.press("Enter");
     const badge = otherRow.locator("[data-default-genre-badge]");
