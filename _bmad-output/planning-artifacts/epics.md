@@ -458,7 +458,7 @@ This document provides the complete epic and story breakdown for mybibli, decomp
 - UX-DR45, UX-DR46 → Epic 19
 - UX-DR47 → Epic 20
 
-**Coverage: 185/185 FRs, 49/49 NFRs, 31/31 ARs, 47/47 UX-DRs — ZERO orphans.** (Epic 11 added 2026-10-27; Epic 12 added 2026-10-30; Epic 13 added 2026-11-03; Epic 14 added 2026-11-04; Epic 15 added 2026-11-04; Epic 16 added 2026-11-06; Epic 17 added 2026-11-09; Epic 18 added 2026-11-11, no new requirement; Epic 19 added 2026-11-18; Epic 20 added 2026-11-26; Epic 21 added 2026-12-05, no new requirement.)
+**Coverage: 185/185 FRs, 49/49 NFRs, 31/31 ARs, 47/47 UX-DRs — ZERO orphans.** (Epic 11 added 2026-10-27; Epic 12 added 2026-10-30; Epic 13 added 2026-11-03; Epic 14 added 2026-11-04; Epic 15 added 2026-11-04; Epic 16 added 2026-11-06; Epic 17 added 2026-11-09; Epic 18 added 2026-11-11, no new requirement; Epic 19 added 2026-11-18; Epic 20 added 2026-11-26; Epic 21 added 2026-12-05, no new requirement; Epic 22 added 2026-12-23, no new requirement.)
 
 ## Epic List
 
@@ -4336,3 +4336,283 @@ Shown under their fields from now on, copy unchanged: `validation.required`, `lo
 | `proposals.edit_error_same_as_current` (D14) | This is already the title’s value; remove the line instead | C’est déjà la valeur du titre ; retirez plutôt la ligne |
 
 *(Replaced 2026-12-05: the `edit_error_same_as_current` row above and the capitalisation of the other lower-case hints are dropped — see D14.)*
+
+### Epic 22: P1 first, then the first outside requests
+
+After v1.30.0 the tracker held four `priority:P1` issues (#517, #504, #722, #740) and two issues filed by an outside user, KoenR3, on 2026-12-22: a bug (#788, the default genre found by its French name), classed P1 by the project lead, and a change request (#789, a searchable series field on the title page, and creating a series from it). Rule #27: the P1 stories come first. Two small P3 issues (#773, #785) and a "drain the Lows" story (#710, #781) complete the epic.
+
+**FRs:** none new
+**NFRs:** none new
+**UX-DRs:** none new
+**Issues:** #517, #788, #740, #722, #504, #789, #773, #785, #710, #781
+
+**Release.** v1.31.0 at the close of the epic, after its retrospective (announced to KoenR3 on #788 and #789).
+
+**Scope (project lead, 2026-12-23).**
+- In: every open P1 (#517, #504, #722, #740) and #788 (P1); #789, both parts; #773 and #785; drain the Lows: #710 (P2, the oldest P2 lot) and #781 (named for this epic by the epic 21 retrospective).
+- Out: #492 (base path, answered), #591 (duplicate merge), #589, #655, #749, #681, #780, the other review-finding lots.
+
+**What the issues did not say.**
+- #788: an instance where the default genre was already renamed now holds two genres — the renamed one and a "Non classé" re-created by a scan. No migration can tell which one the library means.
+- #788: today an *empty* default genre can be deleted (only the usage-count guard of story 8-4 stands in the way); the next scan then re-creates it silently.
+- #788: the home page's uncategorized chip already reads `home.genre_filter.uncategorized` ("Uncategorized" / "Sans genre" / "Ohne Kategorie" / "Senza categoria"); the re-created genre's name is a separate key, so a library can tell the two apart.
+- #789: the button of the title page's series form reads `series.assign` ("Add to series"); there is no "Assign" button.
+- #789: `series.name` has no pinned collation; matching "asterix" with "Astérix" needs it pinned to `utf8mb4_unicode_ci` (like `labels.name`). There is no unique index on it, so the `ALTER` changes no constraint.
+- #789: `SeriesService::create_series` already refuses a live namesake (`series.name_duplicate`); the dialog reuses it and the other series form refusals.
+- #504: `MetadataResult` carries `authors: Vec<String>` only — no role. Keeping a translator or an illustrator *with its role* means a new field on `MetadataResult` and finding the role in `contributor_roles`, whose rows are renamable reference data seeded in French ("Traducteur", "Illustrateur") — the very defect #788 fixes for genres. See D9.
+- #722: item 1 goes away only with the duplicate merge (#591), item 5 only with the MariaDB engine bump (on hold).
+
+**Decisions (project lead, 2026-12-23).** (Rule #25 checklist: (a) no new file holds a secret; (b) clocks: no new time rule; (c) thresholds: the series search lists at most 15 names, from 2 characters, 300 ms after the last keystroke — no effect on the real library's data; (d) the "Make default" control's accessible name starts with its visible label; (e) `GET /series/search` names no record by id and answers Librarian+ only.)
+- D1 (#517): `SearchService::enrich_title` propagates a lookup error (`AppError`) instead of a partial item; web search, API v1 and MCP `search_titles` answer their usual error. No new copy.
+- D2 (#788): the default genre is identified by id, in the K/V setting `default_genre_id`. The migration records it only when exactly one live genre is named "Non classé" (positive shape, Rule #20); otherwise the setting stays absent and the first need creates the genre — named `genre.default_name` in the instance's default language — and records its id. A name is never matched again.
+- D3 (#788): Admin → Reference data → Genres shows a "Default" badge on the default genre's row and a "Make default" action on every other live genre; it changes `default_genre_id` (optimistic lock on the setting row; a conflict reuses the existing settings conflict copy). No title changes genre: titles filed under the previous default stay there (no automatic move).
+- D4 (#788): deleting the default genre is refused, even when it is empty (copy below). The home page hides the default genre's chip by id; `?filter=uncategorized` and the title edit form's empty genre read the setting and never create a row while the setting names a live genre. `DEFAULT_GENRE_NAME` goes.
+- D5 (#740): a panic after a successful restore (the journal already removed) keeps maintenance on and shows the restart message (copy below), never the "restore the safety backup by hand" copy; a panic between the journal write and `mark_changed` removes the journal when it carries this `restore_id`; the restore POST takes an `Admission` in the bypass branch, dropped at the start of `restore_run`. The manual (story 22.11) gains the two operator notes of the issue.
+- D6 (#722): items 2, 3, 4, 6, 7, 8, 9 are fixed or pinned by a test (story 22.4 lists which); items 1 (waits for #591) and 5 (waits for the engine bump) are accepted, named in the closing comment.
+- D7 (#789 part 1): the title page's series `<select>` becomes a combobox (`role="combobox"`, listbox, keyboard: arrows, Enter, Escape, outside click closes) fed by `GET /series/search?q=` (Librarian+, JSON `[{id, name}]`, empty or > 255 characters → `[]`), at most 15 names, prefix matches first then contains, case and accents ignored, from 2 characters, 300 ms after the last keystroke. The combobox code moves from `static/js/contributor.js` into `static/js/autocomplete.js`, shared by both fields. Submitting with no series chosen shows the field hint under the field (copy below). The title page no longer loads every series (`SeriesModel::list_all_names` goes if it has no other reader). Omnibus and position prefill keep working.
+- D8 (#789 part 2): when the text matches no live series, the listbox's last option is "Create series “…”". Choosing it opens the UX-DR8 modal (`#modal-slot`) with the series form fields (name pre-filled, type, total when closed, description); Confirm creates the series through `SeriesService::create_series` and, on success, closes the modal, fills the combobox with the new series and returns focus to the position field (Rule #21); a refusal shows under its field in the modal, typed values kept. `POST /series` keeps its redirect for the Series page; the title page posts to its own route. The series form shows on the title page even when the library has no series.
+- D9 (#504) — **to confirm**: the 2026-12-23 recommendation (keep relator-coded 700s *with their role*) needs a role field on `MetadataResult` and a lookup of `contributor_roles` by name, the #788 defect again. Proposed instead for this epic: 245 $n / $p appended to the title in ISBD order (`. $n, $p`); 110/111 $a as authors when no 100 is present, then 710/711 $a; a 700 counts as an author only when it carries no relator (`$e` / `$4`) or an author relator (`$4 aut`, `$e author`, positive shape); every other 700 is dropped. Keeping the other contributors with their role becomes a change request (roles found by id, like genres after #788).
+- D10 (#773): the cover `alt` is built from `cover.alt_text` in the request locale; the templates audit refuses a literal word next to an interpolation in a template `alt` / `aria-label` / `title` / `placeholder` value.
+- D11 (#785): the manual (EN, FR) and `docs/dockerhub-overview.md` stop describing BDGest as a working source, the location label printing, and K10plus as a lookup (it completes zones); eight sources answer. No code change.
+- D12 (#710): fixed: item 1 (a modal shows an error body only when it is exactly one `.feedback-entry`, the generic line otherwise), item 2 (`detail.error` on a modal Confirm is a failure: the modal stays open with the generic line), item 3 (the `t!()` calls listed take the request locale), item 4 (the generic line's dismiss name and fallback text from the locale bundle); item 5 and the two "also kept" notes are accepted, named in the closing comment. No new copy (existing generic and dismiss keys).
+- D13 (#781): the three messages are rewritten (copy below); `location.organizational_blocked_has_volumes` becomes an `_one` / `_other` pair; the edit form's cycle refusal gets its own key, the move action keeps `location.cycle_detected`.
+- D14: the copy below, in the four locales.
+
+**Sequencing.** 22.1 (#517) first, alone. Then two lines: 22.2 (#788) → 22.6 (#789 part 1) → 22.7 (#789 part 2); 22.3 (#740) → 22.4 (#722) → 22.5 (#504). 22.8 and 22.9 on their own, after 22.5. Then 22.10 (epic smoke, Rule #7) → 22.11 (documentation) → retrospective → release v1.31.0.
+
+**Couplings (Rule #24).**
+- **Migrations**: 22.2 (`default_genre_id` setting) and 22.6 (`series.name` collation) each add one; 22.2's timestamp comes first. No test names "the newest migration" by hand (story 21-5).
+- **`static/js/contributor.js`**: 22.6 moves its combobox into `autocomplete.js`; the contributor form's E2E specs are re-run in 22.6. 22.7 builds on 22.6's module.
+- **`templates/pages/title_detail.html` / `src/routes/titles.rs`**: 22.2 touches the edit form's empty genre (`titles.rs`), 22.6 and 22.7 the series form; 22.8 the cover component. Different blocks; each rebases on the previous.
+- **`src/templates_audit.rs`**: only 22.8.
+- **`static/js/modal.js` / `mybibli.js`**: 22.7 uses the modal, 22.9 changes its error path (#710 items 1, 2); 22.9 runs after 22.7 and re-runs 22.7's E2E.
+- **Restore and contributors**: 22.3 owns `src/services/backup/restore/` and `src/middleware/maintenance.rs`; 22.4 owns `models/contributor.rs`, the trash restore and the background author fetch. Disjoint.
+- **`src/services/locations.rs`**: 22.9 (#710 item 3, #781). Only 22.9.
+- **Locale files**: each story adds or rewords keys in its own blocks (22.2 `genre`, `admin.reference_data`; 22.3 `error.restore`; 22.6 / 22.7 `series`; 22.9 `location`, `feedback`). Run `cargo test --test integration locale_parity::` after each rebase.
+- **E2E**: each story's cases go in new specs with their own `specIsbn` id and `VCODE_BLOCKS` entry. 22.2's spec renames the default genre — an instance-wide change other workers' scans see: it runs in its own Playwright project, chained after the others, and restores the name (like `admin-system-settings`).
+- **Manual and PDFs**: 22.8 (#785 corrections) then 22.11 (epic documentation).
+- **`sprint-status.yaml`**: the `epic-22` block is added by this planning PR (Rule #16); each story PR changes its own line plus `last_updated`.
+
+**Stories:**
+
+#### Story 22.1: Search lookups fail loudly (closes #517)
+
+As a librarian or an agent,
+I want a search that hits a lookup error to say so,
+So that I never act on a partial result (no genre, no author, `volume_count: 0`).
+
+**Covers:** D1
+
+**Acceptance Criteria:**
+
+**Given** `SearchService::enrich_title`
+**Then** it returns `Result<_, AppError>` and every caller propagates it; no `unwrap_or_else(… default)` remains on the genre, primary contributor and volume count lookups
+**And** the exact ISBN / V-code path answers the same error as the text path (web: the error entry; API v1: its error body; MCP: `ToolError::Internal`)
+**And** a unit or DB test forces a lookup error and asserts the error, not a partial item; the existing search E2E specs stay green
+
+#### Story 22.2: The default genre is found by its id (closes #788)
+
+As the person running the library,
+I want to rename the default genre into my library's language,
+So that a scan never creates a second "Non classé" and the uncategorized filter stays true.
+
+**Covers:** D2, D3, D4
+
+**Acceptance Criteria:**
+
+**Given** the migration
+**When** exactly one live genre is named "Non classé"
+**Then** `settings.default_genre_id` holds its id; otherwise no row is written
+**And** `TitleService::find_default_genre_id` reads the setting; when it is absent or names a missing or trashed genre, it creates (or reactivates) a genre named `genre.default_name` in the default language, records its id, logs a `warn`, and never matches by name; the four callers (`create_from_isbn`, `create_from_code`, `?filter=uncategorized`, the edit form's empty genre) use it
+**And** Admin → Reference data → Genres shows the badge on the default row and "Make default" on the others; using it changes the setting (version-guarded), re-renders the panel and says so (copy below); the badge moves, no title changes genre
+**And** deleting the default genre is refused with the D4 message, even when empty
+**And** the home page hides the default genre's chip by id; `DEFAULT_GENRE_NAME` and its pinning test are gone
+**And** DB tests: rename then scan → no new genre, the title gets the renamed default; rename then `?filter=uncategorized` → no new row, its titles listed; setting naming a trashed genre → one genre created in the default language; migration with zero, one and two "Non classé" rows; delete refused
+**And** an E2E spec in its own chained project renames the default genre, scans a new ISBN, reads the renamed genre on the title, uses "Make default" on another genre, tries to delete the default (refusal next to the row, Rule #3), and restores the original state
+
+#### Story 22.3: Restore edge cases (closes #740)
+
+As the person running the library,
+I want a restore that worked to never tell me to undo it,
+So that following the message never loses work.
+
+**Covers:** D5
+
+**Acceptance Criteria:**
+
+**Given** `src/services/backup/restore/mod.rs` and `src/middleware/maintenance.rs`
+**Then** `Progress` carries a `finished` flag; a panic after it keeps maintenance on and shows `error.restore.restart_needed` (copy below)
+**And** a panic between the journal write and `mark_changed` removes the journal when it carries this `restore_id`
+**And** the bypass branch of the restore POST takes an `Admission`, dropped at the start of `restore_run`
+**And** unit tests inject a panic at each point and assert the outcome, the journal state and the maintenance state; `tests/backup_restore.rs` stays green
+
+#### Story 22.4: Contributor races, the remaining items (closes #722)
+
+As the maintainer,
+I want the 19-3 review's deferred items fixed or pinned,
+So that simultaneous credits and restores cannot link to a trashed contributor or lock more than they should.
+
+**Covers:** D6, Rule #22
+
+**Acceptance Criteria:**
+
+**Given** the items of #722
+**Then** item 2: the find-or-create fast path re-reads the contributor by primary key `LOCK IN SHARE MODE` and falls through to the insert when it is gone; item 3: the Trash restore's guarded `UPDATE` starts from the primary key (no range lock on `idx_*_deleted_at`), with a lock-scope test; item 4: the background author fetch truncates nothing and drops nothing silently — a name over 255 bytes is logged with its byte length and skipped as today, and a unit test pins it (or the limit is read in characters if the column allows it — the story decides from the schema); item 6: a lock-scope test covers the ODKU's next-key lock; item 7: the background fetch retries once on 1213; item 8: the acceptance treats a credit added meanwhile with the same role as already present; item 9: the backfill's cost is noted in the migration comment (no change: it ran once)
+**And** items 1 and 5 are accepted, named in the issue's closing comment
+**And** each fix has its DB test; no visible change, no E2E case
+
+#### Story 22.5: Library of Congress MARC mapping (closes #504)
+
+As a librarian cataloguing English-language books,
+I want the LoC record's part titles and corporate authors kept, and translators not shown as authors,
+So that the title and authors match the book.
+
+**Covers:** D9 (as confirmed)
+
+**Acceptance Criteria:**
+
+**Given** `src/metadata/library_of_congress.rs::parse_marcxml_record`
+**Then** 245 $n / $p are appended in ISBD order; 110/111 $a give the authors when no 100 is present, then 710/711 $a; a 700 is an author only with no relator or an author relator; every other 700 is dropped
+**And** unit tests with MARCXML fixtures cover each case (part title, corporate main entry, meeting, translator `$4 trl`, illustrator `$e illustrator.`, author `$4 aut`, name-title `$t` still skipped)
+**And** the mock metadata server serves one fixture for the E2E provider chain if the chain spec covers LoC; otherwise unit tests suffice (stated in the story)
+
+#### Story 22.6: A searchable series field on the title page (#789 part 1)
+
+As a librarian,
+I want to find a series by typing part of its name,
+So that adding a title to a series stays quick in a large library.
+
+**Covers:** D7
+
+**Acceptance Criteria:**
+
+**Given** the title page
+**Then** the series field is a combobox fed by `GET /series/search` (D7); `SeriesModel::search_by_name` uses `like_contains_pattern` and a new `like_prefix_pattern` in `src/utils.rs`; the migration pins `series.name` to `utf8mb4_unicode_ci`
+**And** `static/js/autocomplete.js` holds the combobox; `contributor.js` uses it; the contributor E2E specs are green
+**And** submitting with no series chosen shows `series.search_choose` under the field; omnibus and position prefill work as before
+**And** the title page handler no longer calls `list_all_names`
+**And** unit tests: `search_by_name` (contains, prefix first, trashed excluded, limit, `%` / `_` escaped, "asterix" finds "Astérix"); route tests: Anonymous refused, empty query `[]`; an E2E spec types part of a series name, chooses it with the keyboard, assigns, and reads the series on the title; another submits with no choice and reads the hint next to the field (Rule #3)
+
+#### Story 22.7: Create a series from the title page (#789 part 2, closes #789)
+
+As a librarian,
+I want to create a missing series without leaving the title,
+So that cataloguing the first tome of a new series is one flow.
+
+**Covers:** D8, Rule #21
+
+**Acceptance Criteria:**
+
+**Given** the combobox of story 22.6
+**When** the text matches no live series
+**Then** the last option is "Create series “…”"; choosing it opens the modal with the name pre-filled; Confirm creates the series, closes the modal, selects it in the field and focuses the position field
+**And** each series form refusal (name required, name taken, total required or invalid) shows under its field in the modal, typed values kept; the modal inherits the scanner guard
+**And** the series form shows when the library has no series
+**And** route tests cover success and each refusal; an E2E spec creates a series from a title page, assigns the title at a position and reads it on the series page; another submits a taken name and reads the refusal in the modal (Rule #3); a case where the position field held focus before opening the modal checks where focus returns
+
+#### Story 22.8: Cover alt text in the reader's language, and the manual tells only the truth (closes #773, #785)
+
+As a reader of mybibli or of its manual,
+I want every cover described in my language and every documented feature to exist,
+So that neither the page nor the manual misleads me.
+
+**Covers:** D10, D11
+
+**Acceptance Criteria:**
+
+**Given** `templates/components/cover.html` and `src/templates_audit.rs`
+**Then** the `alt` comes from `cover.alt_text` in the request locale; the audit refuses a literal word next to an interpolation in a template `alt` / `aria-label` / `title` / `placeholder`, with its own planted-case test; every hit is fixed or allow-listed with its reason
+**And** the manual (EN, FR) and `docs/dockerhub-overview.md` are corrected per D11; the PDFs are rebuilt in 22.11
+**And** an E2E case reads a cover's `alt` in English and in French
+
+#### Story 22.9: Drain the Lows — modals and locations (closes #710, #781)
+
+As a librarian,
+I want modal errors that always make sense and location refusals that say what to do,
+So that I am never left with raw proxy text or a dead end.
+
+**Covers:** D12, D13, Rule #24 "drain the Lows"
+
+**Acceptance Criteria:**
+
+**Given** the items of #710 and #781
+**Then** #710 items 1–4 are fixed per D12; item 5 and the "also kept" notes are accepted in the closing comment
+**And** the #781 messages read as approved; the organisational refusal uses the `_one` / `_other` pair
+**And** unit tests pin the locale of each `t!()` moved; an E2E case answers a modal Confirm with a non-entry 502 body (route intercept) and reads the generic line in the modal; another makes a location organisational while it holds one volume, then two, and reads each message next to the field (Rule #3); the 22.7 specs are re-run
+
+#### Story 22.10: Epic 22 smoke test (Foundation Rule #7)
+
+As the project,
+I want one end-to-end journey from a blank browser over what the epic changed,
+So that the epic is proven done.
+
+**Covers:** Foundation Rule #7
+
+**Acceptance Criteria:**
+
+**Given** a blank browser with no injected cookie
+**When** the test runs
+**Then** it chains: `loginAs` → a title scanned by the spec → on its page, part of a missing series name typed in the series field → "Create series “…”" chosen, the series created in the modal → the title assigned at position 1 → the series page lists the title → the title page's cover reads its `alt` in the user's language
+**And** it asserts only on its own rows (Rule #23); no `waitForTimeout`; green under `CI=true npx playwright test --workers=2`; if it fails, the epic is not done (`epic22-smoke.spec.ts`, its own `specIsbn` id)
+
+#### Story 22.11: Documentation
+
+As a reader of the manual,
+I want it to match what v1.31.0 does,
+So that I am not misled.
+
+**Covers:** D5 (operator notes), documentation
+
+**Acceptance Criteria:**
+
+**Given** the user manual (English and French)
+**Then** the reference-data chapter describes the default genre (badge, "Make default", deletion refused); the cataloguing chapter describes the series field and creating a series from a title; the restore section carries the two #740 operator notes
+**And** every command the manual asks to copy that this epic touches is run once as written on the E2E stack (Rule #26)
+**And** `CLAUDE.md` Key Patterns are updated (default genre by id, `autocomplete.js`, `/series/search`); the PDFs are rebuilt once
+**And** release documentation (Rule #19, v1.31.0) is done at release time, not in this story
+
+**Copy to approve (four locales).** Field refusals are short; operation errors follow "what happened → why → what you can do". Key names are proposals; a story may move a key into its block's existing prefix, the text stays as approved.
+
+*22.2 Default genre*
+
+| Key | EN | FR | DE | IT |
+|---|---|---|---|---|
+| `genre.default_name` | Uncategorized | Non classé | Nicht zugeordnet | Non classificato |
+| `admin.reference_data.genre_default_badge` | Default | Par défaut | Standard | Predefinito |
+| `admin.reference_data.genre_make_default` | Make default | Définir par défaut | Als Standard festlegen | Imposta come predefinito |
+| `admin.reference_data.genre_make_default_aria` | Make default: “%{name}” | Définir par défaut : « %{name} » | Als Standard festlegen: „%{name}“ | Imposta come predefinito: «%{name}» |
+| `admin.reference_data.genre_made_default` | “%{name}” is now the default genre: titles created without a genre go there. Titles already filed keep their genre. | « %{name} » est maintenant le genre par défaut : les titres créés sans genre y sont rangés. Les titres déjà classés gardent leur genre. | „%{name}“ ist jetzt das Standardgenre: Titel, die ohne Genre angelegt werden, landen dort. Bereits eingeordnete Titel behalten ihr Genre. | «%{name}» è ora il genere predefinito: i titoli creati senza genere vi vengono inseriti. I titoli già classificati mantengono il loro genere. |
+| `admin.reference_data.genre_default_delete_refused` | “%{name}” cannot be deleted: it is the default genre, given to titles created without one. Make another genre the default first, then delete this one. | « %{name} » ne peut pas être supprimé : c’est le genre par défaut, donné aux titres créés sans genre. Définissez d’abord un autre genre par défaut, puis supprimez celui-ci. | „%{name}“ kann nicht gelöscht werden: Es ist das Standardgenre, das Titeln ohne Genre zugewiesen wird. Legen Sie zuerst ein anderes Genre als Standard fest und löschen Sie dann dieses. | «%{name}» non può essere eliminato: è il genere predefinito, assegnato ai titoli creati senza genere. Imposta prima un altro genere come predefinito, poi elimina questo. |
+
+*22.3 Restore*
+
+| Key | EN | FR | DE | IT |
+|---|---|---|---|---|
+| `error.restore.restart_needed` | The backup was restored, but mybibli could not finish reloading its settings. Do not restore the safety backup: restart mybibli, then log in again. | La sauvegarde a été restaurée, mais mybibli n’a pas pu terminer le rechargement de ses réglages. Ne restaurez pas la sauvegarde de sécurité : redémarrez mybibli, puis reconnectez-vous. | Die Sicherung wurde wiederhergestellt, aber mybibli konnte seine Einstellungen nicht vollständig neu laden. Stellen Sie die Sicherheitssicherung nicht wieder her: Starten Sie mybibli neu und melden Sie sich dann erneut an. | Il backup è stato ripristinato, ma mybibli non è riuscito a ricaricare completamente le sue impostazioni. Non ripristinare il backup di sicurezza: riavvia mybibli, poi accedi di nuovo. |
+
+*22.6 / 22.7 Series field*
+
+| Key | EN | FR | DE | IT |
+|---|---|---|---|---|
+| `series.search_placeholder` | Type part of a series name | Tapez une partie du nom de la série | Teil eines Seriennamens eingeben | Digita una parte del nome della serie |
+| `series.search_choose` | Choose a series from the list. | Choisissez une série dans la liste. | Wählen Sie eine Serie aus der Liste. | Scegli una serie dall’elenco. |
+| `series.search_none` | No series matches “%{q}”. | Aucune série ne correspond à « %{q} ». | Keine Serie entspricht „%{q}“. | Nessuna serie corrisponde a «%{q}». |
+| `series.search_count_one` | 1 series found | 1 série trouvée | 1 Serie gefunden | 1 serie trovata |
+| `series.search_count_other` | %{count} series found | %{count} séries trouvées | %{count} Serien gefunden | %{count} serie trovate |
+| `series.search_create` | Create series “%{name}” | Créer la série « %{name} » | Serie „%{name}“ anlegen | Crea la serie «%{name}» |
+| `series.create_modal_title` | New series | Nouvelle série | Neue Serie | Nuova serie |
+| `series.create_modal_confirm` | Create series | Créer la série | Serie anlegen | Crea la serie |
+| `series.created_on_title` | Series “%{name}” created. Enter the position, then choose Add to series. | Série « %{name} » créée. Indiquez la position, puis choisissez Ajouter à une série. | Serie „%{name}“ angelegt. Geben Sie die Position ein und wählen Sie dann Zur Serie hinzufügen. | Serie «%{name}» creata. Inserisci la posizione, poi scegli Aggiungi alla serie. |
+
+The last row names the button by its label in each locale (`series.assign`: “Add to series”, “Ajouter à une série”, “Zur Serie hinzufügen”, “Aggiungi alla serie”); DE says “Serie”, as the existing keys do. The modal's field refusals reuse the series form keys, unchanged.
+
+*22.9 Locations (#781)*
+
+| Key | EN | FR | DE | IT |
+|---|---|---|---|---|
+| `location.cycle_detected_parent` | This parent cannot be chosen: it is inside this location. Choose a parent outside it. | Ce parent ne peut pas être choisi : il se trouve à l’intérieur de cet emplacement. Choisissez un parent situé en dehors. | Dieser übergeordnete Ort kann nicht gewählt werden: Er liegt innerhalb dieses Standorts. Wählen Sie einen Ort außerhalb davon. | Questo livello superiore non può essere scelto: si trova all’interno di questa ubicazione. Scegli un livello esterno. |
+| `location.organizational_blocked_has_volumes_one` | This location cannot become organizational: 1 volume is shelved here. Move it to another location first. | Cet emplacement ne peut pas devenir organisationnel : 1 volume y est rangé. Déplacez-le d’abord vers un autre emplacement. | Dieser Standort kann nicht organisatorisch werden: Hier steht 1 Exemplar. Stellen Sie es zuerst an einen anderen Standort. | Questa ubicazione non può diventare organizzativa: vi è collocato 1 esemplare. Spostalo prima in un’altra ubicazione. |
+| `location.organizational_blocked_has_volumes_other` | This location cannot become organizational: %{count} volumes are shelved here. Move them to another location first. | Cet emplacement ne peut pas devenir organisationnel : %{count} volumes y sont rangés. Déplacez-les d’abord vers un autre emplacement. | Dieser Standort kann nicht organisatorisch werden: Hier stehen %{count} Exemplare. Stellen Sie sie zuerst an einen anderen Standort. | Questa ubicazione non può diventare organizzativa: vi sono collocati %{count} esemplari. Spostali prima in un’altra ubicazione. |
+| `feedback.lcode_not_found` | No location has the label %{label}. Check the label, or create the location under Locations first. | Aucun emplacement ne porte l’étiquette %{label}. Vérifiez l’étiquette, ou créez d’abord l’emplacement sous Emplacements. | Kein Standort trägt das Etikett %{label}. Prüfen Sie das Etikett oder legen Sie den Standort zuerst unter Standorte an. | Nessuna ubicazione ha l’etichetta %{label}. Controlla l’etichetta, oppure crea prima l’ubicazione in Ubicazioni. |
+
+DE and IT use the words of the existing locale files: “Standort(e)”, “Exemplar(e)”; “Ubicazione / Ubicazioni”, “esemplare(i)”.

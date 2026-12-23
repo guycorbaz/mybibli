@@ -1,5 +1,5 @@
 # generated: 2026-03-29
-# last_updated: 2026-12-06 (epic 21 done — retrospective written; v1.30.0 released.)
+# last_updated: 2026-12-23 (epic 22 planned — P1 first, then #788 / #789; release v1.31.0.)
 # project: mybibli
 # project_key: NOKEY
 # tracking_system: file-system
@@ -415,3 +415,22 @@ development_status:
   21-10-epic-21-smoke-test: done
   21-11-epic-21-documentation: done
   epic-21-retrospective: done
+
+  # ─── Epic 22: P1 first, then the first outside requests ───────────────────────────────────
+  # Planned 2026-12-23 by the project lead. No new requirement. Release: v1.31.0, after the retrospective.
+  # Issues: #517, #788, #740, #722, #504, #789, #773, #785, #710, #781.
+  # Sequencing: 22-1 first, alone; then 22-2 -> 22-6 -> 22-7 and 22-3 -> 22-4 -> 22-5; 22-8, 22-9 after 22-5
+  #   (22-9 after 22-7); then 22-10 (epic smoke, Rule #7) -> 22-11 -> retrospective -> release.
+  epic-22: backlog
+  22-1-search-lookups-fail-loudly: backlog
+  22-2-default-genre-by-id: backlog
+  22-3-restore-edge-cases: backlog
+  22-4-contributor-races-remaining: backlog
+  22-5-loc-marc-mapping: backlog
+  22-6-searchable-series-field: backlog
+  22-7-create-series-from-title: backlog
+  22-8-cover-alt-and-manual-truth: backlog
+  22-9-drain-the-lows-modals-and-locations: backlog
+  22-10-epic-22-smoke-test: backlog
+  22-11-epic-22-documentation: backlog
+  epic-22-retrospective: optional
