@@ -385,9 +385,12 @@ pub async fn restore_run(
     match &admission {
         Some(Extension(admission)) => admission.release(),
         // The maintenance layer and this route disagree on the path: the
-        // request holds a plain admission, and the restore's drain will
-        // wait for it until it times out.
-        None => tracing::warn!(file = %name, "Restore POST without its maintenance admission"),
+        // request holds a plain admission the restore's drain would wait
+        // for until it times out. Refuse at once instead.
+        None => {
+            tracing::error!(file = %name, "Restore POST without its maintenance admission");
+            return Err(AppError::Internal("restore POST without its maintenance admission".to_string()));
+        }
     }
     session.require_role_with_return(Role::Admin, RETURN_TO, locale.0)?;
     let loc = locale.0;

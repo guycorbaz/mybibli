@@ -200,6 +200,29 @@ async fn the_restore_post_is_admitted_until_its_handler_releases_it(pool: DbPool
     assert!(!state.backup.maintenance.is_active());
 }
 
+/// Story 22-3 (review pass 3): on the real router the restore route gets
+/// its admission — a backup name absent from the folder is the ordinary
+/// refusal, not the internal error a missing admission answers.
+#[sqlx::test(migrations = "./migrations")]
+async fn the_real_restore_route_receives_its_admission(pool: DbPool) {
+    seed_admin(&pool, "restore_admission_admin").await;
+    let state = common::mcp::state_with_pool(pool.clone());
+    let app = app(state.clone());
+    let admin = Browser::login(&app, "restore_admission_admin").await;
+    let res = admin
+        .send(
+            &app,
+            "POST",
+            "/admin/backups/restore/mybibli-0123456789abcdef-20261126T080000Z.tar.gz",
+            "",
+            true,
+        )
+        .await;
+    assert_eq!(res.status(), StatusCode::CONFLICT, "the ordinary refusal");
+    assert!(!state.backup.maintenance.is_active());
+    assert!(state.backup.maintenance.enter().is_some(), "no admission left behind");
+}
+
 /// A handler that runs until told to stop, behind the maintenance layer.
 #[sqlx::test(migrations = "./migrations")]
 async fn a_request_started_before_is_waited_for(pool: DbPool) {

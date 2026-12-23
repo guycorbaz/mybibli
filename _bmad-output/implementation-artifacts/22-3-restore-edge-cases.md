@@ -13,7 +13,7 @@ Epic 22, decision D5. Code: `src/services/backup/restore/mod.rs`, `src/services/
 ## Acceptance Criteria
 
 1. **Finished flag (item 1).** `Progress` carries `finished`, set right after a successful restore wrote its audit row (before it removes its journal: the audit row already makes the boot treat the journal as settled). A panic after it (the cache reloads) answers `RestoreOutcome::RestartNeeded`: maintenance stays on until a restart (`Maintenance::mark_restart_needed`, backup guard kept like a stuck restore), the modal and every page show `error.restore.restart_needed` (approved copy), no "Log in again" link. Never the "restore the safety backup by hand" text.
-2. **Journal written, nothing changed (item 2).** `Progress` records the journal write; a panic between it and the first change (`mark_changed`) removes the journal **when it carries this `restore_id`** (an unreadable journal or another restore's is left, logged `error`), then answers "nothing was changed" as before; maintenance ends, the guard is free.
+2. **Journal written, nothing changed (item 2).** `Progress` records the journal write; a panic between it and the first change (`mark_changed`) removes the journal **when it carries this `restore_id`**, then answers "nothing was changed" as before; maintenance ends, the guard is free. Another restore's journal (or none) is left, logged `warn`, same answer. A journal that is unreadable or could not be removed stays and the answer is **stuck** with the safety backup named (review pass 2): the next boot will act on it, so no work is entered meanwhile.
 3. **Restore POST admitted (item 3).** The maintenance layer gives the restore POST an `Admission` like any request (refused with the maintenance answer while active), carried to the handler in a `RestoreAdmission` request extension; `restore_run` releases it first thing, before the restore drains. Session resolution and CSRF of that POST never run during a load.
 4. **Tests.** A debug-only hook (`PANIC_AT`: file name + `PanicPoint::{AfterJournal, AfterFirstChange, InCacheReload}`) injects a panic at each point; integration tests assert outcome, journal and maintenance / guard state for each; the admission test shows a drain waits for the admitted POST until its handler releases it; the restart text is asserted on a page; `tests/backup_restore.rs` and `tests/backup_restore_maintenance.rs` stay green; locale parity.
 
@@ -69,3 +69,18 @@ Dismissed / accepted:
 - Namespace, apostrophe, German wording, operator text for every visitor — as approved (pass 1).
 - `RestartNeeded` names no file — the modal names the restored file just before (success line) only when no panic; logs carry the safety name on the stuck paths. Accepted.
 - The admission test is time-based (300 ms) — accepted; the positive half (drain completes after the release) is deterministic.
+
+### Pass 3 — 2026-12-23 (same three layers)
+
+No High. DE / IT lines checked again: no finding.
+
+Fixed:
+- [Medium] The admission hand-off was only tested on a bare router, and a missing admission would have made every restore wait out the drain: `restore_run` now refuses at once (internal error, logged) without its `RestoreAdmission`, and `the_real_restore_route_receives_its_admission` posts through the real router (session, CSRF, route path) and gets the ordinary refusal, with no admission left behind.
+- [Low] `journal_may_remain` (`symlink_metadata`, an error counts as "still there") replaces `exists()` where a journal's absence decides `finished` or "nothing was changed".
+- [Low] AC 2 rewritten to match pass 2 (another restore's journal: `warn`, same answer; unreadable / not removed: stuck).
+
+Dismissed / accepted:
+- D-22-3-1 (rollback then panic) — with the project lead (re-raised by the blind layer).
+- A successful restore whose audit row and journal removal both fail, without a panic, is undone by the next boot — the double failure #740 sends to the manual (D-22-3-2, story 22-11).
+- Maintenance dropping during the unwind — the guard lives outside the `catch_unwind` future (confirmed in passes 1–2).
+- The unreachable "journal stays, no safety name" fallback; another restore's journal treated as not ours; blocking file calls inline in `restore_core` (as before this story); the admission released before the role check (nothing there touches the database but the session already read); `arm_panic` leak on a failed assertion (the entry names that test's own file only); copy namespace and wording (approved).

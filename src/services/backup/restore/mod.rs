@@ -180,6 +180,16 @@ fn journal_path(dir: &Path) -> PathBuf {
     dir.join(JOURNAL_NAME)
 }
 
+/// Story 22-3 (#740): whether the journal may still be in the folder — an
+/// error reading its metadata counts as "still there" (`exists()` would
+/// read it as gone).
+fn journal_may_remain(dir: &Path) -> bool {
+    match std::fs::symlink_metadata(journal_path(dir)) {
+        Ok(_) => true,
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+    }
+}
+
 /// Write the journal (temporary file `0600`, synced, renamed over).
 pub fn write_journal(dir: &Path, journal: &Journal) -> std::io::Result<()> {
     use std::io::Write;
@@ -437,7 +447,7 @@ pub async fn restore_core(
                 progress.mark_finished();
             }
             remove_journal(&cfg.dir);
-            if !audited && !journal_path(&cfg.dir).exists() {
+            if !audited && !journal_may_remain(&cfg.dir) {
                 progress.mark_finished();
             }
             tracing::info!(file = %verified.file_name, safety = %safety.file_name, "Restore: done");
@@ -651,7 +661,7 @@ async fn remove_own_journal(dir: &Path, restore_id: &str) -> bool {
     let read = tokio::task::spawn_blocking(move || match read_journal(&dir) {
         Ok(Some(journal)) if journal.restore_id == restore_id => {
             remove_journal(&dir);
-            if journal_path(&dir).exists() {
+            if journal_may_remain(&dir) {
                 // The next boot will roll back to the safety backup: say so.
                 Err("this restore's journal could not be removed; the next boot will put the safety backup back".to_string())
             } else {
