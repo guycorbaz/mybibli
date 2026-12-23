@@ -46,7 +46,25 @@ pub async fn genres_make_default(
     // Make sure the setting row exists (recovered if it named no live
     // genre), so the version-guarded write below has a row to update.
     current_default_genre(pool).await?;
-    save_setting(pool, KEY_DEFAULT_GENRE_ID, &id.to_string(), form.setting_version)
+    // Share-lock the genre row (primary key, Rule #22) before writing the
+    // setting: a delete of this genre (`GenreModel::delete_if_unused`
+    // locks the same row FOR UPDATE, then reads the setting) waits for
+    // this commit and then refuses; a delete that went first leaves no
+    // live row here.
+    let mut tx = pool.begin().await?;
+    let live: Option<(u64,)> = sqlx::query_as(
+        "SELECT id FROM genres WHERE id = ? AND deleted_at IS NULL LOCK IN SHARE MODE",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if live.is_none() {
+        tx.rollback().await?;
+        return Err(AppError::NotFound(
+            rust_i18n::t!("error.reference_data.not_found", locale = loc).to_string(),
+        ));
+    }
+    save_setting(&mut *tx, KEY_DEFAULT_GENRE_ID, &id.to_string(), form.setting_version)
         .await
         .map_err(|e| match e {
             AppError::VersionMismatch { .. } => AppError::Conflict(
@@ -54,6 +72,7 @@ pub async fn genres_make_default(
             ),
             other => other,
         })?;
+    tx.commit().await?;
     tracing::info!(genre_id = id, "Default genre changed");
     let entries = build_genre_rows(pool, loc).await?;
     let list_html = render_genres_list(entries, loc)?;

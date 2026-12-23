@@ -159,9 +159,10 @@ async fn make_default_moves_the_setting_and_a_stale_version_is_refused(pool: MyS
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(body.contains("id=\"admin-ref-genres-default-badge\""));
-    assert!(body.contains(&format!("admin-ref-genres-make-default-{seeded}")));
-    assert!(!body.contains(&format!("admin-ref-genres-make-default-{other}")));
+    // Button and badge share the row's control id (focus kept, Rule #21).
+    let badge = format!("id=\"admin-ref-genres-default-control-{other}\" data-default-genre-badge");
+    assert!(body.contains(&badge), "{body}");
+    assert!(body.contains(&format!("id=\"admin-ref-genres-default-control-{seeded}\"\n                    data-make-default-genre")));
     assert_eq!(DefaultGenreService::id(&pool).await.unwrap(), other);
 
     // The page still holds the old version: refused, nothing changes.
@@ -192,6 +193,73 @@ async fn make_default_is_admin_only(pool: MySqlPool) {
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_ne!(DefaultGenreService::id(&pool).await.unwrap(), other);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn make_default_needs_a_session_and_a_csrf_token(pool: MySqlPool) {
+    seed_admin(&pool, "admin22c").await;
+    let other = new_genre(&pool, "Théâtre 22").await;
+    let (_, version) = setting(&pool).await.unwrap();
+    let router = build_router(state_with_pool(pool.clone()));
+    let path = format!("/admin/reference-data/genres/{other}/make-default");
+    let body = format!("setting_version={version}");
+
+    // Anonymous (with its own session and token): sent to the login page.
+    let visitor = Browser::anonymous(&router).await;
+    let res = visitor.send(&router, "POST", &path, &body, false).await;
+    assert_eq!(res.status(), StatusCode::SEE_OTHER);
+    let location = res.headers().get("location").unwrap().to_str().unwrap();
+    assert!(location.starts_with("/login"), "{location}");
+
+    // An admin whose request carries no CSRF token: refused by the CSRF layer.
+    let admin = Browser::login(&router, "admin22c").await;
+    let no_token = Browser {
+        cookie: admin.cookie.clone(),
+        csrf: "wrong-token".to_string(),
+    };
+    let res = no_token.send(&router, "POST", &path, &body, true).await;
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    assert_ne!(DefaultGenreService::id(&pool).await.unwrap(), other);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_model_refuses_to_delete_the_default_genre(pool: MySqlPool) {
+    use mybibli::models::genre::{GenreDeleteOutcome, GenreModel};
+    let seeded = seeded_default_id(&pool).await;
+    let version: i32 = sqlx::query_scalar("SELECT version FROM genres WHERE id = ?")
+        .bind(seeded)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        GenreModel::delete_if_unused(&pool, seeded, version).await.unwrap(),
+        GenreDeleteOutcome::IsDefault
+    );
+}
+
+/// Rule #22 — "Make default" share-locks one genre row by primary key: a
+/// delete of another genre does not wait for it.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_make_default_lock_does_not_block_another_genre(pool: MySqlPool) {
+    use mybibli::models::genre::{GenreDeleteOutcome, GenreModel};
+    let locked = new_genre(&pool, "Verrou 22").await;
+    let free = new_genre(&pool, "Libre 22").await;
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM genres WHERE id = ? AND deleted_at IS NULL LOCK IN SHARE MODE")
+        .bind(locked)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+
+    let outcome = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        GenreModel::delete_if_unused(&pool, free, 1),
+    )
+    .await
+    .expect("the delete of another genre must not wait for the lock")
+    .unwrap();
+    assert_eq!(outcome, GenreDeleteOutcome::Deleted);
+    tx.rollback().await.unwrap();
 }
 
 #[sqlx::test(migrations = "./migrations")]

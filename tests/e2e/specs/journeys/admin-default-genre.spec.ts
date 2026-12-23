@@ -26,7 +26,7 @@ type Row = { id: string; name: string; version: string };
 async function defaultRow(page: Page): Promise<Row> {
   await page.goto(PANEL);
   const li = page.locator("#admin-ref-genres-list li", {
-    has: page.locator("#admin-ref-genres-default-badge"),
+    has: page.locator("[data-default-genre-badge]"),
   });
   await expect(li).toHaveCount(1);
   const id = (await li.getAttribute("data-entry-id"))!;
@@ -39,7 +39,7 @@ async function defaultRow(page: Page): Promise<Row> {
 async function settingVersion(page: Page): Promise<string> {
   await page.goto(PANEL);
   const vals = await page
-    .locator("[id^='admin-ref-genres-make-default-']")
+    .locator("[data-make-default-genre]")
     .first()
     .getAttribute("hx-vals");
   return JSON.parse(vals!).setting_version;
@@ -64,8 +64,23 @@ async function makeDefault(page: Page, id: string): Promise<void> {
   expect(res.status(), await res.text()).toBe(200);
 }
 
+/** Delete a genre the spec created (never the default: refused). */
+async function deleteGenre(page: Page, name: string): Promise<void> {
+  await page.goto(PANEL);
+  const li = page.locator("#admin-ref-genres-list li", { hasText: name });
+  if ((await li.count()) !== 1) return;
+  const id = (await li.getAttribute("data-entry-id"))!;
+  const version = (await li.locator("[data-action='inline-form-edit']").getAttribute("data-version"))!;
+  const headers = await csrfHeaders(page);
+  await page.request.post(`/admin/reference-data/genres/${id}/delete`, {
+    headers: { ...headers, "HX-Request": "true" },
+    form: { version, _csrf_token: headers["X-CSRF-Token"] ?? "" },
+  });
+}
+
 test.describe("Story 22-2 — the default genre is found by its id", () => {
   let original: Row | null = null;
+  const other = `DG-Other-${crypto.randomUUID().slice(0, 8)}`;
 
   test.afterAll(async ({ browser }) => {
     if (!original) return;
@@ -79,6 +94,7 @@ test.describe("Story 22-2 — the default genre is found by its id", () => {
     if (back.name !== original.name) {
       await renameGenre(page, back.id, back.version, original.name);
     }
+    await deleteGenre(page, other);
     await page.close();
   });
 
@@ -101,19 +117,22 @@ test.describe("Story 22-2 — the default genre is found by its id", () => {
     ).toHaveCount(0);
 
     // Make default on a genre the spec creates: the badge moves.
-    const other = `DG-Other-${crypto.randomUUID().slice(0, 8)}`;
     await page.getByRole("button", { name: /Add genre|Ajouter un genre/i }).click();
     const addSlot = page.locator("#admin-ref-genres-add");
     await addSlot.locator('input[name="name"]').fill(other);
     await addSlot.getByRole("button", { name: /Save|Enregistrer/i }).click();
     const otherRow = page.locator("#admin-ref-genres-list li", { hasText: other });
     await expect(otherRow).toHaveCount(1, { timeout: 10000 });
-    await otherRow
-      .getByRole("button", { name: new RegExp(`^(Make default|Définir par défaut)\\b.*${other}`) })
-      .click();
-    await expect(otherRow.locator("#admin-ref-genres-default-badge")).toBeVisible({
-      timeout: 10000,
+    const makeDefault = otherRow.getByRole("button", {
+      name: new RegExp(`^(Make default|Définir par défaut)\\b.*${other}`),
     });
+    await makeDefault.focus();
+    await makeDefault.press("Enter");
+    const badge = otherRow.locator("[data-default-genre-badge]");
+    await expect(badge).toBeVisible({ timeout: 10000 });
+    // Rule #21 — focus stays on the row's control (the badge that replaced
+    // the button), not on the page body.
+    await expect(badge).toBeFocused();
     await expect(page.locator("#feedback-list")).toContainText(
       /is now the default genre|est maintenant le genre par défaut/,
     );

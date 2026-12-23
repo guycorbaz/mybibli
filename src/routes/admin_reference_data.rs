@@ -22,11 +22,11 @@ use crate::middleware::auth::{Role, Session};
 use crate::middleware::htmx::{HtmxResponse, HxRequest, OobUpdate};
 use crate::middleware::locale::Locale;
 use crate::models::contributor_role::ContributorRoleModel;
-use crate::models::genre::GenreModel;
-use crate::services::default_genre::{DefaultGenre, DefaultGenreService};
+use crate::models::genre::{GenreDeleteOutcome, GenreModel};
 use crate::models::location_node_type::LocationNodeTypeModel;
 use crate::models::volume_state::VolumeStateModel;
 use crate::models::{CONFLICT_NAME_TAKEN, CreateOutcome, DeleteOutcome};
+use crate::services::default_genre::{DefaultGenre, DefaultGenreService};
 use crate::utils::feedback_html;
 
 /// Storage_locations.node_type column is VARCHAR(50). Renaming a node type
@@ -754,7 +754,7 @@ pub async fn genres_delete_modal(
     let row = GenreModel::find_by_id(&state.pool, id)
         .await?
         .ok_or_else(|| AppError::NotFound("genre".to_string()))?;
-    if DefaultGenreService::recorded(&state.pool).await?.map(|d| d.id) == Some(id) {
+    if current_default_genre(&state.pool).await?.id == id {
         return Err(default_genre_delete_refused(loc, &row.name));
     }
     let html = render_delete_modal(
@@ -780,14 +780,17 @@ pub async fn genres_delete(
     let row = GenreModel::find_by_id(&state.pool, id)
         .await?
         .ok_or_else(|| AppError::NotFound("genre".to_string()))?;
-    if DefaultGenreService::recorded(&state.pool).await?.map(|d| d.id) == Some(id) {
-        return Err(default_genre_delete_refused(loc, &row.name));
-    }
+    // Records the default first when it was missing, so the check inside
+    // `delete_if_unused` (under the genre's row lock) sees it.
+    current_default_genre(&state.pool).await?;
     match GenreModel::delete_if_unused(&state.pool, id, form.version).await? {
-        DeleteOutcome::InUse(usage) => {
+        GenreDeleteOutcome::InUse(usage) => {
             return Err(in_use_conflict(loc, Section::Genres, usage));
         }
-        DeleteOutcome::Deleted => {}
+        GenreDeleteOutcome::IsDefault => {
+            return Err(default_genre_delete_refused(loc, &row.name));
+        }
+        GenreDeleteOutcome::Deleted => {}
     }
 
     // Render fresh list + close modal via OOB (admin-modal-slot cleared).

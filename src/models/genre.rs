@@ -2,7 +2,7 @@ use sqlx::Row;
 
 use crate::db::DbPool;
 use crate::error::AppError;
-use crate::models::{CONFLICT_NAME_TAKEN, CreateOutcome, DeleteOutcome};
+use crate::models::{CONFLICT_NAME_TAKEN, CreateOutcome};
 use crate::services::locking::check_update_result;
 
 #[derive(Debug, Clone)]
@@ -10,6 +10,18 @@ pub struct GenreModel {
     pub id: u64,
     pub name: String,
     pub version: i32,
+}
+
+/// Story 22-2 (#788) — the settings key holding the default genre's id.
+pub const DEFAULT_GENRE_SETTING: &str = "default_genre_id";
+
+/// Outcome of [`GenreModel::delete_if_unused`].
+#[derive(Debug, PartialEq, Eq)]
+pub enum GenreDeleteOutcome {
+    Deleted,
+    InUse(i64),
+    /// Story 22-2 (D4) — the genre is the default genre: never deleted.
+    IsDefault,
 }
 
 impl std::fmt::Display for GenreModel {
@@ -185,7 +197,7 @@ impl GenreModel {
         pool: &DbPool,
         id: u64,
         version: i32,
-    ) -> Result<DeleteOutcome, AppError> {
+    ) -> Result<GenreDeleteOutcome, AppError> {
         let mut tx = pool.begin().await?;
 
         let locked = sqlx::query(
@@ -208,9 +220,25 @@ impl GenreModel {
         .bind(id)
         .fetch_one(&mut *tx)
         .await?;
+        // Story 22-2 (#788, D4): the default genre is never deleted. Read
+        // after the row lock: "Make default" share-locks the genre row
+        // before it writes the setting, so the two serialise — a genre
+        // made default meanwhile is refused here, a genre deleted first is
+        // refused there.
+        let default: Option<(String,)> = sqlx::query_as(
+            "SELECT setting_value FROM settings WHERE setting_key = ? AND deleted_at IS NULL",
+        )
+        .bind(DEFAULT_GENRE_SETTING)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if default.is_some_and(|(v,)| v == id.to_string()) {
+            tx.rollback().await?;
+            return Ok(GenreDeleteOutcome::IsDefault);
+        }
+
         if count.0 > 0 {
             tx.rollback().await?;
-            return Ok(DeleteOutcome::InUse(count.0));
+            return Ok(GenreDeleteOutcome::InUse(count.0));
         }
 
         let res = sqlx::query(
@@ -224,7 +252,7 @@ impl GenreModel {
         check_update_result(res.rows_affected(), "genre")?;
 
         tx.commit().await?;
-        Ok(DeleteOutcome::Deleted)
+        Ok(GenreDeleteOutcome::Deleted)
     }
 }
 

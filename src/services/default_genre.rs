@@ -16,14 +16,9 @@ use crate::db::DbPool;
 use crate::error::AppError;
 use crate::models::CreateOutcome;
 use crate::models::genre::GenreModel;
-use crate::services::admin_system::KEY_DEFAULT_LANGUAGE;
 
 /// The settings key holding the default genre's id (decimal text).
-pub const KEY_DEFAULT_GENRE_ID: &str = "default_genre_id";
-
-/// The locales mybibli ships; any other stored language reads as `fr`,
-/// as `AppSettings::load_from_db` does.
-const KNOWN_LANGUAGES: [&str; 4] = ["fr", "en", "de", "it"];
+pub const KEY_DEFAULT_GENRE_ID: &str = crate::models::genre::DEFAULT_GENRE_SETTING;
 
 /// The recorded default genre and its setting row's version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,7 +76,10 @@ impl DefaultGenreService {
     }
 
     async fn recover(pool: &DbPool) -> Result<u64, AppError> {
-        let language = Self::default_language(pool).await?;
+        // The instance's default language, validated as everywhere else.
+        let language = crate::config::AppSettings::load_from_db(pool)
+            .await?
+            .default_language;
         let name = rust_i18n::t!("genre.default_name", locale = language.as_str()).to_string();
         let id = match GenreModel::create(pool, &name).await {
             Ok(CreateOutcome::Created(id)) | Ok(CreateOutcome::Reactivated(id)) => id,
@@ -95,6 +93,10 @@ impl DefaultGenreService {
                 })?,
             Err(e) => return Err(e),
         };
+        // An admin may have recorded a default meanwhile: theirs wins.
+        if let Some(recorded) = Self::recorded(pool).await? {
+            return Ok(recorded.id);
+        }
         Self::record(pool, id).await?;
         tracing::warn!(genre_id = id, name = %name, "Default genre was missing — recorded again");
         Ok(id)
@@ -112,21 +114,6 @@ impl DefaultGenreService {
         .execute(pool)
         .await?;
         Ok(())
-    }
-
-    async fn default_language(pool: &DbPool) -> Result<String, AppError> {
-        let row: Option<(String,)> = sqlx::query_as(
-            "SELECT setting_value FROM settings WHERE setting_key = ? AND deleted_at IS NULL",
-        )
-        .bind(KEY_DEFAULT_LANGUAGE)
-        .fetch_optional(pool)
-        .await?;
-        let language = row.map(|(v,)| v.to_lowercase()).unwrap_or_default();
-        Ok(KNOWN_LANGUAGES
-            .iter()
-            .find(|l| **l == language)
-            .unwrap_or(&"fr")
-            .to_string())
     }
 }
 
