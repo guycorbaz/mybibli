@@ -59,3 +59,13 @@ Accepted:
 - Other namespace prefixes / single-quoted attributes — limits of the shared reader, older than this story (LoC SRU emits neither).
 - `subfields_in` beside `first_subfield_in` — rewriting the shared reader on it is out of this story's scope.
 - Rule #20 corpus: provider mapping, not a rewrite of stored data; positive shapes only.
+
+### Pass 2 — 2026-12-23 (Blind Hunter, Edge Case Hunter)
+
+No High. The one Medium of the blind layer — raw values not decoded in the part title and subordinate units — does not hold: both go through `descriptive` → `decoded` → `decode_xml_text`. The others repeat pass-1 decisions (D9 `contributor.`, no relator on a 700, meeting qualifiers, reader limits).
+
+Fixed (Low): a relator URI with a trailing `/` or `.html`; several terms in one `$e` ("author, illustrator", "author and illustrator"); a 700 with `$j` (attribution qualifier, "Attributed to") is not an author; an unspaced colon before a part ("Title:. Part 2"); the doc comment on corporate names.
+
+Accepted (Low): a closing quote before a part; a literal `code="` inside a subfield's text (shared reader limit); exact duplicate check; author order (D9's order: main entry, author 710/711, 700s).
+
+The story is clean (Rule #6), pending D-22-5-1 / D-22-5-2.

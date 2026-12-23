@@ -255,6 +255,9 @@ fn with_part_title(title: String, field_245: Option<&str>) -> String {
             continue;
         }
         let Some(part) = descriptive(Some(raw)) else { continue };
+        // "Title:" (unspaced colon the trim keeps) → "Title. Part 2".
+        let kept = out.trim_end_matches([':', ';', ',']).trim_end().len();
+        out.truncate(kept);
         if code == "p" && after_number {
             out.push_str(", ");
         } else if out.ends_with(['?', '!', '.']) {
@@ -280,7 +283,7 @@ fn with_part_title(title: String, field_245: Option<&str>) -> String {
 ///   explicit author relator ([`has_author_relator`]).
 ///
 /// Personal names are inverted ([`invert_name`]); corporate and meeting
-/// names are kept as written. Every other added entry (translator,
+/// names keep their subordinate units. Every other added entry (translator,
 /// illustrator, editor…) is dropped.
 fn authors_of(record: &str) -> Vec<String> {
     let mut authors: Vec<String> = Vec::new();
@@ -321,7 +324,12 @@ fn authors_of(record: &str) -> Vec<String> {
     for df in datafields(record, "700") {
         // A 700 with $t is a name-title added entry: a related work
         // (e.g. "Shakespeare, William. Hamlet"), not a contributor.
-        if extract_subfield(df, "700", "t").is_some() || !is_author_entry(df, "e") {
+        // A 700 $j is an attribution qualifier ("Attributed to"): not a
+        // certain author.
+        if extract_subfield(df, "700", "t").is_some()
+            || extract_subfield(df, "700", "j").is_some()
+            || !is_author_entry(df, "e")
+        {
             continue;
         }
         if let Some(name) = descriptive(extract_subfield(df, "700", "a")) {
@@ -360,14 +368,25 @@ fn relator_verdict(datafield: &str, term_code: &str) -> Option<bool> {
             .to_lowercase();
         if code == "4" {
             has_relator = true;
-            let code_value = value.rsplit('/').next().unwrap_or("");
+            let code_value = value
+                .trim_end_matches('/')
+                .rsplit('/')
+                .next()
+                .unwrap_or("")
+                .trim_end_matches(".html");
             if code_value == "aut" {
                 return Some(true);
             }
         } else if code == term_code {
             has_relator = true;
             // "joint author": the AACR2 term of pre-RDA records.
-            if matches!(value.as_str(), "author" | "joint author" | "jt. author") {
+            // One $e may hold several terms: "author, illustrator",
+            // "author and illustrator".
+            if value
+                .split(',')
+                .flat_map(|t| t.split(" and "))
+                .any(|t| matches!(t.trim(), "author" | "joint author" | "jt. author"))
+            {
                 return Some(true);
             }
         }
@@ -377,7 +396,7 @@ fn relator_verdict(datafield: &str, term_code: &str) -> Option<bool> {
 
 /// A corporate (110 / 710) or meeting (111 / 711) name: $a, then each
 /// subordinate unit — $b for a body, $e for a meeting — joined by `". "`
-/// ("United States. Congress. House"), kept as written otherwise.
+/// ("United States. Congress. House").
 fn corporate_name(datafield: &str, tag: &str) -> Option<String> {
     let unit = if tag.ends_with("11") { "e" } else { "b" };
     let mut name = descriptive(extract_subfield(datafield, tag, "a"))?;
@@ -1409,6 +1428,12 @@ mod tests {
         assert!(is_author_entry(&entry(""), "e"));
         assert!(is_author_entry(&entry(r#"<subfield code="e">Author.</subfield>"#), "e"));
         assert!(is_author_entry(&entry(r#"<subfield code="e">joint author.</subfield>"#), "e"));
+        assert!(is_author_entry(&entry(r#"<subfield code="e">jt. author.</subfield>"#), "e"));
+        assert!(is_author_entry(&entry(r#"<subfield code="e">author and illustrator.</subfield>"#), "e"));
+        assert!(is_author_entry(&entry(r#"<subfield code="e">author, illustrator.</subfield>"#), "e"));
+        assert!(is_author_entry(&entry(r#"<subfield code="4">http://id.loc.gov/vocabulary/relators/aut/</subfield>"#), "e"));
+        assert!(is_author_entry(&entry(r#"<subfield code="4">http://id.loc.gov/vocabulary/relators/aut.html</subfield>"#), "e"));
+        assert!(!is_author_entry(&entry(r#"<subfield code="e">illustrator and designer.</subfield>"#), "e"));
         assert!(!is_author_entry(&entry(r#"<subfield code="e">author of introduction.</subfield>"#), "e"));
         assert!(!is_author_entry(&entry(r#"<subfield code="4">auth</subfield>"#), "e"));
         assert!(!is_author_entry(&entry(r#"<subfield code="e">co-author.</subfield>"#), "e"));
@@ -1432,6 +1457,15 @@ mod tests {
             r#"<datafield tag="110" ind1="1" ind2=" "><subfield code="a">United States.</subfield><subfield code="b">Congress.</subfield><subfield code="b">House.</subfield></datafield>{TITLE}"#
         ));
         assert_eq!(r.authors, vec!["United States. Congress. House".to_string()]);
+    }
+
+    #[test]
+    fn an_attributed_700_and_an_unspaced_colon() {
+        let r = parsed(
+            r#"<datafield tag="245" ind1="0" ind2="0"><subfield code="a">Title:</subfield><subfield code="n">Part 2</subfield></datafield><datafield tag="700" ind1="1" ind2=" "><subfield code="a">Rijn, Rembrandt van,</subfield><subfield code="j">Attributed to.</subfield></datafield>"#,
+        );
+        assert_eq!(r.title.as_deref(), Some("Title. Part 2"));
+        assert!(r.authors.is_empty(), "{:?}", r.authors);
     }
 
     #[test]
