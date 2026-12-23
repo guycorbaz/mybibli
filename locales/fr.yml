@@ -784,6 +784,8 @@ audio:
   enable: "Activer les sons de scan"
   disable: "Désactiver les sons de scan"
 genre:
+  # Story 22-2 (#788): name of the default genre when mybibli has to create it again.
+  default_name: "Non classé"
   # Fix #107: rendu à la place de `genre_name` quand la ligne genre du
   # titre a été soft-deleted (orphan FK). Defense-in-depth — le guard
   # de suppression 8-4 empêche cet état par la voie supportée.
@@ -1183,6 +1185,12 @@ admin:
     coming_in_story: "À venir dans la story %{story}"
     trash_preview: "Aperçu des éléments supprimés — liste complète et restauration dans la story 8-5."
   reference_data:
+    # Story 22-2 (#788): the default genre.
+    genre_default_badge: "Par défaut"
+    genre_make_default: "Définir par défaut"
+    genre_make_default_aria: "Définir par défaut : « %{name} »"
+    genre_made_default: "« %{name} » est maintenant le genre par défaut : les titres créés sans genre y sont rangés. Les titres déjà classés gardent leur genre."
+    genre_default_delete_refused: "« %{name} » ne peut pas être supprimé : c’est le genre par défaut, donné aux titres créés sans genre. Définissez d’abord un autre genre par défaut, puis supprimez celui-ci."
     panel_heading: "Données de référence"
     section_genres: Genres
     section_volume_states: "États du volume"

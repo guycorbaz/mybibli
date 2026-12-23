@@ -768,6 +768,8 @@ audio:
   enable: Attiva suoni di scansione
   disable: Disattiva suoni di scansione
 genre:
+  # Story 22-2 (#788): name of the default genre when mybibli has to create it again.
+  default_name: "Non classificato"
   # Fix #107: rendered in place of `genre_name` when the title's genre row
   # has been soft-deleted (orphan FK).
   placeholder:
@@ -1159,6 +1161,12 @@ admin:
     coming_in_story: "In arrivo nella storia %{story}"
     trash_preview: "Anteprima degli elementi eliminati — lista completa e UI di ripristino in storia 8-5."
   reference_data:
+    # Story 22-2 (#788): the default genre.
+    genre_default_badge: "Predefinito"
+    genre_make_default: "Imposta come predefinito"
+    genre_make_default_aria: "Imposta come predefinito: «%{name}»"
+    genre_made_default: "«%{name}» è ora il genere predefinito: i titoli creati senza genere vi vengono inseriti. I titoli già classificati mantengono il loro genere."
+    genre_default_delete_refused: "«%{name}» non può essere eliminato: è il genere predefinito, assegnato ai titoli creati senza genere. Imposta prima un altro genere come predefinito, poi elimina questo."
     panel_heading: Dati di riferimento
     section_genres: Generi
     section_volume_states: Stati degli esemplari

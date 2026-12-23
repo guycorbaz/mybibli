@@ -16,6 +16,7 @@ pub mod cover_staging;
 pub mod cover_uploads;
 pub mod dashboard;
 pub mod data_repairs;
+pub mod default_genre;
 pub mod default_skills;
 pub mod description_repair;
 pub mod isbn_repair;

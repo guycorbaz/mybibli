@@ -11,6 +11,24 @@
     {% if entry.usage_count > 0 %}
         <span class="text-xs px-2 py-0.5 bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-300 rounded">{{ entry.usage_chip }}</span>
     {% endif %}
+    {# Story 22-2 (#788): the default genre's badge, or "Make default". Both carry
+       the same id, so after "Make default" swaps the list htmx gives focus back
+       to the badge that replaced the button (Rule #21). #}
+    {% if entry.genre_default.shown %}
+        {% if entry.genre_default.is_default %}
+            <span id="admin-ref-genres-default-control-{{ entry.id }}" data-default-genre-badge tabindex="-1" class="text-xs px-2 py-0.5 bg-emerald-100 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200 rounded font-medium">{{ entry.genre_default.badge }}</span>
+        {% else %}
+            <button type="button"
+                    id="admin-ref-genres-default-control-{{ entry.id }}"
+                    data-make-default-genre
+                    hx-post="/admin/reference-data/genres/{{ entry.id }}/make-default"
+                    hx-vals='{"setting_version": "{{ entry.genre_default.setting_version }}"}'
+                    hx-target="#admin-ref-genres-list"
+                    hx-swap="outerHTML"
+                    aria-label="{{ entry.genre_default.make_aria }}"
+                    class="px-2 py-1 text-sm text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 rounded">{{ entry.genre_default.make_label }}</button>
+        {% endif %}
+    {% endif %}
     <button type="button"
             hx-get="/admin/reference-data/genres/{{ entry.id }}/delete-modal?version={{ entry.version }}"
             hx-target="#admin-modal-slot"

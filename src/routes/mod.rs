@@ -3,6 +3,7 @@ pub mod admin_api_keys;
 pub mod admin_backups;
 pub mod admin_backups_restore;
 pub mod admin_covers;
+pub mod admin_genre_default;
 pub mod admin_health_backup;
 pub mod admin_health_watch;
 pub mod audit;
@@ -644,6 +645,11 @@ pub fn build_router_with_mcp(state: AppState, mcp_config: crate::mcp::McpConfig)
         .route(
             "/admin/reference-data/genres/{id}/delete",
             axum::routing::post(admin_reference_data::genres_delete),
+        )
+        // Story 22-2 (#788) — record another genre as the default genre.
+        .route(
+            "/admin/reference-data/genres/{id}/make-default",
+            axum::routing::post(admin_genre_default::genres_make_default),
         )
         // Labels index + drill-down (CR #443 tranche 3). Librarian+.
         .route("/labels", axum::routing::get(labels_page::labels_index))

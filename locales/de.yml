@@ -778,6 +778,8 @@ audio:
   enable: Scan-Töne aktivieren
   disable: Scan-Töne deaktivieren
 genre:
+  # Story 22-2 (#788): name of the default genre when mybibli has to create it again.
+  default_name: "Nicht zugeordnet"
   # Fix #107: rendered in place of `genre_name` when the title's genre row
   # has been soft-deleted (orphan FK).
   placeholder:
@@ -1171,6 +1173,12 @@ admin:
     coming_in_story: "Folgt in Story %{story}"
     trash_preview: "Vorschau gelöschter Einträge — vollständige Liste und Wiederherstellungs-UI in Story 8-5."
   reference_data:
+    # Story 22-2 (#788): the default genre.
+    genre_default_badge: "Standard"
+    genre_make_default: "Als Standard festlegen"
+    genre_make_default_aria: "Als Standard festlegen: „%{name}“"
+    genre_made_default: "„%{name}“ ist jetzt das Standardgenre: Titel, die ohne Genre angelegt werden, landen dort. Bereits eingeordnete Titel behalten ihr Genre."
+    genre_default_delete_refused: "„%{name}“ kann nicht gelöscht werden: Es ist das Standardgenre, das Titeln ohne Genre zugewiesen wird. Legen Sie zuerst ein anderes Genre als Standard fest und löschen Sie dann dieses."
     panel_heading: Stammdaten
     section_genres: Genres
     section_volume_states: Exemplarzustände

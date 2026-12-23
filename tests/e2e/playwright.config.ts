@@ -22,11 +22,17 @@ const PURGE_COVER_SPEC = /journeys\/purge-removes-cover\.spec\.ts/;
  * (21-2, D2): it turns the backup schedule off for its run, so alone.
  */
 const EPIC21_SMOKE_SPEC = /journeys\/epic21-smoke\.spec\.ts/;
+/**
+ * Story 22-2 — renames the default genre, which every other worker's scans
+ * receive, then puts it back: after them, alone.
+ */
+const DEFAULT_GENRE_SPEC = /journeys\/admin-default-genre\.spec\.ts/;
 /** Story 19-10 — the epic 19 smoke restores a backup too: after the restore spec. */
 const EPIC19_SMOKE_SPEC = /journeys\/epic19-smoke\.spec\.ts/;
 const INSTANCE_WIDE_SPECS = [
   SETTINGS_SPEC,
   SESSION_TIMEOUT_SPEC,
+  DEFAULT_GENRE_SPEC,
   COVER_CHECK_SPEC,
   PURGE_COVER_SPEC,
   EPIC21_SMOKE_SPEC,
@@ -77,6 +83,14 @@ export default defineConfig({
       testMatch: SESSION_TIMEOUT_SPEC,
       dependencies: ["instance-settings"],
     },
+    // Story 22-2 — the default genre renamed and moved while it runs: a
+    // parallel scan would land under the spec's genre. Alone: `--no-deps`.
+    {
+      name: "instance-default-genre",
+      use: { browserName: "chromium" },
+      testMatch: DEFAULT_GENRE_SPEC,
+      dependencies: ["instance-session-timeout"],
+    },
     // Story 19-9 — the cover repair deletes every orphan cover file and
     // clears every missing cover address of the instance, so it would
     // disturb the rows of parallel specs (Rule #23): after every other
@@ -87,7 +101,7 @@ export default defineConfig({
       name: "instance-cover-check",
       use: { browserName: "chromium" },
       testMatch: COVER_CHECK_SPEC,
-      dependencies: ["instance-session-timeout"],
+      dependencies: ["instance-default-genre"],
     },
     // Story 21-2 — a permanent delete removes the title's cover file only
     // while no backup holds the guard (D2): after the specs that write
