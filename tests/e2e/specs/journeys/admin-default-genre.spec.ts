@@ -47,9 +47,10 @@ async function settingVersion(page: Page): Promise<string> {
 
 async function renameGenre(page: Page, id: string, version: string, name: string): Promise<void> {
   await page.goto(PANEL);
+  const headers = await csrfHeaders(page);
   const res = await page.request.post(`/admin/reference-data/genres/${id}/rename`, {
-    headers: { ...(await csrfHeaders(page)), "HX-Request": "true" },
-    form: { name, version },
+    headers: { ...headers, "HX-Request": "true" },
+    form: { name, version, _csrf_token: headers["X-CSRF-Token"] ?? "" },
   });
   expect(res.status(), await res.text()).toBe(200);
 }

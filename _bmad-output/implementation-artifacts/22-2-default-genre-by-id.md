@@ -1,6 +1,6 @@
 # Story 22.2: The default genre is found by its id
 
-Status: ready-for-dev
+Status: review
 
 Closes #788 (`priority:P1`, filed by KoenR3). Epic 22, line 22.2 → 22.6 → 22.7.
 
@@ -42,14 +42,14 @@ so that a scan never creates a second "Non classé" and the uncategorized filter
 
 ## Tasks / Subtasks
 
-- [ ] Migration (AC 1)
-- [ ] `services/default_genre.rs` + callers + chip filter (AC 2–4)
-- [ ] Admin badge, make-default route, delete refusal (AC 5–6)
-- [ ] Remove `DEFAULT_GENRE_NAME` (AC 7)
-- [ ] Locale keys, four files (AC 8)
-- [ ] DB, route and unit tests (AC 9–10)
-- [ ] E2E spec + Playwright project (AC 11)
-- [ ] Gates (AC 12)
+- [x] Migration (AC 1)
+- [x] `services/default_genre.rs` + callers + chip filter (AC 2–4)
+- [x] Admin badge, make-default route, delete refusal (AC 5–6)
+- [x] Remove `DEFAULT_GENRE_NAME` (AC 7)
+- [x] Locale keys, four files (AC 8)
+- [x] DB, route and unit tests (AC 9–10)
+- [x] E2E spec + Playwright project (AC 11)
+- [x] Gates (AC 12)
 
 ## Dev Notes
 
@@ -85,8 +85,33 @@ so that a scan never creates a second "Non classé" and the uncategorized filter
 
 ### Agent Model Used
 
+Claude Opus 5.5 (claude-opus-5-5)
+
 ### Debug Log References
+
+- `cargo test --test integration -- default_genre:: locale_parity:: title_default_genre::` — 15 passed.
+- `cargo test --lib -- templates_audit default_genre admin_reference_data` — 42 passed.
+- `cargo clippy --all-targets -- -D warnings` clean; `cargo sqlx prepare --check` clean (dynamic queries only).
+- E2E (stack on 18080): `admin-default-genre.spec.ts` (`--no-deps`, `--retries=0`) green, default restored afterwards (checked in the DB); `admin-reference-data.spec.ts`, `title-edit-no-metadata.spec.ts` green. `npx tsc --noEmit` and the grep gates clean.
 
 ### Completion Notes List
 
+- `services/default_genre.rs`: `DefaultGenreService::{recorded, id}`, `parse_genre_id` (digits only), recovery (create / reactivate / adopt a live namesake, record, `warn`). `TitleService::find_default_genre_id` delegates.
+- Home chips hide the default by id; `DEFAULT_GENRE_NAME` and its test removed.
+- Admin: badge / "Make default" on genre rows (`GenreDefaultDisplay` in `RefRowDisplay`, filled for genres only); `routes/admin_genre_default.rs` (`POST …/make-default`, version-guarded through `save_setting`, stale → `version_mismatch`); delete-modal and delete refuse the default (`Conflict`, D4 copy).
+- `tests/title_default_genre.rs` (#203) still passes: the seeded language is `fr`, so recovery recreates "Non classé"; a note says so.
+- E2E: new project `instance-default-genre`, chained after `instance-session-timeout`, before `instance-cover-check`.
+
 ### File List
+
+- `migrations/20261223100000_settings_default_genre_id.sql` — new.
+- `src/services/default_genre.rs` — new; `src/services/mod.rs`.
+- `src/services/title.rs` — delegate, constant and its test removed.
+- `src/routes/home.rs` — chip filter by id, comments.
+- `src/routes/titles.rs` — comment.
+- `src/routes/admin_reference_data.rs` — default display, refusal, helpers made `pub(crate)`.
+- `src/routes/admin_genre_default.rs` — new; `src/routes/mod.rs` — module + route.
+- `templates/fragments/admin_ref_genre_row.html` — badge / button.
+- `locales/{en,fr,de,it}.yml` — `genre.default_name`, `admin.reference_data.genre_*`.
+- `tests/default_genre.rs` — new; `tests/integration.rs`; `tests/title_default_genre.rs` — note.
+- `tests/e2e/specs/journeys/admin-default-genre.spec.ts` — new; `tests/e2e/playwright.config.ts` — project.
