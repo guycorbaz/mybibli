@@ -349,15 +349,29 @@ pub enum PanicPoint {
 /// at the given point. Debug builds only (integration tests).
 #[cfg(debug_assertions)]
 #[doc(hidden)]
-pub static PANIC_AT: std::sync::Mutex<Option<(String, PanicPoint)>> = std::sync::Mutex::new(None);
+/// Several tests run at once: each arms its own entry (its own backup
+/// file name) and removes it ([`arm_panic`] / [`disarm_panic`]).
+pub static PANIC_AT: std::sync::Mutex<Vec<(String, PanicPoint)>> = std::sync::Mutex::new(Vec::new());
+
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub fn arm_panic(file_name: &str, point: PanicPoint) {
+    PANIC_AT.lock().unwrap_or_else(|p| p.into_inner()).push((file_name.to_string(), point));
+}
+
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub fn disarm_panic(file_name: &str) {
+    PANIC_AT.lock().unwrap_or_else(|p| p.into_inner()).retain(|(name, _)| name != file_name);
+}
 
 #[cfg(debug_assertions)]
 fn test_panic_hook(file_name: &str, point: PanicPoint) {
     let armed = PANIC_AT
         .lock()
         .unwrap_or_else(|p| p.into_inner())
-        .as_ref()
-        .is_some_and(|(name, at)| name == file_name && *at == point);
+        .iter()
+        .any(|(name, at)| name == file_name && *at == point);
     if armed {
         panic!("test hook: panic at {point:?} of {file_name}");
     }
@@ -756,13 +770,49 @@ mod tests {
         assert!(safety.contains("already"), "{safety}");
     }
 
-    #[test]
-    fn a_panic_after_the_first_change_is_stuck_and_before_it_changes_nothing() {
+    #[tokio::test]
+    async fn a_panic_after_the_first_change_is_stuck_and_before_it_changes_nothing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
         let progress = Progress::default();
-        assert!(matches!(panicked_outcome(&progress), Err(RestoreError::Failed(_))));
+        assert!(matches!(panicked_outcome(&progress, dir, "r1").await, Err(RestoreError::Failed(_))));
         let safety = "mybibli-0123456789abcdef-20261126T080000Z.tar.gz";
         progress.mark_changed(safety);
-        assert_eq!(panicked_outcome(&progress).unwrap(), RestoreOutcome::Stuck { safety: safety.into() });
+        assert_eq!(
+            panicked_outcome(&progress, dir, "r1").await.unwrap(),
+            RestoreOutcome::Stuck { safety: safety.into() }
+        );
+        // Story 22-3: once finished, a restart — whatever came before.
+        progress.mark_finished();
+        assert_eq!(panicked_outcome(&progress, dir, "r1").await.unwrap(), RestoreOutcome::RestartNeeded);
+    }
+
+    /// Story 22-3 (#740, item 2): only this restore's journal is removed.
+    #[tokio::test]
+    async fn a_panic_before_the_first_change_removes_only_its_own_journal() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let journal = |id: &str| Journal {
+            restore_id: id.into(),
+            backup: "mybibli-fedcba9876543210-20261120T080000Z.tar.gz".into(),
+            safety: "mybibli-0123456789abcdef-20261126T080000Z.tar.gz".into(),
+            instance_id: "0123456789abcdef".into(),
+            started_at: "2026-11-26T08:00:00Z".into(),
+        };
+        let progress = Progress::default();
+        progress.mark_journal_written();
+
+        write_journal(dir, &journal("another")).unwrap();
+        assert!(panicked_outcome(&progress, dir, "mine").await.is_err());
+        assert!(read_journal(dir).unwrap().is_some(), "another restore's journal stays");
+
+        write_journal(dir, &journal("mine")).unwrap();
+        assert!(panicked_outcome(&progress, dir, "mine").await.is_err());
+        assert_eq!(read_journal(dir), Ok(None), "this restore's journal is removed");
+
+        std::fs::write(dir.join(".restore-in-progress.json"), b"not json").unwrap();
+        assert!(panicked_outcome(&progress, dir, "mine").await.is_err());
+        assert!(dir.join(".restore-in-progress.json").exists(), "an unreadable journal stays");
     }
 
     #[test]

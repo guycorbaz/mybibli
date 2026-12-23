@@ -829,9 +829,9 @@ async fn a_panic_after_the_first_change_keeps_maintenance_and_the_guard(pool: Db
     let fx = fixture(&pool, "restore_admin_panic").await;
     seed(&pool, &fx.f.covers()).await;
     let backup = write_backup(&pool, &fx.state.backup).await.unwrap();
-    *restore::PANIC_AT.lock().unwrap() = Some((backup.file_name.clone(), restore::PanicPoint::AfterFirstChange));
+    restore::arm_panic(&backup.file_name, restore::PanicPoint::AfterFirstChange);
     let outcome = restore::restore_backup(&fx.state, &backup.file_name, "x").await;
-    *restore::PANIC_AT.lock().unwrap() = None;
+    restore::disarm_panic(&backup.file_name);
     let Ok(RestoreOutcome::Stuck { safety }) = outcome else {
         panic!("a panic after the first change is stuck: {outcome:?}");
     };
@@ -850,9 +850,9 @@ async fn a_panic_before_the_first_change_removes_its_journal(pool: DbPool) {
     let fx = fixture(&pool, "restore_admin_panic_journal").await;
     seed(&pool, &fx.f.covers()).await;
     let backup = write_backup(&pool, &fx.state.backup).await.unwrap();
-    *restore::PANIC_AT.lock().unwrap() = Some((backup.file_name.clone(), restore::PanicPoint::AfterJournal));
+    restore::arm_panic(&backup.file_name, restore::PanicPoint::AfterJournal);
     let outcome = restore::restore_backup(&fx.state, &backup.file_name, "x").await;
-    *restore::PANIC_AT.lock().unwrap() = None;
+    restore::disarm_panic(&backup.file_name);
     assert!(matches!(outcome, Err(restore::RestoreError::Failed(_))), "nothing was changed: {outcome:?}");
     assert!(!fx.f.backups().join(JOURNAL_NAME).exists(), "the journal is removed");
     assert!(!fx.state.backup.maintenance.is_active(), "maintenance ends");
@@ -866,9 +866,9 @@ async fn a_panic_after_the_restore_finished_asks_for_a_restart(pool: DbPool) {
     let fx = fixture(&pool, "restore_admin_panic_reload").await;
     seed(&pool, &fx.f.covers()).await;
     let backup = write_backup(&pool, &fx.state.backup).await.unwrap();
-    *restore::PANIC_AT.lock().unwrap() = Some((backup.file_name.clone(), restore::PanicPoint::InCacheReload));
+    restore::arm_panic(&backup.file_name, restore::PanicPoint::InCacheReload);
     let outcome = restore::restore_backup(&fx.state, &backup.file_name, "x").await;
-    *restore::PANIC_AT.lock().unwrap() = None;
+    restore::disarm_panic(&backup.file_name);
     assert!(matches!(outcome, Ok(RestoreOutcome::RestartNeeded)), "{outcome:?}");
     assert!(!fx.f.backups().join(JOURNAL_NAME).exists(), "the journal was removed: no boot rollback");
     assert!(fx.state.backup.maintenance.is_active(), "maintenance stays on until a restart");
