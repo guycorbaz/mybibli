@@ -45,21 +45,36 @@ pub struct SearchService;
 
 impl SearchService {
     /// Build a complete SearchResult from a TitleModel by looking up genre and contributor.
-    async fn enrich_title(pool: &DbPool, title: &TitleModel) -> SearchResult {
+    /// Story 22-1 (#517): every lookup error propagates. Absent data is
+    /// not an error (a trashed genre reads `""`, no credit `None`, no
+    /// volume `0`): those lookups answer `Ok`, so an `Err` here is a real
+    /// database failure and the caller answers its usual error instead of
+    /// a silently partial item. Each failure is logged with the title and
+    /// the lookup before it propagates, so the log still says which broke.
+    async fn enrich_title(pool: &DbPool, title: &TitleModel) -> Result<SearchResult, AppError> {
+        let log_failure = |lookup: &'static str| {
+            let title_id = title.id;
+            move |e: &AppError| {
+                tracing::warn!(error = %e, title_id, lookup, "Search result lookup failed");
+            }
+        };
         let genre_name = GenreModel::find_name_by_id(pool, title.genre_id)
             .await
-            .unwrap_or_else(|e| { tracing::warn!(error = %e, title_id = title.id, "Failed to load genre for search result"); String::new() });
+            .inspect_err(log_failure("genre"))?;
         let primary_contributor = TitleContributorModel::get_primary_contributor(pool, title.id)
             .await
-            .unwrap_or_else(|e| { tracing::warn!(error = %e, title_id = title.id, "Failed to load contributor for search result"); None });
+            .inspect_err(log_failure("primary contributor"))?;
         let volume_count = VolumeModel::count_by_title(pool, title.id)
             .await
-            .unwrap_or_else(|e| { tracing::warn!(error = %e, title_id = title.id, "Failed to count volumes for search result"); 0 });
+            .inspect_err(log_failure("volume count"))?;
         // Story 13-7 (#586) — the dates the search projection carries.
         let added = crate::models::date_added::find_title_added(pool, title.id)
             .await
-            .unwrap_or_else(|e| { tracing::warn!(error = %e, title_id = title.id, "Failed to load dates for search result"); None });
-        SearchResult {
+            .inspect_err(log_failure("added dates"))?;
+        let tome_positions = crate::models::title_tome::TitleTomeModel::memberships(pool, title.id)
+            .await
+            .inspect_err(log_failure("tome positions"))?;
+        Ok(SearchResult {
             id: title.id,
             title: title.title.clone(),
             subtitle: title.subtitle.clone(),
@@ -72,10 +87,8 @@ impl SearchService {
             dewey_code: title.dewey_code.clone(),
             created_at: added.map(|(created, _)| created),
             last_added_at: added.map(|(_, last)| last),
-            tome_positions: crate::models::title_tome::TitleTomeModel::memberships(pool, title.id)
-                .await
-                .unwrap_or_else(|e| { tracing::warn!(error = %e, title_id = title.id, "Failed to load tome positions for search result"); Vec::new() }),
-        }
+            tome_positions,
+        })
     }
 }
 
@@ -185,7 +198,7 @@ impl SearchService {
             use crate::services::title_id_search::{TitleIdLookup, lookup};
             return Ok(match lookup(pool, id).await? {
                 TitleIdLookup::Live(title) => {
-                    let item = Self::enrich_title(pool, &title).await;
+                    let item = Self::enrich_title(pool, &title).await?;
                     SearchOutcome::Results(PaginatedList::new(vec![item], 1, 1, None, None, None))
                 }
                 TitleIdLookup::Miss(miss) => SearchOutcome::TitleIdMiss(miss),
@@ -201,7 +214,7 @@ impl SearchService {
                 let result = VolumeModel::find_by_label_with_title(pool, &code).await?;
                 match result {
                     Some((_vol, title)) => {
-                        let item = Self::enrich_title(pool, &title).await;
+                        let item = Self::enrich_title(pool, &title).await?;
                         Ok(SearchOutcome::Results(PaginatedList::new(
                             vec![item],
                             1,
@@ -257,7 +270,7 @@ impl SearchService {
                 let title = TitleModel::find_by_isbn(pool, &isbn).await?;
                 match title {
                     Some(t) => {
-                        let item = Self::enrich_title(pool, &t).await;
+                        let item = Self::enrich_title(pool, &t).await?;
                         Ok(SearchOutcome::Results(PaginatedList::new(
                             vec![item],
                             1,
@@ -353,7 +366,7 @@ impl SearchService {
                 .skip((page - 1).saturating_mul(DEFAULT_PAGE_SIZE) as usize)
                 .take(DEFAULT_PAGE_SIZE as usize)
             {
-                items.push(Self::enrich_title(pool, title).await);
+                items.push(Self::enrich_title(pool, title).await?);
             }
             return Ok(PaginatedList::new(items, page, total, None, None, None));
         }
