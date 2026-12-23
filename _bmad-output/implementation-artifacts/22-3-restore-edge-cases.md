@@ -93,3 +93,8 @@ Fixed (Low):
 - The admission is released right before `restore_backup` (after the role check and the username read), so nothing of this POST reads the database outside it; a missing admission is refused after the role check (an anonymous request still gets the login redirect), without logging the URL's file name.
 
 Accepted: the `/api/*` maintenance answer keeps "try again in a minute" while stuck or waiting for a restart (as stuck already did; agent-facing English, D8); the time-based half of the admission test; the reload hook placed before the reloads (a panic inside them reaches the same `catch_unwind`); `Halt` states not mutually enforced (each ends a restore; stuck wins).
+
+## Project lead's answers (Rule #25) — 2026-12-23
+
+- D-22-3-1: a rollback that worked, then a panic in the cache reloads, keeps the stuck text — approved (no new copy).
+- D-22-3-3: no Playwright case for this story (Rule #3 exception) — approved.
