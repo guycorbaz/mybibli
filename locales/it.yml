@@ -263,7 +263,7 @@ feedback:
     cancel: "Annulla"
   volume_shelved: "Esemplare %{label} collocato in %{path}."
   vcode_invalid: "Formato codice V non valido. Atteso V seguito da 4 cifre (es. V0042)."
-  lcode_not_found: "Ubicazione %{label} non trovata."
+  lcode_not_found: "Nessuna ubicazione ha l’etichetta %{label}. Controlla l’etichetta, oppure crea prima l’ubicazione in Ubicazioni."
   # CR #280 — scan-shelve flow refusing an organizational location.
   location_organizational: "L'ubicazione %{label} è organizzativa — può contenere solo sotto-ubicazioni, non esemplari. Scegli un'ubicazione di scaffale."
   location_stub: "Contenuto dell'ubicazione — prossimamente."
@@ -610,7 +610,8 @@ location:
   # CR #280 — organizational location flag.
   organizational_label: "Ubicazione organizzativa (non può contenere esemplari direttamente)"
   organizational_help: "Seleziona se l'ubicazione raggruppa solo sotto-ubicazioni (es. «Soggiorno» contiene «Libreria A» e «Libreria B» ma non contiene esemplari direttamente). Gli esemplari non possono essere assegnati a un'ubicazione organizzativa — il flusso di scansione-collocazione la rifiuta, e il modulo di modifica rifiuta di convertire una riga che ha ancora esemplari collegati."
-  organizational_blocked_has_volumes: "Impossibile contrassegnare come organizzativa — %{count} esemplare(i) usano attualmente questa ubicazione. Ricollocali prima."
+  organizational_blocked_has_volumes_one: "Questa ubicazione non può diventare organizzativa: vi è collocato 1 esemplare. Spostalo prima in un’altra ubicazione."
+  organizational_blocked_has_volumes_other: "Questa ubicazione non può diventare organizzativa: vi sono collocati %{count} esemplari. Spostali prima in un’altra ubicazione."
   description_label: Descrizione
   description_help: "Facoltativa. Dove trovarla, per esempio «libreria di sinistra, ripiano in alto, dietro la porta»."
   description_too_long: "La descrizione può contenere al massimo %{max} caratteri."
@@ -626,6 +627,7 @@ location:
   delete_modal_body: "L'ubicazione va nel Cestino, da cui può essere ripristinata per 30 giorni."
   delete_modal_confirm: "Elimina l'ubicazione"
   cycle_detected: "Impossibile spostare: si creerebbe una gerarchia circolare."
+  cycle_detected_parent: "Questo livello superiore non può essere scelto: si trova all’interno di questa ubicazione. Scegli un livello esterno."
   version_conflict: "Le tue modifiche non sono state salvate: qualcuno ha modificato questa ubicazione dopo che hai aperto il modulo. Il modulo mostra ora l’ultima versione; rifai la tua modifica."
   lcode_invalid: "Formato codice L non valido. Atteso L seguito da 4 cifre (es. L0042)."
   lcode_duplicate: "Questo codice L è già in uso."

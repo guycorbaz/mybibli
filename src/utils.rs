@@ -714,6 +714,11 @@ pub fn build_js_i18n_bundle(locale: &str) -> String {
         },
         "errors": {
             "server_error_retry": rust_i18n::t!("error.server_error_retry", locale = locale).to_string(),
+        },
+        // Story 22-9 (#710 item 4) — the dismiss name of the generic error
+        // line `static/js/mybibli.js` builds.
+        "feedback": {
+            "dismiss_aria": rust_i18n::t!("feedback.dismiss_aria", locale = locale).to_string(),
         }
     });
     serde_json::to_string(&bundle)
@@ -1378,6 +1383,26 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Story 22-9 (#710 item 4) — the generic error line's dismiss name
+    /// travels in the bundle, in the request locale.
+    #[test]
+    fn js_i18n_bundle_carries_the_feedback_dismiss_name_in_each_locale() {
+        for loc in ["en", "fr", "de", "it"] {
+            let v: serde_json::Value = serde_json::from_str(&build_js_i18n_bundle(loc)).unwrap();
+            assert_eq!(
+                v["feedback"]["dismiss_aria"].as_str().unwrap(),
+                rust_i18n::t!("feedback.dismiss_aria", locale = loc).as_ref(),
+                "{loc}"
+            );
+        }
+        let name = |loc: &str| {
+            let v: serde_json::Value = serde_json::from_str(&build_js_i18n_bundle(loc)).unwrap();
+            v["feedback"]["dismiss_aria"].as_str().unwrap().to_string()
+        };
+        assert_eq!(name("en"), "Dismiss");
+        assert_ne!(name("fr"), name("en"));
     }
 
     #[test]

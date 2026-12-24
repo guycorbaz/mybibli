@@ -267,7 +267,7 @@ feedback:
     cancel: "Abbrechen"
   volume_shelved: "Exemplar %{label} am Standort %{path} eingestellt."
   vcode_invalid: "Ungültiges V-Code-Format. Erwartet wird V gefolgt von 4 Ziffern (z. B. V0042)."
-  lcode_not_found: "Standort %{label} nicht gefunden."
+  lcode_not_found: "Kein Standort trägt das Etikett %{label}. Prüfen Sie das Etikett oder legen Sie den Standort zuerst unter Standorte an."
   # CR #280 — scan-shelve flow refusing an organizational location.
   location_organizational: "Standort %{label} ist organisatorisch — er kann nur Unterstandorte enthalten, keine Exemplare. Wählen Sie stattdessen einen Aufstellungsort."
   location_stub: "Standort-Inhalt — folgt in Kürze."
@@ -618,7 +618,8 @@ location:
   # CR #280 — organizational location flag.
   organizational_label: "Organisatorischer Standort (kann keine Exemplare direkt aufnehmen)"
   organizational_help: "Aktivieren, wenn der Standort nur Unterstandorte gruppiert (z. B. \"Wohnzimmer\" enthält \"Regal A\" und \"Regal B\", aber selbst keine Exemplare). Exemplare können einem organisatorischen Standort nicht zugewiesen werden — der Einsortier-Workflow weist ab, und das Bearbeitungsformular lehnt das Umstellen eines Standorts mit angehängten Exemplaren ab."
-  organizational_blocked_has_volumes: "Kann nicht als organisatorisch markiert werden — %{count} Exemplar(e) verwenden diesen Standort aktuell. Bitte zuerst umsortieren."
+  organizational_blocked_has_volumes_one: "Dieser Standort kann nicht organisatorisch werden: Hier steht 1 Exemplar. Stellen Sie es zuerst an einen anderen Standort."
+  organizational_blocked_has_volumes_other: "Dieser Standort kann nicht organisatorisch werden: Hier stehen %{count} Exemplare. Stellen Sie sie zuerst an einen anderen Standort."
   description_label: Beschreibung
   description_help: "Optional. Wo der Standort zu finden ist, zum Beispiel „linkes Bücherregal, oberstes Fach, hinter der Tür“."
   description_too_long: "Die Beschreibung darf höchstens %{max} Zeichen lang sein."
@@ -635,6 +636,7 @@ location:
   delete_modal_body: "Der Standort kommt in den Papierkorb und kann dort 30 Tage lang wiederhergestellt werden."
   delete_modal_confirm: "Standort löschen"
   cycle_detected: "Verschieben nicht möglich: Würde eine zyklische Hierarchie erzeugen."
+  cycle_detected_parent: "Dieser übergeordnete Ort kann nicht gewählt werden: Er liegt innerhalb dieses Standorts. Wählen Sie einen Ort außerhalb davon."
   version_conflict: "Ihre Änderungen wurden nicht gespeichert: Jemand hat diesen Standort geändert, nachdem Sie das Formular geöffnet haben. Das Formular zeigt jetzt die neueste Version; nehmen Sie Ihre Änderung erneut vor."
   lcode_invalid: "Ungültiges L-Code-Format. Erwartet wird L gefolgt von 4 Ziffern (z. B. L0042)."
   lcode_duplicate: "Dieser L-Code wird bereits verwendet."

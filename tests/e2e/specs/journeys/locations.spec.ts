@@ -396,6 +396,76 @@ test.describe("Location Hierarchy CRUD (Story 2-1)", () => {
     await expect(page.locator("#feedback-list")).not.toContainText(/Server error|Erreur serveur/i);
   });
 
+  // Story 22-9 (#710 item 1) — a failed answer that is not one feedback
+  // entry (a reverse proxy's HTML 502 page during a redeploy) is never
+  // shown raw: the modal reads the localized generic line instead.
+  test("a foreign error page answering the modal's Confirm reads the generic line", async ({ page }) => {
+    await page.goto("/locations");
+    await page.locator("#add-root-summary").click();
+    await page.locator("#new-name").fill("LO-710-Proxy");
+    await page.locator("#new-lcode").fill("L5717");
+    await page.locator("#add-root-submit").click();
+    const row = page.locator(ROW).filter({ hasText: "LO-710-Proxy" }).first();
+    await expect(row).toBeVisible({ timeout: 5000 });
+
+    await page.route("**/locations/*", (route) =>
+      route.request().method() === "DELETE"
+        ? route.fulfill({
+            status: 502,
+            contentType: "text/html",
+            body: "<html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center><hr><center>nginx</center></body></html>",
+          })
+        : route.continue(),
+    );
+    await row.locator("button[data-modal-trigger]").click();
+    const dialog = page.locator("#modal-slot dialog[open]");
+    await expect(dialog).toBeVisible({ timeout: 5000 });
+    await confirmModal(page);
+
+    const region = dialog.locator("[data-modal-error]");
+    await expect(region).toBeVisible({ timeout: 5000 });
+    await expect(region).toHaveText(
+      /^(Server error \(502\) — please try again\.|Erreur serveur \(502\) — veuillez réessayer\.)$/,
+    );
+    await expect(region).not.toContainText(/Bad Gateway|nginx/);
+    await expect(region.locator("h1, hr, center")).toHaveCount(0);
+    // The modal stays open; nothing behind it; the row is still there.
+    await expect(dialog).toBeVisible();
+    await expect(page.locator("#feedback-list")).not.toContainText(/Server error|Erreur serveur|Bad Gateway/i);
+    await page.unroute("**/locations/*");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(row).toBeVisible();
+  });
+
+  // Story 22-9 (#710 item 2) — a network error on the Confirm used to
+  // close the modal as if the delete had succeeded.
+  test("a network error on the modal's Confirm keeps the modal open with a message", async ({ page }) => {
+    await page.goto("/locations");
+    await page.locator("#add-root-summary").click();
+    await page.locator("#new-name").fill("LO-710-Network");
+    await page.locator("#new-lcode").fill("L5718");
+    await page.locator("#add-root-submit").click();
+    const row = page.locator(ROW).filter({ hasText: "LO-710-Network" }).first();
+    await expect(row).toBeVisible({ timeout: 5000 });
+
+    await page.route("**/locations/*", (route) =>
+      route.request().method() === "DELETE" ? route.abort("connectionreset") : route.continue(),
+    );
+    await row.locator("button[data-modal-trigger]").click();
+    const dialog = page.locator("#modal-slot dialog[open]");
+    await expect(dialog).toBeVisible({ timeout: 5000 });
+    await confirmModal(page);
+
+    const region = dialog.locator("[data-modal-error]");
+    await expect(region).toHaveText(
+      /^(Server error \(0\) — please try again\.|Erreur serveur \(0\) — veuillez réessayer\.)$/,
+      { timeout: 5000 },
+    );
+    await expect(dialog).toHaveCount(1);
+    await expect(row).toHaveCount(1);
+  });
+
   // AC9: Node type dropdown has options
   test("node type dropdown shows configured types", async ({ page }) => {
     await page.goto("/locations");

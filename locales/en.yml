@@ -267,7 +267,7 @@ feedback:
     cancel: "Cancel"
   volume_shelved: "Volume %{label} shelved at %{path}."
   vcode_invalid: "Invalid volume code format. Expected V followed by 4 digits (e.g., V0042)."
-  lcode_not_found: "Location %{label} not found."
+  lcode_not_found: "No location has the label %{label}. Check the label, or create the location under Locations first."
   # CR #280 — scan-shelve flow refusing an organizational location.
   location_organizational: "Location %{label} is organizational — it can only hold child locations, not volumes. Pick a shelving location instead."
   location_stub: "Location contents — coming soon."
@@ -625,7 +625,8 @@ location:
   # CR #280 — organizational location flag.
   organizational_label: "Organizational location (cannot hold volumes directly)"
   organizational_help: "Check this if the location only groups child locations (e.g. \"Living Room\" contains \"Bookshelf A\" and \"Bookshelf B\" but holds no volumes itself). Volumes cannot be assigned to an organizational location — the scan-to-shelve flow refuses, and the location-edit form rejects flipping a row that still has volumes attached."
-  organizational_blocked_has_volumes: "Cannot mark organizational — %{count} volume(s) currently use this location. Re-shelve them first."
+  organizational_blocked_has_volumes_one: "This location cannot become organizational: 1 volume is shelved here. Move it to another location first."
+  organizational_blocked_has_volumes_other: "This location cannot become organizational: %{count} volumes are shelved here. Move them to another location first."
   description_label: Description
   description_help: "Optional. Where to find it, for example “left bookcase, top shelf, behind the door”."
   description_too_long: "Description must be at most %{max} characters."
@@ -642,6 +643,7 @@ location:
   delete_modal_body: "The location goes to the Trash, where it can be restored for 30 days."
   delete_modal_confirm: "Delete the location"
   cycle_detected: "Cannot move: would create a circular hierarchy."
+  cycle_detected_parent: "This parent cannot be chosen: it is inside this location. Choose a parent outside it."
   version_conflict: "Your changes were not saved: someone changed this location after you opened the form. The form now shows the latest version; make your change again."
   lcode_invalid: "Invalid L-code format. Expected L followed by 4 digits (e.g., L0042)."
   lcode_duplicate: "This L-code is already in use."

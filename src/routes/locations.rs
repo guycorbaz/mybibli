@@ -479,7 +479,7 @@ pub async fn locations_page(
     let loc = locale.0;
     let locations = LocationModel::find_all_tree(pool).await?;
     let node_types = LocationModel::find_node_types(pool).await?;
-    let next_lcode = LocationService::get_next_available_lcode(pool).await?;
+    let next_lcode = LocationService::get_next_available_lcode(pool, loc).await?;
 
     // Get volume counts for each location
     let mut volume_counts = HashMap::new();
@@ -565,6 +565,7 @@ pub async fn create_location(
         form.parent_id,
         &form.label,
         form.is_organizational.is_some(),
+        locale.0,
     )
     .await?;
 
@@ -852,6 +853,7 @@ pub async fn update_location(
         form.parent_id,
         form.is_organizational.is_some(),
         description.as_deref(),
+        loc,
     )
     .await
     {
@@ -1142,7 +1144,7 @@ pub async fn next_lcode(
     // Story 7-1 decision 1a: Admin → Librarian (used by create-location form).
     session.require_role_with_return(Role::Librarian, uri.path(), locale.0)?;
 
-    let lcode = LocationService::get_next_available_lcode(&state.pool).await?;
+    let lcode = LocationService::get_next_available_lcode(&state.pool, locale.0).await?;
     Ok(axum::Json(serde_json::json!({"lcode": lcode})))
 }
 

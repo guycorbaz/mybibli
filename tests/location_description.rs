@@ -56,7 +56,7 @@ pub(crate) async fn stored(pool: &DbPool, id: u64) -> (String, Option<String>, i
 async fn save(pool: &DbPool, id: u64, version: i32, raw: &str) -> Result<LocationModel, LocationEditError> {
     let nt = node_type(pool).await;
     let description = LocationService::normalize_description(raw).expect("within the limit");
-    LocationService::update_location(pool, id, version, "Salon", &nt, None, false, description.as_deref()).await
+    LocationService::update_location(pool, id, version, "Salon", &nt, None, false, description.as_deref(), "en").await
 }
 
 #[sqlx::test(migrations = "./migrations")]

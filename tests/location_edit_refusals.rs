@@ -120,7 +120,7 @@ async fn each_refusal_sits_under_its_field_in_the_request_locale(pool: DbPool) {
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{html}");
-    assert_eq!(error_text(&html, "edit-parent-error"), "Cannot move: would create a circular hierarchy.");
+    assert_eq!(error_text(&html, "edit-parent-error"), "This parent cannot be chosen: it is inside this location. Choose a parent outside it.");
     assert!(tag_of(&html, "edit-parent").contains(r#"aria-describedby="edit-parent-error""#));
     assert!(html.contains(&format!(r#"<option value="{child}" selected>"#)), "typed parent kept: {html}");
     assert!(html.contains(r#"value="Typed name""#));
@@ -133,7 +133,7 @@ async fn each_refusal_sits_under_its_field_in_the_request_locale(pool: DbPool) {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{html}");
     assert_eq!(
         error_text(&html, "edit-organizational-error"),
-        "Cannot mark organizational — 1 volume(s) currently use this location. Re-shelve them first."
+        "This location cannot become organizational: 1 volume is shelved here. Move it to another location first."
     );
     let checkbox = tag_of(&html, "edit-organizational");
     assert!(checkbox.contains("checked") && checkbox.contains(r#"aria-describedby="edit-organizational-error""#), "{checkbox}");
@@ -153,7 +153,7 @@ async fn a_french_user_reads_the_refusal_in_french(pool: DbPool) {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{html}");
     assert_eq!(
         error_text(&html, "edit-parent-error"),
-        "Déplacement impossible : créerait une hiérarchie circulaire."
+        "Ce parent ne peut pas être choisi : il se trouve à l’intérieur de cet emplacement. Choisissez un parent situé en dehors."
     );
 }
 

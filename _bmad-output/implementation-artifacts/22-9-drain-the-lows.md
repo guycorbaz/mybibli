@@ -27,20 +27,39 @@ D12, D13 and the copy were approved with the epic. Edge cases settled during dev
 - **D-22-9-1 — the generic line on a network error (pending the lead's approval).** htmx gives status `0` for a network error, a timeout or an abort. With no new copy allowed (D12), the modal then reads the existing generic line with that status — "Server error (0) — please try again." A network drop also raises the connection-lost overlay, as before.
 - **D-22-9-2 — no English text left in JS (pending the lead's approval).** The generic line and its dismiss name come from the `#i18n-bundle` island every `layouts/base.html` page carries. If the island were missing or unreadable (no page ships that way), the line shows the status number alone and the dismiss button keeps its visible "×" as its name — language-neutral, instead of the English "Server error (N)" / "Dismiss".
 - **D-22-9-3 — `location.cycle_detected` has no reader today (pending the lead's approval).** D13 keeps this key "for the move action"; mybibli has no separate move action today (a location's parent changes on the edit form only), so after this story no code reads the key. It is kept, unchanged, in the four locale files as D13 says.
+- **D-22-9-4 — two own error bodies now read the generic line (pending the lead's approval).** The audit of every Pattern A Confirm (AC1, see Dev Agent Record) found all own error bodies to be one entry, with two exceptions that D12's rule ("exactly one `.feedback-entry`") turns into the generic line: (a) on `/catalog` only (CR #300 "add another copy" Confirm, contributor delete Confirm), an error answered while the session has metadata results waiting carries the error entry **plus** those results as out-of-band entries — the modal then reads "Server error (N) — please try again." instead of the error's own message (rare: a 403 or a database error at that moment; the waiting results were already lost on an error answer before this story); (b) a series total beyond the integer range typed in the "New series" modal (22-7, accepted Low) answers axum's plain-text 422 — it now reads the generic line instead of the English technical text.
 
 ## Tasks
 
 - [x] Story file
-- [ ] `static/js/feedback-shape.js` (shared: single-entry shape, generic line, dismiss name); `modal.js` Path A items 1–2; `mybibli.js` item 4; bundle key
-- [ ] `services/locations.rs`: create / update refusals in the request locale; #781 keys
-- [ ] `routes/catalog_contributors.rs`: messages and form labels in the request locale
-- [ ] Locales (4 files): #781 copy
-- [ ] Unit / integration tests; E2E cases; gates
+- [x] `static/js/feedback-shape.js` (shared: single-entry shape, generic line, dismiss name); `modal.js` Path A items 1–2; `mybibli.js` item 4; bundle key
+- [x] `services/locations.rs`: create / update refusals in the request locale; #781 keys
+- [x] `routes/catalog_contributors.rs`: messages and form labels in the request locale
+- [x] Locales (4 files): #781 copy
+- [x] Unit / integration tests; E2E cases; gates
 
 ## Dev Agent Record
 
-(filled at implementation)
+- **Audit (AC1).** Every Pattern A modal fragment (23, `#modal-slot`) → its Confirm route → each non-2xx answer was read. All are one `.feedback-entry` (`AppError::into_response`, or `feedback_html` with a 4xx: Trash permanent delete 403 / 400; restore and cover repair 409; CSRF 413; maintenance 503). Refusals answered 200 (re-rendered modal, V-code refusals, "already gone") are not concerned. Two exceptions, recorded as D-22-9-4. CSRF rejections keep their retarget and close the modal, as before.
+- `static/js/feedback-shape.js` (new, loaded before `modal.js` in `layouts/base.html`): `window.mybibliFeedback.{entryOf, genericErrorText, dismissName}` — the one positive-shape check (exactly one element, a `.feedback-entry`, no text beside it) and the one reader of the `#i18n-bundle` generic line, shared by `modal.js` and `mybibli.js` (the two copies are removed; no English literal left, D-22-9-2).
+- `static/js/modal.js` Path A: `detail.error` counts as a failure (item 2); the error region shows the parsed entry, or the generic line for anything else (item 1). Path B (modal closed mid-request) is unchanged (item 5 accepted).
+- `static/js/mybibli.js`: `serverFeedbackEntry` and the generic line go through the shared helper; the generic line's dismiss button takes `feedback.dismiss_aria` from the bundle (`src/utils.rs::build_js_i18n_bundle`: new `feedback.dismiss_aria` entry).
+- `src/services/locations.rs`: `LocationCreateRefusal` (`key`, `into_app_error(loc)`) words the create refusals and the gone-parent refusal in the request locale; `get_next_available_lcode`, `create_location` and `update_location` take `loc`. `LocationEditError::localized`: `Cycle` → `location.cycle_detected_parent`; `OrganizationalHasVolumes` → `_one` for exactly 1, `_other` (count) otherwise. `src/routes/locations.rs` passes the locale.
+- `src/routes/catalog_contributors.rs`: `added_message`, `removed_message`, `internal_error_message`, `ContributorFormTemplate::new(title_id, roles, loc)` (one builder for the two form routes) — all in the request locale. `catalog.rs::session_counter_html` already took it.
+- Locales (4 files): `location.cycle_detected_parent` (new), `location.organizational_blocked_has_volumes_one` / `_other` (replace the single key), `feedback.lcode_not_found` (rewritten) — verbatim from the approved table; `location.cycle_detected` kept (D-22-9-3).
+- Not in scope, seen: `scan-field.js` and `session-timeout.js` still build a dismiss button named "Dismiss" in English; `services/contributor.rs` and `models/location.rs::get_version` still have `t!()` without a locale (the "wider sweep" the issue mentions).
+- Tests — unit: `services::locations` (`create_refusals_follow_the_requested_locale`, `the_cycle_refusal_of_the_edit_form_says_what_to_choose`, `the_organisational_refusal_counts_the_volumes`, `the_unknown_lcode_message_says_what_to_do` — the approved copy pinned in four locales; the trashed-L-code `#[sqlx::test]` asks in French), `routes::catalog_contributors` (`contributor_messages_follow_the_requested_locale`, `contributor_form_labels_follow_the_requested_locale`), `utils` (`js_i18n_bundle_carries_the_feedback_dismiss_name_in_each_locale`). Integration: `location_edit_refusals`, `scan_and_forms_lows` updated to the new copy. E2E: `locations.spec.ts` — a 502 HTML page answering the delete Confirm reads the generic line in the modal, nothing of the page, nothing behind the modal; a network error keeps the modal open with the generic line; `forms-on-form.spec.ts` — the organisational refusal with one volume, then two, each message read under the checkbox.
+- Gates: `cargo clippy --all-targets -- -D warnings` clean; lib `services::locations`, `routes::catalog_contributors`, `routes::locations`, `templates_audit`, `utils::tests::js_i18n` — 102 passed; integration `locale_parity::`, `locale_html_safety::`, `location_edit_refusals::`, `location_description::`, `scan_and_forms_lows::`, `tailwind_sources::` — 25 passed; `npx tsc --noEmit` clean; `english-literals.sh`, `modal-confirm-clicks.sh`, `vcode-literals.sh` clean, no `waitForTimeout`; E2E on a reset stack, `CI=true --workers=2`: `locations`, `forms-on-form`, `series-create-from-title`, `series-combobox`, `admin-modal-lifecycle` — 39 passed, no retry. (A first run failed on the new two-volume step: a second volume on the same title opens the CR #300 confirmation — the spec now gives each volume its own title.) The full suites were not run in this story's local gates.
 
 ## File List
 
-(filled at implementation)
+- `_bmad-output/implementation-artifacts/22-9-drain-the-lows.md` (new)
+- `static/js/feedback-shape.js` (new)
+- `static/js/modal.js`, `static/js/mybibli.js`
+- `templates/layouts/base.html`
+- `src/utils.rs`
+- `src/services/locations.rs`, `src/routes/locations.rs`
+- `src/routes/catalog_contributors.rs`
+- `locales/en.yml`, `locales/fr.yml`, `locales/de.yml`, `locales/it.yml`
+- `tests/location_edit_refusals.rs`, `tests/location_description.rs`, `tests/scan_and_forms_lows.rs`
+- `tests/e2e/specs/journeys/locations.spec.ts`, `tests/e2e/specs/journeys/forms-on-form.spec.ts`

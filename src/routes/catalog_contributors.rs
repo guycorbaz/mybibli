@@ -89,13 +89,7 @@ pub async fn add_contributor(
             let title = crate::models::title::TitleModel::find_by_id(pool, form.title_id).await?;
             let title_name = title.as_ref().map(|t| t.title.as_str()).unwrap_or("?");
 
-            let message = rust_i18n::t!(
-                "contributor.added",
-                name = &contributor.name,
-                role = &role_name,
-                title = title_name
-            )
-            .to_string();
+            let message = added_message(&contributor.name, &role_name, title_name, locale.0);
             let author = TitleContributorModel::get_primary_contributor(pool, form.title_id)
                 .await
                 .unwrap_or(None);
@@ -127,11 +121,25 @@ pub async fn add_contributor(
         Err(e) => {
             let message = match &e {
                 AppError::BadRequest(msg) => msg.clone(),
-                _ => rust_i18n::t!("error.internal").to_string(),
+                _ => internal_error_message(locale.0),
             };
             Ok(Html(feedback_html("error", &message, "")).into_response())
         }
     }
+}
+
+/// Story 22-9 (#710 item 3) — the messages and labels of this file in the
+/// request locale (they used to come out in the instance language).
+fn added_message(name: &str, role: &str, title: &str, loc: &str) -> String {
+    rust_i18n::t!("contributor.added", locale = loc, name = name, role = role, title = title).to_string()
+}
+
+fn removed_message(loc: &str) -> String {
+    rust_i18n::t!("contributor.removed", locale = loc).to_string()
+}
+
+fn internal_error_message(loc: &str) -> String {
+    rust_i18n::t!("error.internal", locale = loc).to_string()
 }
 
 #[derive(Deserialize)]
@@ -152,7 +160,7 @@ pub async fn remove_contributor(
     let pool = &state.pool;
     ContributorService::remove_from_title(pool, form.junction_id).await?;
 
-    let message = rust_i18n::t!("contributor.removed").to_string();
+    let message = removed_message(locale.0);
 
     let contributors = TitleContributorModel::find_by_title(pool, form.title_id).await?;
     let list_html = contributor_list_html(&contributors, locale.0);
@@ -229,7 +237,7 @@ pub async fn update_contributor(
         Err(e) => {
             let message = match &e {
                 AppError::BadRequest(msg) => msg.clone(),
-                _ => rust_i18n::t!("error.internal", locale = loc).to_string(),
+                _ => internal_error_message(loc),
             };
             Ok(Html(feedback_html("error", &message, "")).into_response())
         }
@@ -276,7 +284,7 @@ pub async fn delete_contributor(
             let message = match &e {
                 AppError::Conflict(msg) => msg.clone(),
                 AppError::NotFound(msg) => msg.clone(),
-                _ => rust_i18n::t!("error.internal").to_string(),
+                _ => internal_error_message(locale.0),
             };
             Ok(Html(feedback_html("error", &message, "")).into_response())
         }
@@ -292,6 +300,20 @@ struct ContributorFormTemplate {
     label_submit: String,
     title_id: u64,
     roles: Vec<(u64, String)>,
+}
+
+impl ContributorFormTemplate {
+    /// The form for `title_id`, its labels in `loc` (#710 item 3).
+    fn new(title_id: u64, roles: Vec<(u64, String)>, loc: &str) -> Self {
+        Self {
+            form_heading: rust_i18n::t!("contributor.form.add_button", locale = loc).to_string(),
+            label_name: rust_i18n::t!("contributor.form.name", locale = loc).to_string(),
+            label_role: rust_i18n::t!("contributor.form.role", locale = loc).to_string(),
+            label_submit: rust_i18n::t!("contributor.form.submit", locale = loc).to_string(),
+            title_id,
+            roles,
+        }
+    }
 }
 
 pub async fn contributor_form_page(
@@ -314,14 +336,7 @@ pub async fn contributor_form_page(
 
     let roles = ContributorRoleModel::find_all(pool).await?;
 
-    let template = ContributorFormTemplate {
-        form_heading: rust_i18n::t!("contributor.form.add_button").to_string(),
-        label_name: rust_i18n::t!("contributor.form.name").to_string(),
-        label_role: rust_i18n::t!("contributor.form.role").to_string(),
-        label_submit: rust_i18n::t!("contributor.form.submit").to_string(),
-        title_id,
-        roles,
-    };
+    let template = ContributorFormTemplate::new(title_id, roles, locale.0);
 
     match template.render() {
         Ok(html) => Ok(Html(html).into_response()),
@@ -366,14 +381,7 @@ pub async fn contributor_form_for_title(
 
     let roles = ContributorRoleModel::find_all(pool).await?;
 
-    let template = ContributorFormTemplate {
-        form_heading: rust_i18n::t!("contributor.form.add_button").to_string(),
-        label_name: rust_i18n::t!("contributor.form.name").to_string(),
-        label_role: rust_i18n::t!("contributor.form.role").to_string(),
-        label_submit: rust_i18n::t!("contributor.form.submit").to_string(),
-        title_id,
-        roles,
-    };
+    let template = ContributorFormTemplate::new(title_id, roles, locale.0);
 
     match template.render() {
         Ok(html) => Ok(Html(html).into_response()),
@@ -473,5 +481,46 @@ mod tests {
         let en = contributor_list_html(&rows, "en");
         assert!(en.contains(r#"aria-label="Contributors""#));
         assert!(en.contains("Remove Hergé &lt;x&gt; as Auteur"));
+    }
+
+    // ─── Story 22-9 (#710 item 3) — request locale ─────────────────
+
+    #[test]
+    fn contributor_messages_follow_the_requested_locale() {
+        assert_eq!(added_message("Hergé", "Auteur", "Tintin", "en"), "Hergé added as Auteur to Tintin.");
+        assert_eq!(
+            added_message("Hergé", "Auteur", "Tintin", "fr"),
+            "Hergé ajouté(e) en tant que Auteur pour Tintin."
+        );
+        assert_eq!(removed_message("en"), "Contributor removed from title.");
+        assert_eq!(removed_message("fr"), "Contributeur retiré du titre.");
+        for loc in ["en", "fr", "de", "it"] {
+            assert_eq!(
+                added_message("N", "R", "T", loc),
+                rust_i18n::t!("contributor.added", locale = loc, name = "N", role = "R", title = "T").as_ref()
+            );
+            assert_eq!(removed_message(loc), rust_i18n::t!("contributor.removed", locale = loc).as_ref());
+            assert_eq!(internal_error_message(loc), rust_i18n::t!("error.internal", locale = loc).as_ref());
+        }
+        assert_ne!(internal_error_message("en"), internal_error_message("fr"));
+        assert_ne!(internal_error_message("en"), internal_error_message("de"));
+        assert_ne!(internal_error_message("en"), internal_error_message("it"));
+    }
+
+    #[test]
+    fn contributor_form_labels_follow_the_requested_locale() {
+        let en = ContributorFormTemplate::new(7, Vec::new(), "en");
+        assert_eq!(en.form_heading, "Add contributor");
+        assert_eq!(en.label_name, "Name");
+        assert_eq!(en.label_role, "Role");
+        assert_eq!(en.label_submit, "Add contributor");
+        let fr = ContributorFormTemplate::new(7, Vec::new(), "fr");
+        assert_eq!(fr.form_heading, "Ajouter un contributeur");
+        assert_eq!(fr.label_name, "Nom");
+        assert_eq!(fr.label_role, "Rôle");
+        assert_eq!(fr.label_submit, "Ajouter le contributeur");
+        assert_eq!(fr.title_id, 7);
+        let html = fr.render().unwrap();
+        assert!(html.contains("Ajouter un contributeur") && !html.contains("Add contributor"), "{html}");
     }
 }

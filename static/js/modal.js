@@ -214,19 +214,6 @@
         }
     }
 
-    // The localized "Server error (N) — please try again." line, from the
-    // #i18n-bundle data island (request locale), as mybibli.js builds it.
-    function genericErrorText(status) {
-        var template = "";
-        try {
-            var bundleEl = document.getElementById("i18n-bundle");
-            var bundle = bundleEl ? JSON.parse(bundleEl.textContent) : {};
-            template = (bundle.errors || {}).server_error_retry || "";
-        } catch (_) { template = ""; }
-        if (!template) template = "Server error (%{status})";
-        return template.replace("%{status}", String(status || ""));
-    }
-
     // Story 19-1 (Rule #21) — a trigger that left the page with what an
     // answer removed (e.g. a deleted tree row) hands focus to the element its
     // `data-modal-focus-fallback` selector names (read on the detached
@@ -353,7 +340,10 @@
     // must not close the modal.
     document.body.addEventListener("htmx:afterRequest", function (evt) {
         var detail = evt.detail || {};
-        var isFailed = detail.failed || detail.successful === false;
+        // Story 22-9 (#710 item 2): a network error, a timeout or an abort
+        // reaches here with `detail.error` and neither `failed` nor
+        // `successful` — a failure too, never a close.
+        var isFailed = detail.failed || detail.successful === false || !!detail.error;
 
         // Path A: modal still open AND request originated from our Confirm.
         if (originatesFromConfirm(detail.elt)) {
@@ -370,14 +360,18 @@
                 if (xhr.getResponseHeader && xhr.getResponseHeader("HX-Retarget")) return;
                 var region = state.dialog.querySelector("[data-modal-error]");
                 if (!region) return;
-                var body = xhr.responseText || "";
-                if (body.trim() !== "") {
-                    region.innerHTML = body;
+                // Story 22-9 (#710 item 1) — the body is shown only when it
+                // is exactly one `.feedback-entry` (what the server answers);
+                // anything else (a reverse proxy's 502 page, plain text, an
+                // empty body, no answer at all) gets the localized generic
+                // line, inside the modal where the user is looking
+                // (mybibli.js adds nothing behind it).
+                var entry = window.mybibliFeedback.entryOf(xhr.responseText);
+                region.textContent = "";
+                if (entry) {
+                    region.appendChild(entry);
                 } else {
-                    // Story 19-1 — an empty body (e.g. a proxy's 502): the
-                    // localized generic line, inside the modal where the user
-                    // is looking (mybibli.js adds nothing behind it).
-                    region.textContent = genericErrorText(xhr.status);
+                    region.textContent = window.mybibliFeedback.genericErrorText(xhr.status);
                 }
                 region.classList.remove("hidden");
                 return;
