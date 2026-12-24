@@ -434,9 +434,9 @@ test.describe("Location Hierarchy CRUD (Story 2-1)", () => {
     await expect(page.locator("#feedback-list")).not.toContainText(/Server error|Erreur serveur|Bad Gateway/i);
     await page.unroute("**/locations/*");
 
-    // Review pass 1: an entry that kept its `HX-Retarget` (the maintenance
-    // 503, answered outside the retarget guard) is read in the modal too —
-    // it used to leave the modal open with no message.
+    // Review pass 1 (defensive): an error entry that kept its `HX-Retarget`
+    // (what a layer outside the retarget guard could answer) is read in the
+    // modal too — it used to leave the modal open with no message.
     await page.route("**/locations/*", (route) =>
       route.request().method() === "DELETE"
         ? route.fulfill({

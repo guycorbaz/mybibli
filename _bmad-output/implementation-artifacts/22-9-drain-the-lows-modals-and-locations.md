@@ -69,7 +69,7 @@ D12, D13 and the copy were approved with the epic. Edge cases settled during dev
 ### Pass 1 — 2026-12-24 (Blind Hunter, Edge Case Hunter, Acceptance Auditor)
 
 Fixed:
-- [Medium] A failed Confirm whose answer kept its `HX-Retarget` (the maintenance 503, answered outside the retarget guard) left the modal open with no message → Path A shows it like any other answer (one entry, else the generic line); E2E case.
+- [Medium → defensive, see pass 2] A failed Confirm whose answer kept its `HX-Retarget` would leave the modal open with no message → Path A shows it like any other answer (one entry, else the generic line); E2E case.
 - [Medium] Path B (modal closed mid-request) still inserted a foreign body raw into `#feedback-list` → same positive shape (`entryOf`); `mybibli.js` writes the generic line for the rest.
 - [Medium] The doc comment of `catalog_contributors.rs` claimed every message of the file in the request locale; the refusals `ContributorService` builds still read the instance language → comment corrected; the wider sweep (also `models/location.rs::get_version`, the "Dismiss" names of `scan-field.js` / `session-timeout.js`) is issue #800 (D12 scopes item 3 to the calls listed).
 - [Medium, D-22-9-1] On a network error the modal stays above the connection-lost overlay → recorded in D-22-9-1 for the lead (D12 decided the modal stays open).
@@ -79,3 +79,7 @@ Fixed:
 - [Process] The closing comments on #710 and #781 are posted before the merge.
 
 Accepted (Low): `window.mybibliFeedback` is not guarded (one layout loads both scripts); dismissing the entry shown in the modal leaves the empty alert region until the next submit; the generic line is the only copy for a failed restore / cover-repair Confirm; a navigation aborting a Confirm flashes the line; server-built entries keep `aria-label="Dismiss"` (#701); `location.cycle_detected_parent` also answers a location chosen as its own parent and a chain deeper than the limit (approved copy); the organisational count is read without a lock (accepted in the code since 21-x); call-site locale tests are at helper level; no E2E reads the JS dismiss name nor the new `feedback.lcode_not_found` (unit and router tests do); a `data-modal-lock-while-busy` modal whose request never reaches `afterRequest` stays locked (pre-existing).
+
+### Pass 2 — 2026-12-24
+
+No Medium or High finding. Fixed (Low): the retarget case is defensive only — the maintenance layer already answers a modal Confirm without `HX-Retarget`, no layer sends one today (comments and the E2E comment reworded); a failed Confirm with no `xhr` gets the generic line too. Recorded as issue #802 (P3, pre-existing): under htmx 2 Path B never runs — an error answering a Confirm whose modal was closed meanwhile is shown nowhere — and `lastConfirmFromOurSlot` is not reset after a failure; the Path B comment says so. Accepted (Low): the two locations of the modal-error cases keep fixed L-codes and are not deleted (the spec's convention; the DELETE is mocked).
