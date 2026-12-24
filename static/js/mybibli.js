@@ -454,14 +454,16 @@
     }
 
     // Series form: type=closed reveals the total-count field. Pre-CSP this
-    // was an inline `onchange="...style.display=..."`.
+    // was an inline `onchange="...style.display=..."`. Delegated (story
+    // 22-7): the same fields also arrive in the title page's "New series"
+    // modal, swapped in after load.
     function initSeriesTypeToggle() {
-        var sel = document.getElementById("series-type");
-        var grp = document.getElementById("total-count-group");
-        var totalInput = document.getElementById("series-total");
-        if (!sel || !grp || sel.dataset.wired === "true") return;
-        sel.dataset.wired = "true";
-        sel.addEventListener("change", function () {
+        document.body.addEventListener("change", function (e) {
+            var sel = e.target;
+            if (!sel || sel.id !== "series-type") return;
+            var grp = document.getElementById("total-count-group");
+            var totalInput = document.getElementById("series-total");
+            if (!grp) return;
             var isClosed = sel.value === "closed";
             grp.classList.toggle("hidden", !isClosed);
             if (!isClosed && totalInput) totalInput.value = "";

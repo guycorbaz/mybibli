@@ -12,6 +12,16 @@
 //          data-label-count-one="1 series found"
 //          data-label-count-other="%{count} series found"
 //          data-autocomplete-required-error="<id of the hint>">       (optional)
+// Story 22-7 (#789 part 2, D8) — with
+//          data-label-create="Create series “%{name}”"
+//          data-autocomplete-create-url="/title/1/series/create"
+//          data-autocomplete-created-event="series-created"
+//          data-autocomplete-created-focus="<id of the next field>"
+// the list ends with a "create" option when no listed name equals the
+// typed text (case and accents ignored, as the server's duplicate rule).
+// Choosing it opens the creation modal in #modal-slot (GET the URL with
+// `?name=`); the server's `series-created` event ({id, name}) fills the
+// field, and the focus moves on to the next field once the modal closed.
 // With a required-error hint, submitting the form while no name was
 // chosen from the list (the hidden id is empty) posts nothing: the hint
 // shows under the field, the field is marked invalid and keeps the focus.
@@ -120,7 +130,60 @@
             }
         }
 
+        var createLabel = input.dataset.labelCreate;
+        var createUrl = input.dataset.autocompleteCreateUrl;
+        var canCreate = !!(createLabel && createUrl && window.htmx);
+
+        // The root collation where the browser has one ("und" may fall
+        // back to its default locale; base strength is the same for
+        // en/fr/de/it): case and accents ignored, as the server's
+        // utf8mb4_unicode_ci duplicate rule does. A mismatch only adds or
+        // hides the create option; the server still refuses a duplicate.
+        var collator = window.Intl && Intl.Collator
+            ? new Intl.Collator("und", { sensitivity: "base" })
+            : null;
+        function sameName(a, b) {
+            a = a.trim();
+            b = b.trim();
+            return collator ? collator.compare(a, b) === 0 : a.toLowerCase() === b.toLowerCase();
+        }
+
+        // Opens the creation modal; the field is its trigger, so Cancel and
+        // Escape give the focus back here (modal.js, Rule #21).
+        function openCreate(name) {
+            cancel();
+            hide();
+            announce("");
+            var pressed = document.querySelectorAll('[data-modal-trigger][data-pressed="true"]');
+            Array.prototype.forEach.call(pressed, function (el) { el.removeAttribute("data-pressed"); });
+            input.setAttribute("data-modal-trigger", "");
+            input.setAttribute("data-pressed", "true");
+            // modal.js reads the trigger once, when the dialog lands, and
+            // keeps it; the field is a trigger for this opening only, so a
+            // later modal of the page never takes it for its own.
+            function untrigger() {
+                input.removeAttribute("data-modal-trigger");
+                input.removeAttribute("data-pressed");
+            }
+            var request = window.htmx.ajax("GET", createUrl + "?name=" + encodeURIComponent(name), {
+                // Its own source: a request on body (the session keepalive)
+                // would queue this one and resolve the promise at once.
+                source: input,
+                target: "#modal-slot",
+                swap: "innerHTML",
+            });
+            // After the swap's microtasks (modal.js opens the dialog from a
+            // MutationObserver), never before.
+            function later() { setTimeout(untrigger, 0); }
+            if (request && request.then) request.then(later, later);
+            else later();
+        }
+
         function choose(item) {
+            if (item.hasAttribute("data-autocomplete-create")) {
+                openCreate(item.getAttribute("data-autocomplete-create"));
+                return;
+            }
             cancel();
             input.value = item.textContent;
             if (hidden) hidden.value = item.getAttribute("data-autocomplete-id") || "";
@@ -135,7 +198,10 @@
 
         function render(items, query) {
             listbox.innerHTML = "";
-            if (!items.length) {
+            var offerCreate = canCreate && !items.some(function (entry) {
+                return sameName(String(entry.name), query);
+            });
+            if (!items.length && !offerCreate) {
                 hide();
                 announce(fill(input.dataset.labelNone, "q", query));
                 return;
@@ -151,8 +217,23 @@
                 opt.addEventListener("click", function () { choose(opt); });
                 listbox.appendChild(opt);
             });
+            if (offerCreate) {
+                var create = document.createElement("div");
+                create.id = listbox.id + "-option-create";
+                create.setAttribute("role", "option");
+                create.setAttribute("aria-selected", "false");
+                create.setAttribute("data-autocomplete-create", query);
+                create.className = OPTION_CLASS + " italic border-t border-stone-200 dark:border-stone-700";
+                create.textContent = fill(createLabel, "name", query);
+                create.addEventListener("click", function () { choose(create); });
+                listbox.appendChild(create);
+            }
             listbox.classList.remove("hidden");
             input.setAttribute("aria-expanded", "true");
+            if (!items.length) {
+                announce(fill(input.dataset.labelNone, "q", query));
+                return;
+            }
             announce(items.length === 1
                 ? (input.dataset.labelCountOne || "")
                 : fill(input.dataset.labelCountOther, "count", String(items.length)));
@@ -221,6 +302,28 @@
                 choose(active);
             }
         });
+
+        var createdEvent = input.dataset.autocompleteCreatedEvent;
+        if (createdEvent) {
+            document.body.addEventListener(createdEvent, function onCreated(e) {
+                if (!document.contains(input)) {
+                    document.body.removeEventListener(createdEvent, onCreated);
+                    return;
+                }
+                var detail = (e && e.detail) || {};
+                if (detail.id === undefined || detail.id === null) return;
+                cancel();
+                hide();
+                input.value = String(detail.name || "");
+                if (hidden) hidden.value = String(detail.id);
+                showRequiredError(false);
+                announce("");
+                // The modal closes right after (modal-close), restoring the
+                // focus to this field; the next field takes it then.
+                var next = byId(input.dataset.autocompleteCreatedFocus);
+                if (next) setTimeout(function () { next.focus(); }, 0);
+            });
+        }
 
         if (requiredError && hidden && input.form) {
             input.form.addEventListener("submit", function (e) {

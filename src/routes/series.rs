@@ -414,29 +414,88 @@ pub struct SeriesFormTemplate {
     pub is_edit: bool,
     pub create_title: String,
     pub edit_title: String,
+    pub save_label: String,
+    pub cancel_label: String,
+    pub back_label: String,
+    pub series_id: u64,
+    pub version: i32,
+    /// The fields, shared with the title page's "New series" modal
+    /// (story 22-7, `components/series_fields.html`).
+    pub fields: SeriesFields,
+    /// Story 21-3 (D5) — the message above the form (a version conflict),
+    /// plain text, escaped by Askama.
+    pub form_error: Option<String>,
+}
+
+/// The series form fields — labels, values, refusals, focus — as
+/// `components/series_fields.html` reads them (`fields.*`). Built by
+/// [`series_fields`] for the Series page form and the title page's
+/// "New series" modal (story 22-7).
+pub struct SeriesFields {
     pub name_label: String,
     pub description_label: String,
     pub type_label: String,
     pub type_open_label: String,
     pub type_closed_label: String,
     pub total_label: String,
-    pub save_label: String,
-    pub cancel_label: String,
-    pub back_label: String,
-    pub series_id: u64,
-    pub version: i32,
+    pub series_type_help: crate::utils::TooltipData,
     pub name_value: String,
     pub description_value: String,
     pub type_value: String,
     pub total_value: String,
-    pub series_type_help: crate::utils::TooltipData,
     /// Story 20-3 (AC3) — the refusal under the name / total field,
     /// already HTML-escaped by the handler.
     pub name_error_html: Option<String>,
     pub total_error_html: Option<String>,
-    /// Story 21-3 (D5) — the message above the form (a version conflict),
-    /// plain text, escaped by Askama.
-    pub form_error: Option<String>,
+    /// Story 22-7 — the focus attribute of the name / total field (see
+    /// [`focus_attrs`]).
+    pub name_focus_attr: &'static str,
+    pub total_focus_attr: &'static str,
+}
+
+/// Story 22-7 — the series fields alone, rendered into the modal macro's
+/// `inner_form_html`.
+#[derive(Template)]
+#[template(path = "fragments/series_fields_fragment.html")]
+pub struct SeriesFieldsFragment {
+    pub fields: SeriesFields,
+}
+
+/// The fields of `form` in `loc`; `focus_attr` goes on the refused field,
+/// or on the name when `name_by_default` (see [`focus_attrs`]).
+pub(crate) fn series_fields(
+    loc: &str,
+    form: SeriesFormState,
+    focus_attr: &'static str,
+    name_by_default: bool,
+) -> SeriesFields {
+    let (name_focus_attr, total_focus_attr) = focus_attrs(
+        form.name_error_html.is_some(),
+        form.total_error_html.is_some(),
+        name_by_default,
+        focus_attr,
+    );
+    SeriesFields {
+        name_label: rust_i18n::t!("series.name", locale = loc).to_string(),
+        description_label: rust_i18n::t!("series.description", locale = loc).to_string(),
+        type_label: rust_i18n::t!("series.type", locale = loc).to_string(),
+        type_open_label: rust_i18n::t!("series.type_open", locale = loc).to_string(),
+        type_closed_label: rust_i18n::t!("series.type_closed", locale = loc).to_string(),
+        total_label: rust_i18n::t!("series.total_count", locale = loc).to_string(),
+        series_type_help: crate::utils::TooltipData::with_icon(
+            "tip-series-type",
+            &rust_i18n::t!("help.series.type_summary", locale = loc),
+            &rust_i18n::t!("help.series.type_text", locale = loc),
+        ),
+        name_value: form.name,
+        description_value: form.description,
+        type_value: form.series_type.unwrap_or(SeriesType::Open).to_string(),
+        total_value: form.total.map(|n| n.to_string()).unwrap_or_default(),
+        name_error_html: form.name_error_html,
+        total_error_html: form.total_error_html,
+        name_focus_attr,
+        total_focus_attr,
+    }
 }
 
 /// Story 20-3 — what the series form shows: the stored values (GET) or
@@ -472,7 +531,7 @@ impl SeriesFormState {
 
     /// The refusal `err` placed under its field (escaped); `false` when
     /// it belongs to no field (`SeriesFormError::App`).
-    fn place(&mut self, err: &SeriesFormError, loc: &str) -> bool {
+    pub(crate) fn place(&mut self, err: &SeriesFormError, loc: &str) -> bool {
         let Some(message) = err.localized(loc) else {
             return false;
         };
@@ -496,35 +555,25 @@ impl SeriesFormState {
     }
 }
 
-fn form_template_labels(base: crate::utils::BaseContextFields, loc: &str) -> SeriesFormTemplate {
-    SeriesFormTemplate {
-        base,
-        is_edit: false,
-        create_title: rust_i18n::t!("series.add", locale = loc).to_string(),
-        edit_title: rust_i18n::t!("series.edit", locale = loc).to_string(),
-        name_label: rust_i18n::t!("series.name", locale = loc).to_string(),
-        description_label: rust_i18n::t!("series.description", locale = loc).to_string(),
-        type_label: rust_i18n::t!("series.type", locale = loc).to_string(),
-        type_open_label: rust_i18n::t!("series.type_open", locale = loc).to_string(),
-        type_closed_label: rust_i18n::t!("series.type_closed", locale = loc).to_string(),
-        total_label: rust_i18n::t!("series.total_count", locale = loc).to_string(),
-        save_label: rust_i18n::t!("series.save", locale = loc).to_string(),
-        cancel_label: rust_i18n::t!("series.cancel", locale = loc).to_string(),
-        back_label: rust_i18n::t!("series.back_to_list", locale = loc).to_string(),
-        series_id: 0,
-        version: 0,
-        name_value: String::new(),
-        description_value: String::new(),
-        type_value: "open".to_string(),
-        total_value: String::new(),
-        series_type_help: crate::utils::TooltipData::with_icon(
-            "tip-series-type",
-            &rust_i18n::t!("help.series.type_summary", locale = loc),
-            &rust_i18n::t!("help.series.type_text", locale = loc),
-        ),
-        name_error_html: None,
-        total_error_html: None,
-        form_error: None,
+/// Story 22-7 — which series field gets `attr` (`autofocus` on the
+/// Series page, `data-modal-default-focus` in the title page's modal):
+/// the refused field — the name first —, else the name when
+/// `name_by_default` (the modal opens on it), else none. Returns
+/// `(name, total)` (pure, unit tested).
+pub fn focus_attrs(
+    name_refused: bool,
+    total_refused: bool,
+    name_by_default: bool,
+    attr: &'static str,
+) -> (&'static str, &'static str) {
+    if name_refused {
+        (attr, "")
+    } else if total_refused {
+        ("", attr)
+    } else if name_by_default {
+        (attr, "")
+    } else {
+        ("", "")
     }
 }
 
@@ -551,18 +600,19 @@ fn series_form_template(
     loc: &str,
     form: SeriesFormState,
 ) -> SeriesFormTemplate {
-    let mut template = form_template_labels(base, loc);
-    template.is_edit = form.series_id.is_some();
-    template.series_id = form.series_id.unwrap_or(0);
-    template.version = form.version;
-    template.name_value = form.name;
-    template.description_value = form.description;
-    template.type_value = form.series_type.unwrap_or(SeriesType::Open).to_string();
-    template.total_value = form.total.map(|n| n.to_string()).unwrap_or_default();
-    template.name_error_html = form.name_error_html;
-    template.total_error_html = form.total_error_html;
-    template.form_error = form.form_error;
-    template
+    SeriesFormTemplate {
+        base,
+        is_edit: form.series_id.is_some(),
+        create_title: rust_i18n::t!("series.add", locale = loc).to_string(),
+        edit_title: rust_i18n::t!("series.edit", locale = loc).to_string(),
+        save_label: rust_i18n::t!("series.save", locale = loc).to_string(),
+        cancel_label: rust_i18n::t!("series.cancel", locale = loc).to_string(),
+        back_label: rust_i18n::t!("series.back_to_list", locale = loc).to_string(),
+        series_id: form.series_id.unwrap_or(0),
+        version: form.version,
+        form_error: form.form_error.clone(),
+        fields: series_fields(loc, form, "autofocus", false),
+    }
 }
 
 /// Story 20-3 (AC3) — the answer to a refused submit: the form again at
@@ -1134,5 +1184,16 @@ mod tests {
     fn deserialize_optional_f64_accepts_comma_decimal() {
         let h: F64Holder = serde_urlencoded::from_str("v=12%2C50").unwrap();
         assert_eq!(h.v, Some(12.5));
+    }
+
+    /// Story 22-7 — the refused field takes the focus attribute, the name
+    /// first; otherwise the name only when the caller asks (the modal).
+    #[test]
+    fn focus_attrs_follow_the_refusal_then_the_default() {
+        let a = "data-modal-default-focus";
+        assert_eq!(focus_attrs(true, true, false, a), (a, ""));
+        assert_eq!(focus_attrs(false, true, true, a), ("", a));
+        assert_eq!(focus_attrs(false, false, true, a), (a, ""));
+        assert_eq!(focus_attrs(false, false, false, a), ("", ""));
     }
 }

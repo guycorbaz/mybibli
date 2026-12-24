@@ -276,7 +276,6 @@
                 {% endif %}
 
                 {% if base.role == "librarian" || base.role == "admin" %}
-                {% if has_series %}
                 <form method="POST" action="/title/{{ title.id }}/series" class="mt-3 flex items-end gap-2 flex-wrap">
                     <input type="hidden" name="_csrf_token" value="{{ base.csrf_token|e }}">
                     {# Story 22-6 (#789, D7): a combobox fed by GET /series/search
@@ -295,6 +294,10 @@
                                data-label-none="{{ label_search_none }}"
                                data-label-count-one="{{ label_search_count_one }}"
                                data-label-count-other="{{ label_search_count_other }}"
+                               data-label-create="{{ label_search_create }}"
+                               data-autocomplete-create-url="/title/{{ title.id }}/series/create"
+                               data-autocomplete-created-event="series-created"
+                               data-autocomplete-created-focus="assign-position"
                                class="mt-1 w-64 rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-700 dark:text-stone-100 text-sm">
                         <div id="assign-series-listbox" role="listbox" aria-label="{{ label_series }}"
                              class="hidden absolute z-10 w-64 mt-1 bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-600 rounded-md shadow-lg max-h-60 overflow-y-auto **:scroll-mt-0!"></div>
@@ -326,7 +329,6 @@
                     <button type="submit" id="assign-series-submit"
                             class="px-3 py-1.5 text-sm font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700">{{ label_assign }}</button>
                 </form>
-                {% endif %}
                 {% endif %}
             </div>
         </div>

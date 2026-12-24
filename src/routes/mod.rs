@@ -65,6 +65,7 @@ pub mod titles;
 pub mod title_cover_upload;
 pub mod title_metadata_confirm;
 pub mod title_series_assign;
+pub mod title_series_create;
 pub mod title_tome;
 pub mod volume_move;
 pub mod wishlist;
@@ -275,6 +276,11 @@ pub fn build_router_with_mcp(state: AppState, mcp_config: crate::mcp::McpConfig)
         .route(
             "/title/{id}/series",
             axum::routing::post(title_series_assign::assign_to_series),
+        )
+        .route(
+            "/title/{id}/series/create",
+            axum::routing::get(title_series_create::create_series_modal)
+                .post(title_series_create::create_series_from_title),
         )
         .route(
             "/title/{id}/series/{assignment_id}/remove",

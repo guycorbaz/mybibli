@@ -166,6 +166,33 @@ impl HtmxResponse {
         self.into_response_with_trigger_header("hx-trigger-after-swap", trigger)
     }
 
+    /// Story 22-7 — like [`Self::into_response_with_hx_trigger_after_swap`],
+    /// with an `HX-Trigger-After-Swap` JSON object naming several events
+    /// and their details. htmx fires them in the object's key order, which
+    /// is `events`' order here (serde_json would sort a map's keys). The
+    /// JSON is written in ASCII (`\uXXXX` escapes): a header is read by
+    /// the browser as Latin-1, so a raw "é" in a detail would arrive
+    /// garbled.
+    pub fn into_response_with_hx_trigger_after_swap_events(
+        self,
+        events: &[(&str, serde_json::Value)],
+    ) -> Response {
+        let header = trigger_events_json(events);
+        let body = self.body();
+        match axum::http::HeaderValue::from_str(&header) {
+            Ok(value) => (
+                [(
+                    axum::http::HeaderName::from_static("hx-trigger-after-swap"),
+                    value,
+                )],
+                Html(body),
+            )
+                .into_response(),
+            // Unreachable: `trigger_events_json` emits printable ASCII only.
+            Err(_) => Html(body).into_response(),
+        }
+    }
+
     fn into_response_with_trigger_header(
         self,
         header: &'static str,
@@ -181,6 +208,43 @@ impl HtmxResponse {
         )
             .into_response()
     }
+}
+
+/// `value` as compact JSON with every non-ASCII or control character
+/// (DEL included, which serde_json leaves raw and a header refuses)
+/// escaped as `\uXXXX` (UTF-16, surrogate pairs above the BMP), so it
+/// travels in an HTTP header unchanged. Outside strings serde_json emits
+/// no control character, so the escapes only ever land inside strings.
+pub fn ascii_json(value: &serde_json::Value) -> String {
+    let raw = value.to_string();
+    let mut out = String::with_capacity(raw.len());
+    for c in raw.chars() {
+        if c.is_ascii() && !c.is_ascii_control() {
+            out.push(c);
+        } else {
+            let mut units = [0u16; 2];
+            for unit in c.encode_utf16(&mut units) {
+                out.push_str(&format!("\\u{unit:04x}"));
+            }
+        }
+    }
+    out
+}
+
+/// `{"<name>": <detail>, …}` in `events`' order, in ASCII (see
+/// [`ascii_json`]).
+pub fn trigger_events_json(events: &[(&str, serde_json::Value)]) -> String {
+    let members: Vec<String> = events
+        .iter()
+        .map(|(name, detail)| {
+            format!(
+                "{}:{}",
+                ascii_json(&serde_json::Value::String((*name).to_string())),
+                ascii_json(detail)
+            )
+        })
+        .collect();
+    format!("{{{}}}", members.join(","))
 }
 
 impl IntoResponse for HtmxResponse {
@@ -262,6 +326,31 @@ pub fn field_refusal_with_link(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ascii_json_escapes_every_non_ascii_character() {
+        let value = serde_json::json!({"series-created": {"id": 7, "name": "Astérix “1” 😀"}});
+        let header = ascii_json(&value);
+        assert!(header.is_ascii(), "{header}");
+        assert!(header.contains("Ast\\u00e9rix \\u201c1\\u201d \\ud83d\\ude00"), "{header}");
+        let del = ascii_json(&serde_json::json!("a\u{7f}b"));
+        assert_eq!(del, "\"a\\u007fb\"");
+        assert!(axum::http::HeaderValue::from_str(&del).is_ok());
+        let back: serde_json::Value = serde_json::from_str(&header).unwrap();
+        assert_eq!(back, value);
+    }
+
+    #[test]
+    fn trigger_events_keep_their_order() {
+        let header = trigger_events_json(&[
+            ("series-created", serde_json::json!({"id": 3, "name": "Zoé"})),
+            ("modal-close", serde_json::Value::Null),
+        ]);
+        assert_eq!(
+            header,
+            "{\"series-created\":{\"id\":3,\"name\":\"Zo\\u00e9\"},\"modal-close\":null}"
+        );
+    }
 
     /// #370 sub-item 4: defensive sanitization on OobUpdate.target.
     /// Server-controlled today (every call site passes a literal), but
