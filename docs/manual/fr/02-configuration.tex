@@ -423,9 +423,10 @@ d'y ranger les titres, et aucun second genre n'apparaît.
         fenêtre de confirmation ne s'ouvre.
   \item \textbf{Si le genre par défaut manque} (aucun n'a
         été enregistré, ou le genre enregistré n'existe plus), mybibli
-        en crée un dès qu'il en a besoin, nommé \emph{Non classé} dans
-        la langue par défaut de l'instance (\emph{Uncategorized} en
-        anglais), et en fait le genre par défaut. La liste
+        prend, dès qu'il en a besoin, le genre nommé \emph{Non classé}
+        dans la langue par défaut de l'instance (\emph{Uncategorized}
+        en anglais) — restauré depuis la corbeille s'il s'y trouve,
+        créé s'il n'existe pas — et en fait le genre par défaut. La liste
         \textbf{Genres} montre donc toujours un badge.
 \end{itemize}
 
@@ -433,13 +434,15 @@ d'y ranger les titres, et aucun second genre n'apparaît.
 antérieure.} La mise à jour enregistre comme genre par défaut le genre
 nommé exactement \emph{Non classé}, le nom que mybibli utilisait
 jusque-là. Si vous aviez renommé ce genre avant la mise à jour, le
-genre par défaut n'est pas celui que vous avez renommé : c'est le
-\emph{Non classé} qu'un scan avait recréé sous les versions précédentes
-ou, s'il n'y en a pas, un genre que mybibli crée comme décrit
-ci-dessus. Ouvrez \textbf{Admin → Données de référence → Genres},
-cliquez sur \textbf{Définir par défaut} sur le genre voulu, puis
-déplacez les titres rangés sous l'autre depuis leur formulaire de
-modification et supprimez-le une fois vide.
+genre par défaut peut ne pas être celui que vous avez renommé : c'est
+le \emph{Non classé} qu'un scan avait recréé sous les versions
+précédentes, s'il existe ; sinon, le genre que mybibli prend ou crée
+comme décrit ci-dessus — le vôtre seulement si vous lui aviez donné ce
+nom-là. Ouvrez \textbf{Admin → Données de référence → Genres} et
+regardez quelle ligne porte le badge \textbf{Par défaut}. Si ce n'est
+pas le genre voulu, cliquez sur \textbf{Définir par défaut} sur le
+bon, puis déplacez les titres rangés sous l'autre depuis leur
+formulaire de modification et supprimez-le une fois vide.
 
 \subsection*{Les données de référence ne sont pas traduites}
 

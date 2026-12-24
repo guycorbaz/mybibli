@@ -79,3 +79,16 @@ Claude Fable 5.2 (claude-fable-5-2)
 - `CLAUDE.md`
 - `_bmad-output/implementation-artifacts/22-11-documentation.md` — new
 - `_bmad-output/implementation-artifacts/sprint-status.yaml` — the `22-11` line
+
+## Senior Developer Review (AI)
+
+### Pass 1 — 2026-12-24 (fact check against the code)
+
+Fixed:
+- [Medium] "After an upgrade": "the default is not the genre you renamed" was false when the renamed genre bears the instance's default name (`DefaultGenreService::recover` adopts a genre already so named) → "may not be", and the reader is told to look at which row carries the badge (EN/FR).
+- [Low] "If the default genre is missing" omitted the adoption (a live namesake taken, a trashed one restored) → said (EN/FR).
+- [Low] Library of Congress: an organisation is never an author when the book has a personal author → said (EN/FR).
+- [Low] One-character sentence: one creates a series, not a name; FR pronoun fixed.
+- [Low] Stale module doc of `library_of_congress.rs` (authors row) → matches `authors_of`.
+
+Accepted (Low): `\ref{sec:default-genre}` prints the enclosing section's number (unnumbered subsection, as `sec:health-watch`); "Titles already in the catalogue are not changed" stays without a re-download clause (the re-download does not rewrite the credited author).

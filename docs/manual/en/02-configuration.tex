@@ -384,22 +384,26 @@ genre: scans keep filing into it, and no second genre appears.
         default first, then delete this one.} The message shows at the
         top of the page; no confirmation window opens.
   \item \textbf{If the default genre is missing} (none was
-        recorded, or the recorded genre no longer exists), mybibli creates
-        one the next time it needs it, named \emph{Uncategorized} in
-        the instance's default language (\emph{Non classé} in French),
-        and makes it the default. The \textbf{Genres} list therefore
+        recorded, or the recorded genre no longer exists), mybibli takes
+        the genre named \emph{Uncategorized} in the instance's default
+        language (\emph{Non classé} in French) the next time it needs
+        one — restored from the Trash if it is there, created if it
+        does not exist — and makes it the default. The \textbf{Genres} list therefore
         always shows one badge.
 \end{itemize}
 
 \textbf{After an upgrade from 1.30.0 or earlier.} The upgrade records
 as default the genre named exactly \emph{Non classé}, the name mybibli
 used until then. If you had renamed that genre before upgrading, the
-default is not the genre you renamed: it is the \emph{Non classé} that a
-scan re-created under the earlier versions or, when there is none, a
-genre mybibli creates as described above. Open \textbf{Admin → Reference
-data → Genres}, click \textbf{Make default} on the genre you want, then
-move the titles filed under the other one from their edit form and
-delete it once it is empty.
+default may not be the genre you renamed: it is the \emph{Non classé}
+that a scan re-created under the earlier versions, if there is one;
+otherwise the genre mybibli takes or creates as described above —
+which is your renamed genre only if you gave it that very name. Open
+\textbf{Admin → Reference data → Genres} and look at which row carries
+the \textbf{Default} badge. If it is not the genre you want, click
+\textbf{Make default} on the right one, then move the titles filed
+under the other one from their edit form and delete it once it is
+empty.
 
 \subsection*{Reference data is not translated}
 
