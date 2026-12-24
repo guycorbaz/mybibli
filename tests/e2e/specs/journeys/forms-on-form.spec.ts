@@ -10,12 +10,13 @@ import { specVcode, vcodeSlot } from "../../helpers/vcode";
  * refusal on the form (Foundation Rule #3): a stale version re-renders the
  * stored values with the conflict above the form, and a second submit from
  * it saves; each location refusal (empty name, invalid type, a parent
- * creating a cycle, organisational with volumes) sits under its field, the
- * typed values kept and the heading on the stored name.
+ * creating a cycle, organisational with volumes — one, then two: story
+ * 22-9, #781) sits under its field, the typed values kept and the heading
+ * on the stored name.
  *
  * Data (Rule #23): spec id "FO"; names prefixed `FO-<slot>-<random>`; the
  * L-codes drawn free in `specLcode` bucket 9, 600–698 and 700–798, disjoint from
- * epic20-smoke's 800–998 (one range per test, `freeLcodePair`); one V-code from the spec's block. The "someone else"
+ * epic20-smoke's 800–998 (one range per test, `freeLcodePair`); two V-codes from the spec's block. The "someone else"
  * edit is made from a second page of the same browser.
  */
 
@@ -25,8 +26,14 @@ const LOCATION_CONFLICT =
   /someone changed this location after you opened the form|quelqu’un a modifié cet emplacement|Jemand hat diesen Standort geändert|qualcuno ha modificato questa ubicazione/;
 const REQUIRED = /This field is required|Ce champ est obligatoire|Dieses Feld ist erforderlich|Questo campo è obbligatorio/;
 const INVALID_TYPE = /Invalid location type|Type d'emplacement invalide|Ungültiger Standorttyp|Tipo di ubicazione non valido/;
-const CYCLE = /circular hierarchy|hiérarchie circulaire|zyklische Hierarchie|gerarchia circolare/;
-const ORGANIZATIONAL = /1 volume\(s\)|1 Exemplar\(e\)|1 esemplare\(i\)/;
+// Story 22-9 (#781, D13) — the approved copy: the cycle refusal says what
+// to choose, the organisational refusal counts the volumes (`_one` / `_other`).
+const CYCLE =
+  /Choose a parent outside it|Choisissez un parent situé en dehors|Wählen Sie einen Ort außerhalb davon|Scegli un livello esterno/;
+const ORGANIZATIONAL_ONE =
+  /^This location cannot become organizational: 1 volume is shelved here\. Move it to another location first\.$|^Cet emplacement ne peut pas devenir organisationnel : 1 volume y est rangé\. Déplacez-le d’abord vers un autre emplacement\.$/;
+const ORGANIZATIONAL_TWO =
+  /^This location cannot become organizational: 2 volumes are shelved here\. Move them to another location first\.$|^Cet emplacement ne peut pas devenir organisationnel : 2 volumes y sont rangés\. Déplacez-les d’abord vers un autre emplacement\.$/;
 const EDIT_LOCATION = /Edit location|Modifier l'emplacement|Standort bearbeiten|Modifica ubicazione/;
 
 function prefix(): string {
@@ -47,6 +54,38 @@ async function locationId(page: Page, code: string): Promise<string> {
   await page.goto(`/scan?code=${code}`);
   await expect(page).toHaveURL(/\/location\/\d+$/);
   return page.url().match(/\/location\/(\d+)$/)![1] as string;
+}
+
+/**
+ * Scan a title of the spec (`isbnSeq`: one title per volume, so the
+ * CR #300 "another copy" confirmation never opens), a new volume `vcode`
+ * on it, then the location `lcode` (named `name`): the volume is shelved
+ * there.
+ */
+async function shelveNewVolume(
+  page: Page,
+  isbnSeq: number,
+  vcode: string,
+  lcode: string,
+  name: string,
+): Promise<void> {
+  await page.goto("/catalog");
+  const scanField = page.locator("#scan-field");
+  await scanField.fill(specIsbn("FO", isbnSeq + vcodeSlot()));
+  await scanField.press("Enter");
+  await expect(page.locator(".feedback-skeleton, .feedback-entry").first()).toBeVisible({
+    timeout: 10000,
+  });
+  await scanField.fill(vcode);
+  await scanField.press("Enter");
+  await expect(page.locator(".feedback-entry").filter({ hasText: vcode }).first()).toBeVisible({
+    timeout: 10000,
+  });
+  await scanField.fill(lcode);
+  await scanField.press("Enter");
+  await expect(
+    page.locator(".feedback-entry").filter({ hasText: vcode }).filter({ hasText: name }).first(),
+  ).toBeVisible({ timeout: 10000 });
 }
 
 /** The field `id` carries its message `#<id>-error`, matching `text`. */
@@ -121,24 +160,7 @@ test.describe("Series and location forms answer on the form (story 21-3)", () =>
     const shelfId = await locationId(page, shelfCode);
 
     // A volume shelved in the room, for the organisational refusal.
-    const vcode = specVcode("FO", 0);
-    await page.goto("/catalog");
-    const scanField = page.locator("#scan-field");
-    await scanField.fill(specIsbn("FO", 100 + vcodeSlot()));
-    await scanField.press("Enter");
-    await expect(page.locator(".feedback-skeleton, .feedback-entry").first()).toBeVisible({
-      timeout: 10000,
-    });
-    await scanField.fill(vcode);
-    await scanField.press("Enter");
-    await expect(page.locator(".feedback-entry").filter({ hasText: vcode }).first()).toBeVisible({
-      timeout: 10000,
-    });
-    await scanField.fill(roomCode);
-    await scanField.press("Enter");
-    await expect(page.locator(".feedback-entry").filter({ hasText: room }).first()).toBeVisible({
-      timeout: 10000,
-    });
+    await shelveNewVolume(page, 100, specVcode("FO", 0), roomCode, room);
 
     const roomId = await locationId(page, roomCode);
     const edit = `/locations/${roomId}/edit`;
@@ -182,9 +204,18 @@ test.describe("Series and location forms answer on the form (story 21-3)", () =>
     await page.goto(edit);
     await page.locator("#edit-organizational").check();
     await page.locator("#edit-location-submit").click();
-    await expectRefusedField(page, "edit-organizational", ORGANIZATIONAL);
+    await expectRefusedField(page, "edit-organizational", ORGANIZATIONAL_ONE);
     await expect(page.locator("#edit-organizational")).toBeChecked();
     await expect(heading).toHaveText(new RegExp(`: ${room}$`));
+
+    // Story 22-9 (#781) — with a second volume here, the message counts
+    // both (the `_other` line).
+    await shelveNewVolume(page, 300, specVcode("FO", 1), roomCode, room);
+    await page.goto(edit);
+    await page.locator("#edit-organizational").check();
+    await page.locator("#edit-location-submit").click();
+    await expectRefusedField(page, "edit-organizational", ORGANIZATIONAL_TWO);
+    await expect(page.locator("#edit-organizational")).toBeChecked();
 
     // Nothing was written.
     await page.goto(edit);

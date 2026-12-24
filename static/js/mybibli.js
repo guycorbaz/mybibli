@@ -210,19 +210,7 @@
             var target = e.detail.target;
             if (target) target.classList.add("htmx-opacity-reset");
 
-            var status = e.detail.xhr ? e.detail.xhr.status : "unknown";
-            // Issue #403 — template comes from the #i18n-bundle data island
-            // (request locale, en/fr/de/it); %{status} substituted here.
-            // Degrades to "" if the island is missing, same contract as
-            // session-timeout.js.
-            var template = "";
-            try {
-                var bundleEl = document.getElementById("i18n-bundle");
-                var bundle = bundleEl ? JSON.parse(bundleEl.textContent) : {};
-                template = (bundle.errors || {}).server_error_retry || "";
-            } catch (err) {
-                template = "";
-            }
+            var status = e.detail.xhr ? e.detail.xhr.status : 0;
             // Story 18-5 (#526) — an AppError answer carries its own
             // localized FeedbackEntry, addressed to #feedback-list; show it
             // instead of the generic line. HTMX keeps treating the
@@ -232,8 +220,9 @@
             if (entry) {
                 injectServerFeedback(entry);
             } else {
-                var message = template.replace("%{status}", String(status));
-                injectErrorFeedback(message);
+                // Issue #403 / story 22-9 — the generic line, from the
+                // #i18n-bundle data island (request locale, en/fr/de/it).
+                injectErrorFeedback(window.mybibliFeedback.genericErrorText(status));
             }
             restoreScanField(e);
         });
@@ -254,14 +243,7 @@
     // and the caller falls back to the generic line.
     function serverFeedbackEntry(xhr) {
         if (!xhr || xhr.getResponseHeader("HX-Retarget") !== "#feedback-list") return null;
-        var body = typeof xhr.responseText === "string" ? xhr.responseText.trim() : "";
-        if (!body) return null;
-        var tpl = document.createElement("template");
-        tpl.innerHTML = body;
-        var content = tpl.content;
-        var el = content.firstElementChild;
-        if (content.childElementCount !== 1 || !el || !el.classList.contains("feedback-entry")) return null;
-        return el;
+        return window.mybibliFeedback.entryOf(xhr.responseText);
     }
 
     function injectServerFeedback(entry) {
@@ -279,9 +261,13 @@
         var html = '<div class="feedback-entry flex items-start gap-3 p-3 rounded-lg border-l-4 border-red-500 bg-red-50 dark:bg-red-950" data-feedback-variant="error" role="status">'
             + '<div class="shrink-0 text-red-500"><svg class="w-5 h-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" /></svg></div>'
             + '<div class="flex-1"><p class="text-sm font-medium text-red-800 dark:text-red-200">' + escaped + '</p></div>'
-            + '<button type="button" class="text-red-400 hover:text-red-600" data-action="dismiss-feedback" aria-label="Dismiss">×</button>'
+            + '<button type="button" class="text-red-400 hover:text-red-600" data-action="dismiss-feedback">×</button>'
             + '</div>';
         list.insertAdjacentHTML("afterbegin", html);
+        // Story 22-9 (#710 item 4) — the dismiss name in the request locale.
+        var dismissName = window.mybibliFeedback.dismissName();
+        var dismiss = list.firstElementChild && list.firstElementChild.querySelector('[data-action="dismiss-feedback"]');
+        if (dismiss && dismissName) dismiss.setAttribute("aria-label", dismissName);
     }
 
     function restoreScanField(e) {

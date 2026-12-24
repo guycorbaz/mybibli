@@ -50,6 +50,60 @@ impl From<sqlx::Error> for LocationEditError {
     }
 }
 
+/// Story 22-9 (#710 item 3) — a refusal of [`LocationService::create_location`]
+/// (and the two it shares with the L-code proposal and the edit), worded
+/// in the request locale by [`Self::into_app_error`]: they used to come
+/// out in the instance language.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LocationCreateRefusal {
+    NameRequired,
+    LcodeInvalid,
+    /// The L-code is held by a live location.
+    LcodeDuplicate,
+    /// The L-code is held by a location in the Trash (#457).
+    LcodeInTrash,
+    /// Every L-code from L0001 to L9999 is taken.
+    LcodeExhausted,
+    /// The chosen parent is gone.
+    ParentNotFound,
+    InvalidNodeType,
+}
+
+impl LocationCreateRefusal {
+    #[cfg(test)]
+    const ALL: [Self; 7] = [
+        Self::NameRequired,
+        Self::LcodeInvalid,
+        Self::LcodeDuplicate,
+        Self::LcodeInTrash,
+        Self::LcodeExhausted,
+        Self::ParentNotFound,
+        Self::InvalidNodeType,
+    ];
+
+    /// The locale key of the message (pure).
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::NameRequired => "validation.required",
+            Self::LcodeInvalid => "location.lcode_invalid",
+            Self::LcodeDuplicate => "location.lcode_duplicate",
+            Self::LcodeInTrash => "location.lcode_in_trash",
+            Self::LcodeExhausted => "location.lcode_exhausted",
+            Self::ParentNotFound => "error.not_found",
+            Self::InvalidNodeType => "location.invalid_node_type",
+        }
+    }
+
+    /// The refusal as the error the route answers, its message in `loc`.
+    pub fn into_app_error(self, loc: &str) -> AppError {
+        let message = rust_i18n::t!(self.key(), locale = loc).to_string();
+        match self {
+            Self::ParentNotFound => AppError::NotFound(message),
+            _ => AppError::BadRequest(message),
+        }
+    }
+}
+
 impl LocationEditError {
     /// The field this refusal is about (pure); `None` for `App`.
     pub fn field(&self) -> Option<LocationField> {
@@ -62,16 +116,22 @@ impl LocationEditError {
         }
     }
 
-    /// The message a librarian reads, in `loc` (copy unchanged since
-    /// before story 21-3); `None` for `App`, which answers as itself.
+    /// The message a librarian reads, in `loc`; `None` for `App`, which
+    /// answers as itself. Story 22-9 (#781, D13): the cycle refusal says
+    /// what to choose instead (its own key — `location.cycle_detected`
+    /// stays for a move action), and the organisational refusal counts
+    /// the volumes with an `_one` / `_other` pair.
     pub fn localized(&self, loc: &str) -> Option<String> {
         use rust_i18n::t;
         let message = match self {
             Self::NameRequired => t!("validation.required", locale = loc),
             Self::InvalidNodeType => t!("location.invalid_node_type", locale = loc),
-            Self::Cycle => t!("location.cycle_detected", locale = loc),
+            Self::Cycle => t!("location.cycle_detected_parent", locale = loc),
+            Self::OrganizationalHasVolumes { count: 1 } => {
+                t!("location.organizational_blocked_has_volumes_one", locale = loc)
+            }
             Self::OrganizationalHasVolumes { count } => t!(
-                "location.organizational_blocked_has_volumes",
+                "location.organizational_blocked_has_volumes_other",
                 locale = loc,
                 count = count
             ),
@@ -160,7 +220,9 @@ impl LocationService {
     /// is what the "restore it, or purge it to free the code" message promises:
     /// purging the row from the Trash genuinely returns the code to the pool,
     /// because this scan then sees the gap.
-    pub async fn get_next_available_lcode(pool: &DbPool) -> Result<String, AppError> {
+    ///
+    /// `loc` is the request locale of the "all codes in use" refusal.
+    pub async fn get_next_available_lcode(pool: &DbPool, loc: &str) -> Result<String, AppError> {
         // Well-formed codes only. A row whose label somehow escaped
         // `validate_lcode` must not shift the numbering.
         let used: Vec<i64> = sqlx::query_scalar(
@@ -187,14 +249,13 @@ impl LocationService {
         }
 
         if candidate > Self::MAX_LCODE {
-            return Err(AppError::BadRequest(
-                rust_i18n::t!("location.lcode_exhausted").to_string(),
-            ));
+            return Err(LocationCreateRefusal::LcodeExhausted.into_app_error(loc));
         }
         Ok(format!("L{candidate:04}"))
     }
 
-    /// Create a new location in the hierarchy.
+    /// Create a new location in the hierarchy. The refusals are built in
+    /// `loc`, the request locale (#710 item 3).
     pub async fn create_location(
         pool: &DbPool,
         name: &str,
@@ -202,18 +263,16 @@ impl LocationService {
         parent_id: Option<u64>,
         label: &str,
         is_organizational: bool,
+        loc: &str,
     ) -> Result<LocationModel, AppError> {
+        use LocationCreateRefusal as Refusal;
         let name = name.trim();
         if name.is_empty() {
-            return Err(AppError::BadRequest(
-                rust_i18n::t!("validation.required").to_string(),
-            ));
+            return Err(Refusal::NameRequired.into_app_error(loc));
         }
 
         if !Self::validate_lcode(label) {
-            return Err(AppError::BadRequest(
-                rust_i18n::t!("location.lcode_invalid").to_string(),
-            ));
+            return Err(Refusal::LcodeInvalid.into_app_error(loc));
         }
 
         // Check L-code uniqueness. #457 — the lookup MUST include soft-deleted
@@ -223,31 +282,27 @@ impl LocationService {
         // error. The two cases need different advice, so they get different
         // messages rather than one vague "already in use".
         if let Some((_, is_deleted)) = LocationModel::find_by_label_any_state(pool, label).await? {
-            let key = if is_deleted {
+            let refusal = if is_deleted {
                 // Recoverable: the operator can restore the location from the
                 // Trash panel, or purge it there to free the code for good.
-                "location.lcode_in_trash"
+                Refusal::LcodeInTrash
             } else {
-                "location.lcode_duplicate"
+                Refusal::LcodeDuplicate
             };
-            return Err(AppError::BadRequest(rust_i18n::t!(key).to_string()));
+            return Err(refusal.into_app_error(loc));
         }
 
         // Validate parent exists if provided
         if let Some(pid) = parent_id
             && LocationModel::find_by_id(pool, pid).await?.is_none()
         {
-            return Err(AppError::NotFound(
-                rust_i18n::t!("error.not_found").to_string(),
-            ));
+            return Err(Refusal::ParentNotFound.into_app_error(loc));
         }
 
         // Validate node_type exists in reference table
         let node_types = LocationModel::find_node_types(pool).await?;
         if !node_types.iter().any(|(_, nt)| nt == node_type) {
-            return Err(AppError::BadRequest(
-                rust_i18n::t!("location.invalid_node_type").to_string(),
-            ));
+            return Err(Refusal::InvalidNodeType.into_app_error(loc));
         }
 
         let location =
@@ -276,6 +331,7 @@ impl LocationService {
         parent_id: Option<u64>,
         is_organizational: bool,
         description: Option<&str>,
+        loc: &str,
     ) -> Result<LocationModel, LocationEditError> {
         let name = name.trim();
         if name.is_empty() {
@@ -291,11 +347,10 @@ impl LocationService {
         // Validate parent exists and detect cycles
         if let Some(pid) = parent_id {
             if LocationModel::find_by_id(pool, pid).await?.is_none() {
-                // The route answers it as the not-found page, in the
-                // request locale.
-                return Err(LocationEditError::App(AppError::NotFound(
-                    rust_i18n::t!("error.not_found").to_string(),
-                )));
+                // The route answers it as the not-found page.
+                return Err(LocationEditError::App(
+                    LocationCreateRefusal::ParentNotFound.into_app_error(loc),
+                ));
             }
             Self::validate_parent_chain(pool, id, pid).await?;
         }
@@ -475,8 +530,126 @@ mod tests {
                 assert!(!text.starts_with("location.") && !text.starts_with("validation."), "{loc}: {text}");
             }
         }
-        assert_eq!(LocationEditError::Cycle.localized("en").unwrap(), "Cannot move: would create a circular hierarchy.");
         assert!(LocationEditError::OrganizationalHasVolumes { count: 3 }.localized("fr").unwrap().contains('3'));
+    }
+
+    // ─── Story 22-9 (#781, D13) — approved copy ────────────────────
+
+    /// The edit form's cycle refusal has its own key and says what to
+    /// choose instead; `location.cycle_detected` is not what it reads.
+    #[test]
+    fn the_cycle_refusal_of_the_edit_form_says_what_to_choose() {
+        let cycle = |loc: &str| LocationEditError::Cycle.localized(loc).unwrap();
+        assert_eq!(
+            cycle("en"),
+            "This parent cannot be chosen: it is inside this location. Choose a parent outside it."
+        );
+        assert_eq!(
+            cycle("fr"),
+            "Ce parent ne peut pas être choisi : il se trouve à l’intérieur de cet emplacement. Choisissez un parent situé en dehors."
+        );
+        assert_eq!(
+            cycle("de"),
+            "Dieser übergeordnete Ort kann nicht gewählt werden: Er liegt innerhalb dieses Standorts. Wählen Sie einen Ort außerhalb davon."
+        );
+        assert_eq!(
+            cycle("it"),
+            "Questo livello superiore non può essere scelto: si trova all’interno di questa ubicazione. Scegli un livello esterno."
+        );
+        for loc in ["en", "fr", "de", "it"] {
+            assert_ne!(cycle(loc), rust_i18n::t!("location.cycle_detected", locale = loc).as_ref(), "{loc}");
+        }
+    }
+
+    /// One volume reads the `_one` line, any other count the `_other` line
+    /// with the count, in each locale.
+    #[test]
+    fn the_organisational_refusal_counts_the_volumes() {
+        let text = |count: u64, loc: &str| {
+            LocationEditError::OrganizationalHasVolumes { count }.localized(loc).unwrap()
+        };
+        assert_eq!(
+            text(1, "en"),
+            "This location cannot become organizational: 1 volume is shelved here. Move it to another location first."
+        );
+        assert_eq!(
+            text(2, "en"),
+            "This location cannot become organizational: 2 volumes are shelved here. Move them to another location first."
+        );
+        assert_eq!(
+            text(1, "fr"),
+            "Cet emplacement ne peut pas devenir organisationnel : 1 volume y est rangé. Déplacez-le d’abord vers un autre emplacement."
+        );
+        assert_eq!(
+            text(12, "fr"),
+            "Cet emplacement ne peut pas devenir organisationnel : 12 volumes y sont rangés. Déplacez-les d’abord vers un autre emplacement."
+        );
+        assert_eq!(
+            text(1, "de"),
+            "Dieser Standort kann nicht organisatorisch werden: Hier steht 1 Exemplar. Stellen Sie es zuerst an einen anderen Standort."
+        );
+        assert_eq!(
+            text(2, "de"),
+            "Dieser Standort kann nicht organisatorisch werden: Hier stehen 2 Exemplare. Stellen Sie sie zuerst an einen anderen Standort."
+        );
+        assert_eq!(
+            text(1, "it"),
+            "Questa ubicazione non può diventare organizzativa: vi è collocato 1 esemplare. Spostalo prima in un’altra ubicazione."
+        );
+        assert_eq!(
+            text(2, "it"),
+            "Questa ubicazione non può diventare organizzativa: vi sono collocati 2 esemplari. Spostali prima in un’altra ubicazione."
+        );
+    }
+
+    #[test]
+    fn the_unknown_lcode_message_says_what_to_do() {
+        let text = |loc: &str| rust_i18n::t!("feedback.lcode_not_found", locale = loc, label = "L0042").to_string();
+        assert_eq!(
+            text("en"),
+            "No location has the label L0042. Check the label, or create the location under Locations first."
+        );
+        assert_eq!(
+            text("fr"),
+            "Aucun emplacement ne porte l’étiquette L0042. Vérifiez l’étiquette, ou créez d’abord l’emplacement sous Emplacements."
+        );
+        assert_eq!(
+            text("de"),
+            "Kein Standort trägt das Etikett L0042. Prüfen Sie das Etikett oder legen Sie den Standort zuerst unter Standorte an."
+        );
+        assert_eq!(
+            text("it"),
+            "Nessuna ubicazione ha l’etichetta L0042. Controlla l’etichetta, oppure crea prima l’ubicazione in Ubicazioni."
+        );
+    }
+
+    // ─── Story 22-9 (#710 item 3) — create refusals, request locale ─
+
+    /// Each create refusal is worded in the locale asked for (never the
+    /// instance language), under its own key, with its own status.
+    #[test]
+    fn create_refusals_follow_the_requested_locale() {
+        for refusal in LocationCreateRefusal::ALL {
+            let message = |loc: &str| match refusal.into_app_error(loc) {
+                AppError::BadRequest(m) => {
+                    assert_ne!(refusal, LocationCreateRefusal::ParentNotFound);
+                    m
+                }
+                AppError::NotFound(m) => {
+                    assert_eq!(refusal, LocationCreateRefusal::ParentNotFound);
+                    m
+                }
+                other => panic!("{refusal:?}: {other:?}"),
+            };
+            for loc in ["en", "fr", "de", "it"] {
+                let text = message(loc);
+                assert_eq!(text, rust_i18n::t!(refusal.key(), locale = loc).as_ref(), "{refusal:?} {loc}");
+                assert_ne!(text, refusal.key(), "{refusal:?} {loc}: a raw key");
+            }
+            assert_ne!(message("en"), message("fr"), "{refusal:?}");
+            assert_ne!(message("en"), message("de"), "{refusal:?}");
+            assert_ne!(message("en"), message("it"), "{refusal:?}");
+        }
     }
 
     // ─── Story 20-4 — description check ────────────────────────────
@@ -592,7 +765,7 @@ mod tests {
     async fn next_lcode_skips_codes_held_by_soft_deleted_rows(pool: sqlx::MySqlPool) {
         seed_location(&pool, "Shelf A", "L0001", true).await;
 
-        let next = LocationService::get_next_available_lcode(&pool).await.unwrap();
+        let next = LocationService::get_next_available_lcode(&pool, "en").await.unwrap();
         assert_ne!(
             next, "L0001",
             "the proposal must not return a code a deleted row still holds"
@@ -608,7 +781,7 @@ mod tests {
         seed_location(&pool, "Shelf A", "L0001", false).await;
         seed_location(&pool, "Shelf B", "L0002", false).await;
         assert_eq!(
-            LocationService::get_next_available_lcode(&pool).await.unwrap(),
+            LocationService::get_next_available_lcode(&pool, "en").await.unwrap(),
             "L0003"
         );
 
@@ -618,7 +791,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(
-            LocationService::get_next_available_lcode(&pool).await.unwrap(),
+            LocationService::get_next_available_lcode(&pool, "en").await.unwrap(),
             "L0003",
             "a delete must not make the proposal reuse the freed code"
         );
@@ -631,7 +804,7 @@ mod tests {
     async fn a_high_code_does_not_exhaust_the_space(pool: sqlx::MySqlPool) {
         seed_location(&pool, "Top", "L9998", false).await;
 
-        let next = LocationService::get_next_available_lcode(&pool).await.unwrap();
+        let next = LocationService::get_next_available_lcode(&pool, "en").await.unwrap();
         assert_eq!(
             next, "L0001",
             "the proposal must fill from the bottom, not stall at the top"
@@ -651,7 +824,7 @@ mod tests {
         // L0003 is the lowest genuinely free code: L0002 is still held by the
         // trashed row and must not be proposed.
         assert_eq!(
-            LocationService::get_next_available_lcode(&pool).await.unwrap(),
+            LocationService::get_next_available_lcode(&pool, "en").await.unwrap(),
             "L0003"
         );
 
@@ -661,7 +834,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(
-            LocationService::get_next_available_lcode(&pool).await.unwrap(),
+            LocationService::get_next_available_lcode(&pool, "en").await.unwrap(),
             "L0002",
             "a purge must genuinely free the code, as the error message promises"
         );
@@ -681,15 +854,16 @@ mod tests {
         .await
         .unwrap();
 
-        let err = LocationService::create_location(&pool, "New shelf", &nt, None, "L0007", false)
+        // Story 22-9 (#710 item 3): asked in French, answered in French
+        // (the instance language is English here).
+        let err = LocationService::create_location(&pool, "New shelf", &nt, None, "L0007", false, "fr")
             .await
             .expect_err("creating with a trashed L-code must fail");
 
         match err {
             AppError::BadRequest(msg) => {
                 assert!(
-                    msg.to_lowercase().contains("trash")
-                        || msg.to_lowercase().contains("corbeille"),
+                    msg.to_lowercase().contains("corbeille"),
                     "the message must name the Trash so the operator knows the way out, got: {msg}"
                 );
             }
@@ -709,7 +883,7 @@ mod tests {
         .await
         .unwrap();
 
-        let err = LocationService::create_location(&pool, "Another", &nt, None, "L0008", false)
+        let err = LocationService::create_location(&pool, "Another", &nt, None, "L0008", false, "en")
             .await
             .expect_err("creating with a live L-code must fail");
 

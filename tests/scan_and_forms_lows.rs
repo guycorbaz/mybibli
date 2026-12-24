@@ -111,7 +111,7 @@ async fn the_catalog_scan_answers_in_the_request_locale(pool: DbPool) {
 
     // An unknown L-code (#661 item 5).
     let (_, body) = scan(&router, &browser, "l0823").await;
-    assert!(body.contains("Emplacement L0823 introuvable"), "French, canonical code: {body}");
+    assert!(body.contains("Aucun emplacement ne porte l’étiquette L0823"), "French, canonical code: {body}");
 
     // An existing title (#661 item 5).
     let isbn = "9782070360246";

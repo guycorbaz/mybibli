@@ -60,7 +60,9 @@
         if (!elt) return;
         // Only react to form elements that target a list inside an Add slot.
         if (elt.tagName !== "FORM") return;
-        var requestSucceeded = !detail.failed && detail.successful !== false;
+        // A network error, a timeout or an abort carries `detail.error`
+        // and neither flag (story 22-9, as modal.js): not a success.
+        var requestSucceeded = !detail.failed && detail.successful !== false && !detail.error;
         if (!requestSucceeded) return;
         // The form lives INSIDE the Add slot div. Walk up to find it.
         var slot = elt.closest('[id$="-add"]');

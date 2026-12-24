@@ -214,19 +214,6 @@
         }
     }
 
-    // The localized "Server error (N) — please try again." line, from the
-    // #i18n-bundle data island (request locale), as mybibli.js builds it.
-    function genericErrorText(status) {
-        var template = "";
-        try {
-            var bundleEl = document.getElementById("i18n-bundle");
-            var bundle = bundleEl ? JSON.parse(bundleEl.textContent) : {};
-            template = (bundle.errors || {}).server_error_retry || "";
-        } catch (_) { template = ""; }
-        if (!template) template = "Server error (%{status})";
-        return template.replace("%{status}", String(status || ""));
-    }
-
     // Story 19-1 (Rule #21) — a trigger that left the page with what an
     // answer removed (e.g. a deleted tree row) hands focus to the element its
     // `data-modal-focus-fallback` selector names (read on the detached
@@ -353,31 +340,39 @@
     // must not close the modal.
     document.body.addEventListener("htmx:afterRequest", function (evt) {
         var detail = evt.detail || {};
-        var isFailed = detail.failed || detail.successful === false;
+        // Story 22-9 (#710 item 2): a network error, a timeout or an abort
+        // reaches here with `detail.error` and neither `failed` nor
+        // `successful` — a failure too, never a close.
+        var isFailed = detail.failed || detail.successful === false || !!detail.error;
 
         // Path A: modal still open AND request originated from our Confirm.
         if (originatesFromConfirm(detail.elt)) {
             if (isFailed) {
                 setBusy(false);
-                // polish-1 AC4.c failed-Confirm path: inject the response body
-                // into data-modal-error. Retarget guard (defensive) — if
-                // HX-Retarget is set on the response, AC4.b middleware didn't
-                // strip it (shouldn't happen for modal Confirms post-Phase 2,
-                // but if a future handler ships an explicit retarget we won't
-                // double-display).
-                var xhr = detail.xhr;
-                if (!xhr) return;
-                if (xhr.getResponseHeader && xhr.getResponseHeader("HX-Retarget")) return;
+                // polish-1 AC4.c failed-Confirm path: show the answer in
+                // data-modal-error. Defensive (story 22-9 review): an
+                // answer that kept its HX-Retarget (no layer sends one to
+                // a modal Confirm today; a future one outside the retarget
+                // guard could) is shown here too — htmx drops an error
+                // body and mybibli.js leaves this request to the modal, so
+                // returning would leave the modal open with no message.
+                // The csrf-rejected 403 never comes here: its trigger
+                // closed the modal first.
+                var xhr = detail.xhr || { responseText: "", status: 0 };
                 var region = state.dialog.querySelector("[data-modal-error]");
                 if (!region) return;
-                var body = xhr.responseText || "";
-                if (body.trim() !== "") {
-                    region.innerHTML = body;
+                // Story 22-9 (#710 item 1) — the body is shown only when it
+                // is exactly one `.feedback-entry` (what the server answers);
+                // anything else (a reverse proxy's 502 page, plain text, an
+                // empty body, no answer at all) gets the localized generic
+                // line, inside the modal where the user is looking
+                // (mybibli.js adds nothing behind it).
+                var entry = window.mybibliFeedback.entryOf(xhr.responseText);
+                region.textContent = "";
+                if (entry) {
+                    region.appendChild(entry);
                 } else {
-                    // Story 19-1 — an empty body (e.g. a proxy's 502): the
-                    // localized generic line, inside the modal where the user
-                    // is looking (mybibli.js adds nothing behind it).
-                    region.textContent = genericErrorText(xhr.status);
+                    region.textContent = window.mybibliFeedback.genericErrorText(xhr.status);
                 }
                 region.classList.remove("hidden");
                 return;
@@ -399,8 +394,14 @@
             var fallbackXhr = detail.xhr;
             if (!fallbackXhr) return;
             var feedbackList = document.getElementById("feedback-list");
-            if (feedbackList && fallbackXhr.responseText) {
-                feedbackList.insertAdjacentHTML("beforeend", fallbackXhr.responseText);
+            // Story 22-9 review: the same positive shape as Path A — a
+            // foreign body (a proxy's page) is never inserted raw. Under
+            // htmx 2 this path is not reached in practice: closing the
+            // modal detaches the Confirm, and the events of a detached
+            // element do not bubble to body (#802).
+            var fallbackEntry = window.mybibliFeedback.entryOf(fallbackXhr.responseText);
+            if (feedbackList && fallbackEntry) {
+                feedbackList.appendChild(fallbackEntry);
             }
         }
     }, false);
