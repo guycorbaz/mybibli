@@ -103,12 +103,33 @@ struct SetupPage {
 #[derive(Template)]
 #[template(path = "components/setup_progress.html")]
 struct ProgressDots {
-    current_step: u8,
-    label_step_1: String,
-    label_step_2: String,
-    label_step_3: String,
-    label_step_4: String,
+    steps: Vec<ProgressStep>,
     aria_progress_label: String,
+}
+
+/// One dot of the progress line: its short label, its state
+/// (`current` / `completed` / `upcoming`) and its accessible name in the
+/// reader's locale (story 22-8, #773).
+struct ProgressStep {
+    label: String,
+    state: &'static str,
+    aria: String,
+}
+
+fn progress_steps(current: u8, lang: &str) -> Vec<ProgressStep> {
+    (1u8..=4)
+        .map(|n| {
+            let label = rust_i18n::t!(format!("setup.step_{n}_short"), locale = lang).to_string();
+            let state = match n.cmp(&current) {
+                std::cmp::Ordering::Equal => "current",
+                std::cmp::Ordering::Less => "completed",
+                std::cmp::Ordering::Greater => "upcoming",
+            };
+            let key = format!("setup.progress_step_{state}");
+            let aria = rust_i18n::t!(key, locale = lang, n = n, label = label.as_str()).to_string();
+            ProgressStep { label, state, aria }
+        })
+        .collect()
 }
 
 #[derive(Template)]
@@ -247,11 +268,7 @@ fn step_title_key(step: SetupStep) -> &'static str {
 
 fn render_progress(step: SetupStep, lang: &'static str) -> Result<String, AppError> {
     ProgressDots {
-        current_step: step.number(),
-        label_step_1: rust_i18n::t!("setup.step_1_short", locale = lang).to_string(),
-        label_step_2: rust_i18n::t!("setup.step_2_short", locale = lang).to_string(),
-        label_step_3: rust_i18n::t!("setup.step_3_short", locale = lang).to_string(),
-        label_step_4: rust_i18n::t!("setup.step_4_short", locale = lang).to_string(),
+        steps: progress_steps(step.number(), lang),
         aria_progress_label: rust_i18n::t!("setup.progress_aria", locale = lang).to_string(),
     }
     .render()
@@ -1106,6 +1123,20 @@ pub async fn complete_submit(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn progress_dots_are_named_in_the_readers_locale() {
+        let fr = progress_steps(2, "fr");
+        let states: Vec<_> = fr.iter().map(|s| s.state).collect();
+        assert_eq!(states, ["completed", "current", "upcoming", "upcoming"]);
+        assert_eq!(fr[1].aria, format!("Étape 2 : {} (en cours)", fr[1].label));
+        let en = progress_steps(1, "en");
+        assert_eq!(en[0].aria, format!("Step 1: {} (current)", en[0].label));
+        assert!(en[0].aria.starts_with("Step 1:"));
+        let html = render_progress(SetupStep::Admin, "de").unwrap();
+        assert!(html.contains("Schritt 1:") && html.contains("(aktuell)"), "{html}");
+        assert!(!html.contains("Step 1"), "{html}");
+    }
 
     #[test]
     fn mask_key_tail_empty_returns_none() {

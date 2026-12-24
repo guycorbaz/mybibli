@@ -33,10 +33,13 @@ MusicBrainz\index{MusicBrainz}  & Audio         & Volunteer music
 metadata; very deep on CDs / LPs. & no \\
 OMDb\index{OMDb}                & Films, series & Free tier; rate-limited. & required \\
 TMDb\index{TMDb}                & Films, series & Free with attribution. & required \\
-BDGest\index{BDGest}            & Comics, BD    & FR-language comic
-catalogue (web-scraped). & no \\
 \bottomrule
 \end{longtable}
+
+These are the eight sources mybibli queries; K10plus among them only
+completes zones (see below). A ninth name, BDGest\index{BDGest}, a French-language comic
+catalogue, is reserved in the code but not implemented: it never
+queries anything, and comics are looked up through the chain above.
 
 The first provider to return a \emph{clean} record wins. ``Clean''
 means: title present, at least one contributor, and a year. Partial

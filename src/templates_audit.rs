@@ -1427,3 +1427,112 @@ fn tailwind_v3_pattern_matches_class_tokens_only() {
     assert!(!re.is_match("let flex_shrink = 0; // flex-shrink: 0 in CSS"));
     assert!(!re.is_match(r#"class="my-bg-opacity-50""#));
 }
+
+/// Story 22-8 (#773) — in a template, an `alt` / `aria-label` / `title` /
+/// `placeholder` value that interpolates something carries no literal word
+/// of its own: a word written in the template is English on every page
+/// (`alt="Cover of {{ title }}"`). The whole text comes from the locale
+/// (`t!()` with a placeholder) — punctuation and separators may stay.
+/// Returns the literal text found outside `{{ }}` / `{% %}` blocks when it
+/// holds a letter and the value holds an interpolation.
+fn literal_word_next_to_interpolation(value: &str) -> Option<String> {
+    let mut outside = String::new();
+    let mut interpolates = false;
+    let mut rest = value;
+    while !rest.is_empty() {
+        if let Some(after) = rest.strip_prefix("{{") {
+            interpolates = true;
+            rest = after.find("}}").map_or("", |end| &after[end + 2..]);
+        } else if let Some(after) = rest.strip_prefix("{%") {
+            rest = after.find("%}").map_or("", |end| &after[end + 2..]);
+        } else {
+            let c = rest.chars().next().unwrap();
+            outside.push(c);
+            rest = &rest[c.len_utf8()..];
+        }
+    }
+    (interpolates && outside.chars().any(char::is_alphabetic)).then(|| outside.trim().to_string())
+}
+
+/// The values of the named attributes in `markup`: `name="…"` preceded by
+/// whitespace, the closing quote searched outside `{{ }}` / `{% %}` blocks
+/// (an expression may hold a quoted string).
+fn named_attribute_values(markup: &str) -> Vec<(usize, &str)> {
+    let mut found = Vec::new();
+    for name in ["alt", "aria-label", "title", "placeholder"] {
+        let needle = format!("{name}=\"");
+        let mut from = 0;
+        while let Some(pos) = markup[from..].find(&needle) {
+            let start = from + pos;
+            from = start + needle.len();
+            let preceded = markup[..start].chars().next_back().is_some_and(char::is_whitespace);
+            if !preceded {
+                continue;
+            }
+            let body = &markup[from..];
+            let mut i = 0;
+            let mut end = None;
+            while i < body.len() {
+                let tail = &body[i..];
+                if tail.starts_with("{{") {
+                    i += tail.find("}}").map_or(tail.len(), |e| e + 2);
+                } else if tail.starts_with("{%") {
+                    i += tail.find("%}").map_or(tail.len(), |e| e + 2);
+                } else if tail.starts_with('"') {
+                    end = Some(i);
+                    break;
+                } else {
+                    i += tail.chars().next().unwrap().len_utf8();
+                }
+            }
+            if let Some(end) = end {
+                let line = markup[..start].matches('\n').count() + 1;
+                found.push((line, &body[..end]));
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn no_literal_word_next_to_an_interpolation_in_named_attributes() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut violations = Vec::new();
+    visit(&root.join("templates"), &mut |path| {
+        if path.extension().and_then(|e| e.to_str()) != Some("html") {
+            return;
+        }
+        let Ok(raw) = fs::read_to_string(path) else { return };
+        let markup = strip_html_comments(&raw);
+        let rel = path.strip_prefix(&root).unwrap_or(path).to_string_lossy().to_string();
+        for (line, value) in named_attribute_values(&markup) {
+            if let Some(word) = literal_word_next_to_interpolation(value) {
+                violations.push(format!("  {rel}:{line}: `{word}` in \"{value}\""));
+            }
+        }
+    });
+    assert!(
+        violations.is_empty(),
+        "a literal word next to an interpolation in alt / aria-label / title / \
+         placeholder is the same language on every page — build the whole text \
+         with t!() and a placeholder (story 22-8, #773):\n{}",
+        violations.join("\n")
+    );
+}
+
+#[test]
+fn literal_word_next_to_interpolation_reads_the_shapes() {
+    assert_eq!(
+        literal_word_next_to_interpolation("Cover of {{ title_text }}").as_deref(),
+        Some("Cover of")
+    );
+    assert!(literal_word_next_to_interpolation("{{ a }} — {{ b }}").is_none());
+    assert!(literal_word_next_to_interpolation("{{ a }}{% if x %} · {{ b }}{% endif %}").is_none());
+    assert!(literal_word_next_to_interpolation("Main navigation").is_none());
+    assert_eq!(
+        literal_word_next_to_interpolation("{% if x %}Édition {% endif %}{{ y }}").as_deref(),
+        Some("Édition")
+    );
+    let found = named_attribute_values(r#"<img alt="{{ f("x") }} y" data-alt="no"><p title="t">"#);
+    assert_eq!(found, vec![(1, r#"{{ f("x") }} y"#), (1, "t")]);
+}
