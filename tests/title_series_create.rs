@@ -157,3 +157,29 @@ async fn each_refusal_reopens_the_modal_with_the_typed_values(pool: MySqlPool) {
     }
     assert_eq!(live_series_named(&pool, "TSC Taken").await.len(), 1);
 }
+
+/// D8 — the title page offers the series field even when the library has
+/// no live series (the create option is then the way to the first one).
+#[sqlx::test(migrations = "./migrations")]
+async fn the_series_field_shows_without_any_series(pool: MySqlPool) {
+    sqlx::query("UPDATE series SET deleted_at = NOW() WHERE deleted_at IS NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let title_id = sqlx::query(
+        "INSERT INTO titles (title, language, media_type, genre_id) \
+         VALUES ('TSC empty library', 'fr', 'book', (SELECT MIN(id) FROM genres))",
+    )
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id();
+    let (router, browser) = librarian(&pool, "tsc_empty").await;
+    let (status, html) = browser.get(&router, &format!("/title/{title_id}")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(html.contains(r#"id="assign-series""#), "{html}");
+    assert!(
+        html.contains(&format!(r#"data-autocomplete-create-url="/title/{title_id}/series/create""#)),
+        "{html}"
+    );
+}
