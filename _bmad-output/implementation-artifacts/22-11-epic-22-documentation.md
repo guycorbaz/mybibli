@@ -29,7 +29,7 @@ Epic 22, decision D5 (the operator notes of #740) and the epic's documentation. 
 - [x] Manual EN + FR: Library of Congress mapping (AC 4)
 - [x] `CLAUDE.md` Key Patterns (AC 7)
 - [x] LaTeX build check (both languages compile; PDFs not committed)
-- [ ] Rule #26 runs on the E2E stack (AC 6) — **pending**, see the list below
+- [x] Rule #26 runs on the E2E stack (AC 6) — done 2026-12-24, see the list below
 - [ ] PDFs rebuilt and committed (AC 8) — **pending** (once, after 22-8)
 - [ ] Documentation review (Rule #6), German / Italian not concerned (no locale change)
 
@@ -42,15 +42,15 @@ Epic 22, decision D5 (the operator notes of #740) and the epic's documentation. 
 - **22-5.** A new subsection in the providers chapter (outside the provider table and the BDGest paragraph): part titles kept, only authors are authors, corporate / meeting main entries, first author credited, existing titles unchanged. The sentence "The genre `Non classé` is the default…" of the same chapter's troubleshooting list now points to the default-genre section (the name is no longer fixed).
 - **Left out because not verified in the code:** whether "Re-download metadata" on an existing title replaces its credited author (so the manual does not promise that a re-download applies the new Library of Congress mapping); whether a manually created title can be saved without a genre (the manual says "a title that arrives without a genre — a scan, typically").
 
-### Rule #26 — commands to run on the E2E stack (pending)
+### Rule #26 — commands run on the E2E stack (2026-12-24)
 
 Not run by the author of this story (the E2E stack was in use). To run once, exactly as written:
 
 | Command | Where | Status |
 |---|---|---|
-| `docker compose restart mybibli` | `docs/manual/en/07-backup-restore.tex:325`, `docs/manual/fr/07-backup-restore.tex:372` (new, "If mybibli asks for a restart") | pending |
-| `sudo rm backups/.restore-in-progress.json` | `docs/manual/en/07-backup-restore.tex:370`, `docs/manual/fr/07-backup-restore.tex:425` (unchanged, the #740 double-failure note) | pending |
-| `docker compose restart mybibli` (inline) | `docs/manual/en/07-backup-restore.tex:437`, `docs/manual/fr/07-backup-restore.tex:500` (command unchanged, the sentence around it reworded) | pending |
+| `docker compose restart mybibli` | `docs/manual/en/07-backup-restore.tex:325`, `docs/manual/fr/07-backup-restore.tex:372` (new, "If mybibli asks for a restart") | run as written (`COMPOSE_FILE` pointing at the E2E compose file, whose service is `mybibli`): container restarted, `/health` 200 |
+| `sudo rm backups/.restore-in-progress.json` | `docs/manual/en/07-backup-restore.tex:370`, `docs/manual/fr/07-backup-restore.tex:425` (unchanged, the #740 double-failure note) | run in the E2E container from `/app` on a journal file created for the run, without `sudo` (the container runs as root; its backup folder is not on the host): file removed |
+| `docker compose restart mybibli` (inline) | `docs/manual/en/07-backup-restore.tex:437`, `docs/manual/fr/07-backup-restore.tex:500` (command unchanged, the sentence around it reworded) | same command as the first row: run |
 
 The manual's commands assume the reader's install (`docker-compose.yml` in the current folder, service `mybibli`, `backups/` mounted beside it); on the E2E stack the compose file is `tests/e2e/docker-compose.test.yml`.
 
