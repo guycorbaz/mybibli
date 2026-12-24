@@ -27,6 +27,7 @@ The closing release of epic 22. After v1.30.0 the tracker held four first-priori
 
 ## Maintenance
 
+- **Security update: `serde_json` 1.0.157** (was 1.0.154), and `serde` 1.0.230 in place of 1.0.229, which its authors withdrew. Three advisories published on 2026-12-06 (RUSTSEC-2026-0649, -0650, -0659); the most serious: parsing a JSON value from untrusted input can overflow the stack. mybibli reads JSON sent by agents and by metadata providers.
 - **Bug priorities** P1–P4 on every bug-like issue, and Foundation Rule #27: an open P1 is fixed before any new feature.
 - **One combobox** (`static/js/autocomplete.js`, declarative) for the series and contributor fields; `contributor.js` is gone. New endpoint `GET /series/search?q=` (Librarian+).
 - **Audits.** The templates audit refuses a literal word next to an interpolation in a template's `alt`, `aria-label`, `title` or `placeholder`.
