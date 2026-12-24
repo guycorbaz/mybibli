@@ -1,6 +1,6 @@
 # Story 22.5: Library of Congress MARC mapping (closes #504)
 
-Status: review
+Status: done
 
 ## Story
 
@@ -29,7 +29,7 @@ Epic 22, decision D9 (confirmed by the project lead 2026-12-23). Files: `src/met
 - Rule #20: this is provider mapping, not a rewrite of stored data — the part title only appends subfields that are present; the author rule keeps only listed shapes. No production MARC corpus is available locally (the NAS database is out of reach); the fixtures are modelled on real LoC records (Effective Java, the pre-RDA Bomsel record) plus the MARC 21 relator conventions.
 - `full_record_maps_the_descriptive_fields` now expects Joshua Bloch alone (Neal Gafter's 700 carries `$e contributor.`).
 
-## Decisions for the project lead (Rule #25) — open
+## Decisions for the project lead (Rule #25) — approved
 
 The review found that D9's wording ("110/111 $a …, then 710/711 $a") would show sponsors and truncated government names as authors. Implemented in the cautious direction, pending approval:
 
@@ -68,4 +68,4 @@ Fixed (Low): a relator URI with a trailing `/` or `.html`; several terms in one 
 
 Accepted (Low): a closing quote before a part; a literal `code="` inside a subfield's text (shared reader limit); exact duplicate check; author order (D9's order: main entry, author 710/711, 700s).
 
-The story is clean (Rule #6), pending D-22-5-1 / D-22-5-2.
+The story is clean (Rule #6); D-22-5-1 and D-22-5-2 approved by the project lead on 2026-12-24.
