@@ -183,7 +183,7 @@ live in section~\ref{sec:management-labels}. Nothing is printed for
 them, and they never leave the application.
 \end{note}
 
-mybibli prints two kinds of barcode labels:
+mybibli reads two kinds of barcode labels, which you print yourself:
 
 \begin{itemize}
   \item \textbf{V-codes}\index{V-code} — one per
@@ -206,11 +206,13 @@ use for ISBNs at cataloging time. The scanner's prefix
 
 \subsection*{Printing labels}
 
-Open \texttt{/locations} or the relevant volume page and click
-\textbf{Print label}. mybibli renders a printable HTML page with the
-Code-128 barcode and human-readable text. Print on plain paper or
-sticker stock — the encoding is forgiving enough that a low-cost
-inkjet works for V-codes and L-codes alike.
+mybibli does not print labels. Print them with any label or barcode
+software: encode each code (\texttt{V0042}, \texttt{L0007}) in
+Code-128, with the code as human-readable text under the bars. Before
+printing a new sheet, look up the next free number on the Health tab
+of \texttt{/admin}. Plain paper or sticker stock both work — the
+encoding is forgiving enough that a low-cost inkjet works for V-codes
+and L-codes alike.
 
 \begin{tip}
 Print V-code stickers \emph{before} you start cataloging in bulk. A
@@ -243,8 +245,8 @@ The scanner must support the two symbologies mybibli uses:
   \item \textbf{EAN-13}\index{EAN-13} — the 13-digit code on the
         back cover of books, CDs, DVDs, and most consumer products.
         Universally supported.
-  \item \textbf{Code-128}\index{Code-128} — the symbology mybibli
-        uses to encode V-codes and L-codes on the labels it prints
+  \item \textbf{Code-128}\index{Code-128} — the symbology
+        of the V-code and L-code labels you print
         (see section~\ref{sec:labels}). Universally supported.
 \end{itemize}
 

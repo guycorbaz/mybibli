@@ -26,7 +26,7 @@
     <a href="/title/{{ item.id }}" class="title-card-link"
        aria-label="{{ item.title }}{% if let Some(c) = item.primary_contributor %} — {{ c }}{% endif %}">
         <div class="title-card-cover">
-            {% call cover::cover(item.cover_image_url.as_deref().unwrap_or_default(), item.title, item.media_type, "w-full h-full object-cover", "lazy", label_no_cover) %}{% endcall %}
+            {% call cover::cover(item.cover_image_url.as_deref().unwrap_or_default(), item.title, item.media_type, "w-full h-full object-cover", "lazy", label_no_cover, card_lang) %}{% endcall %}
             <div class="title-card-overlay">
                 <img src="/static/icons/{{ item.media_type }}.svg" alt="" class="w-5 h-5 opacity-80">
                 <span class="text-xs">{{ item.volume_count }} {{ volume_short_label }}</span>

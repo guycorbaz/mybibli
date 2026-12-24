@@ -34,10 +34,15 @@ MusicBrainz\index{MusicBrainz}  & Audio          & Métadonnées musicales
 bénévoles ; très complet sur CD / vinyles. & non \\
 OMDb\index{OMDb}                & Films, séries  & Palier gratuit ; quotas. & requise \\
 TMDb\index{TMDb}                & Films, séries  & Gratuit avec attribution. & requise \\
-BDGest\index{BDGest}            & BD, comics     & Catalogue BD
-francophone (web-scraped). & non \\
 \bottomrule
 \end{longtable}
+
+Ce sont les huit sources que mybibli interroge ; K10plus, parmi
+elles, ne fait que compléter des zones (voir plus bas). Un neuvième nom,
+BDGest\index{BDGest}, catalogue BD francophone, n'est pas
+implémenté : il ne trouve aucun titre, et les BD sont recherchées par
+la chaîne ci-dessus. Il figure encore dans l'onglet Santé, dont le
+contrôle de disponibilité toutes les cinq minutes interroge son site.
 
 Le premier fournisseur qui renvoie un enregistrement \emph{propre}
 l'emporte. « Propre » veut dire : titre présent, au moins un

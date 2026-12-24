@@ -59,6 +59,11 @@ test.describe("Story 8-8 — First-launch setup wizard", () => {
     await page.goto("/catalog");
     await expect(page).toHaveURL(/\/setup$/);
 
+    // Story 22-8 (#773): the progress dots are named in the reader's
+    // locale, from one key per state (here English, the `lang` cookie).
+    await expect(page.locator('[aria-current="step"]')).toHaveAttribute("aria-label", /^Step 1: .+ \(current\)$/);
+    await expect(page.locator('nav [role="img"]').nth(1)).toHaveAttribute("aria-label", /^Step 2: .+ \(upcoming\)$/);
+
     // Story 10-5 — axe-clean assertion on the live wizard. Runs before
     // any form fills so the test exercises the as-rendered admin step.
     {

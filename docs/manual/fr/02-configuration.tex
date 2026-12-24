@@ -204,7 +204,7 @@ sont décrites en section~\ref{sec:management-labels}. Rien ne s'imprime
 pour elles, et elles ne sortent jamais de l'application.
 \end{note}
 
-mybibli imprime deux types d'étiquettes à code-barres :
+mybibli lit deux types d'étiquettes à code-barres, que vous imprimez vous-même :
 
 \begin{itemize}
   \item \textbf{Codes V}\index{code V} — un par
@@ -228,10 +228,12 @@ vous utilisez pour les ISBN au moment du catalogage. Le préfixe
 
 \subsection*{Imprimer les étiquettes}
 
-Ouvrez \texttt{/locations} ou la page du volume concerné et cliquez
-\textbf{Imprimer l'étiquette}. mybibli rend une page HTML
-imprimable avec le code-barres Code-128 et le texte lisible. Imprimez
-sur papier ordinaire ou sur planches autocollantes — l'encodage est
+mybibli n'imprime pas d'étiquettes. Imprimez-les avec n'importe quel
+logiciel d'étiquettes ou de codes-barres : encodez chaque code
+(\texttt{V0042}, \texttt{L0007}) en Code-128, avec le code en clair
+sous les barres. Avant d'imprimer une nouvelle planche, relevez le
+prochain numéro libre dans l'onglet Santé de \texttt{/admin}. Papier
+ordinaire ou planches autocollantes conviennent — l'encodage est
 suffisamment robuste pour qu'une imprimante jet d'encre bas de gamme
 suffise pour les codes V comme les codes L.
 
@@ -268,9 +270,9 @@ mybibli utilise :
   \item \textbf{EAN-13}\index{EAN-13} — le code à 13 chiffres au dos
         des livres, CD, DVD et de la plupart des produits grand
         public. Universellement supporté.
-  \item \textbf{Code-128}\index{Code-128} — la symbologie utilisée
-        par mybibli pour encoder les codes V et codes L sur les
-        étiquettes qu'il imprime (voir section~\ref{sec:labels}).
+  \item \textbf{Code-128}\index{Code-128} — la symbologie
+        des étiquettes de codes V et codes L que vous
+        imprimez (voir section~\ref{sec:labels}).
         Universellement supporté.
 \end{itemize}
 

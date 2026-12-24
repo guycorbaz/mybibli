@@ -12,6 +12,7 @@ const COVER_ISBN = "9780201633610"; // Google Books mock — Design Patterns, ha
  */
 const UPLOADED_COVER_BASE = 1000;
 const NO_COVER_BASE = 2000;
+const ALT_TEXT_BASE = 3000;
 /** `cover.no_cover`, the placeholder's accessible name (EN | FR). */
 const NO_COVER = /No cover available|Pas de couverture disponible/;
 
@@ -57,6 +58,31 @@ test.describe("Cover Image Journey", () => {
     await expect
       .poll(() => cover.evaluate((el) => (el as HTMLImageElement).naturalWidth))
       .toBeGreaterThan(0);
+  });
+
+  // Story 22-8 (#773): the cover's alt text is in the reader's language —
+  // anonymous visitors (fresh contexts, no login) read "Cover of …" with
+  // an English browser and "Couverture de …" with a French one.
+  test("the cover's alt text is in the reader's language", async ({ page, browser }) => {
+    const id = await scanTitleWithMetadata(page, specIsbn("CI", ALT_TEXT_BASE + vcodeSlot()));
+    await uploadCoverByHand(page, id);
+    await page.goto(`/title/${id}`);
+    const own = page.locator(`img[src*="/covers/${id}.jpg"]`).first();
+    await expect(own).toHaveAttribute("alt", /^(Cover of|Couverture de) .+/);
+
+    // The context's `locale` sets its Accept-Language (an `extraHTTPHeaders`
+    // value is overridden by the project's locale).
+    for (const [locale, alt] of [["en-US", /^Cover of .+/], ["fr-FR", /^Couverture de .+/]] as const) {
+      const ctx = await browser.newContext({ locale });
+      try {
+        const visitor = await ctx.newPage();
+        await visitor.goto(`/title/${id}`);
+        const cover = visitor.locator(`img[src*="/covers/${id}.jpg"]`).first();
+        await expect(cover).toHaveAttribute("alt", alt);
+      } finally {
+        await ctx.close();
+      }
+    }
   });
 
   test("title without cover shows placeholder SVG", async ({ page }) => {

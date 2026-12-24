@@ -211,6 +211,12 @@ pub fn like_prefix_pattern(query: &str) -> String {
     format!("{}%", like_escape(query))
 }
 
+/// The alt text of a title's cover in the reader's locale
+/// (`cover.alt_text`, story 22-8, #773). Plain text: the template escapes it.
+pub fn cover_alt(lang: &str, title: &str) -> String {
+    rust_i18n::t!("cover.alt_text", locale = lang, title = title).to_string()
+}
+
 /// Escape HTML special characters to prevent XSS.
 pub fn html_escape(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -859,6 +865,14 @@ pub(crate) fn test_base_context(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cover_alt_is_in_the_readers_locale() {
+        assert_eq!(cover_alt("en", "Dune"), "Cover of Dune");
+        assert_eq!(cover_alt("fr", "Dune"), "Couverture de Dune");
+        assert_eq!(cover_alt("de", "Dune"), "Cover von Dune");
+        assert_eq!(cover_alt("it", "Dune"), "Copertina di Dune");
+    }
 
     #[test]
     fn like_prefix_pattern_escapes_metacharacters() {
