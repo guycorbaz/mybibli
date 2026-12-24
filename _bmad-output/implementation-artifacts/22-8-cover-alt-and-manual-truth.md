@@ -51,3 +51,16 @@ so that neither the page nor the manual misleads me.
 - locales/{en,fr,de,it}.yml
 - docs/manual/{en,fr}/02-configuration.tex, 05-metadata-providers.tex, 99-glossary.tex; docs/dockerhub-overview.md
 - tests/e2e/specs/journeys/cover-image.spec.ts, setup-wizard.spec.ts
+
+## Senior Developer Review (AI)
+
+### Pass 1 — 2026-12-24 (adversarial, edge cases, acceptance)
+
+Fixed:
+- [Medium] The manual said mybibli never queries BDGest, while the Health tab lists it and its five-minute reachability check pings its site → EN/FR provider chapter and glossary now say it never finds a title and still shows on the Health tab (D11: no code change).
+- [Low] `cover_alt` took `html_escape`'s doc line → moved back.
+- [Low] AC4's English half accepted either language → two anonymous contexts, `Accept-Language: en` → "Cover of …", `fr` → "Couverture de …".
+- [Low] Audit rule gaps: single-quoted values and `{# #}` comments → both handled, planted cases added.
+- [Low] Scanner symbology wording ("mybibli uses to read") → "the symbology of the V-code and L-code labels you print" (EN/FR).
+
+Accepted (Low): the wizard dot assertions run only in the wizard project (`MYBIBLI_SETUP_E2E=1`, the CI wizard job), the localisation itself is unit-tested; the audit misses `=` with spaces and an attribute glued after a block and reads entities as letters — none present, positive shapes kept simple; the HTMX fragment of the title page renders its cover with `alt=""` (pre-existing, no English shown). German and Italian lines checked.

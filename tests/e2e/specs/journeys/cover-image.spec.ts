@@ -61,8 +61,8 @@ test.describe("Cover Image Journey", () => {
   });
 
   // Story 22-8 (#773): the cover's alt text is in the reader's language —
-  // a French visitor (fresh context, no login, `Accept-Language: fr`) reads
-  // "Couverture de …", the librarian's page "Cover of …" or its French.
+  // anonymous visitors (fresh contexts, no login) read "Cover of …" with
+  // `Accept-Language: en` and "Couverture de …" with `fr`.
   test("the cover's alt text is in the reader's language", async ({ page, browser }) => {
     const id = await scanTitleWithMetadata(page, specIsbn("CI", ALT_TEXT_BASE + vcodeSlot()));
     await uploadCoverByHand(page, id);
@@ -70,14 +70,16 @@ test.describe("Cover Image Journey", () => {
     const own = page.locator(`img[src*="/covers/${id}.jpg"]`).first();
     await expect(own).toHaveAttribute("alt", /^(Cover of|Couverture de) .+/);
 
-    const ctx = await browser.newContext({ locale: "fr-FR", extraHTTPHeaders: { "Accept-Language": "fr" } });
-    try {
-      const visitor = await ctx.newPage();
-      await visitor.goto(`/title/${id}`);
-      const cover = visitor.locator(`img[src*="/covers/${id}.jpg"]`).first();
-      await expect(cover).toHaveAttribute("alt", /^Couverture de .+/);
-    } finally {
-      await ctx.close();
+    for (const [lang, alt] of [["en", /^Cover of .+/], ["fr", /^Couverture de .+/]] as const) {
+      const ctx = await browser.newContext({ extraHTTPHeaders: { "Accept-Language": lang } });
+      try {
+        const visitor = await ctx.newPage();
+        await visitor.goto(`/title/${id}`);
+        const cover = visitor.locator(`img[src*="/covers/${id}.jpg"]`).first();
+        await expect(cover).toHaveAttribute("alt", alt);
+      } finally {
+        await ctx.close();
+      }
     }
   });
 

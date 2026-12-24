@@ -1459,8 +1459,11 @@ fn literal_word_next_to_interpolation(value: &str) -> Option<String> {
 /// (an expression may hold a quoted string).
 fn named_attribute_values(markup: &str) -> Vec<(usize, &str)> {
     let mut found = Vec::new();
-    for name in ["alt", "aria-label", "title", "placeholder"] {
-        let needle = format!("{name}=\"");
+    for (name, quote) in ["alt", "aria-label", "title", "placeholder"]
+        .into_iter()
+        .flat_map(|n| [(n, '"'), (n, '\'')])
+    {
+        let needle = format!("{name}={quote}");
         let mut from = 0;
         while let Some(pos) = markup[from..].find(&needle) {
             let start = from + pos;
@@ -1478,7 +1481,7 @@ fn named_attribute_values(markup: &str) -> Vec<(usize, &str)> {
                     i += tail.find("}}").map_or(tail.len(), |e| e + 2);
                 } else if tail.starts_with("{%") {
                     i += tail.find("%}").map_or(tail.len(), |e| e + 2);
-                } else if tail.starts_with('"') {
+                } else if tail.starts_with(quote) {
                     end = Some(i);
                     break;
                 } else {
@@ -1494,6 +1497,22 @@ fn named_attribute_values(markup: &str) -> Vec<(usize, &str)> {
     found
 }
 
+/// `{# … #}` comments blanked (line breaks kept), so a commented example
+/// is not read as markup.
+fn strip_askama_comments(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(start) = rest.find("{#") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start..];
+        let end = after.find("#}").map_or(after.len(), |e| e + 2);
+        out.extend(after[..end].chars().map(|c| if c == '\n' { '\n' } else { ' ' }));
+        rest = &after[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
 #[test]
 fn no_literal_word_next_to_an_interpolation_in_named_attributes() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -1503,7 +1522,7 @@ fn no_literal_word_next_to_an_interpolation_in_named_attributes() {
             return;
         }
         let Ok(raw) = fs::read_to_string(path) else { return };
-        let markup = strip_html_comments(&raw);
+        let markup = strip_askama_comments(&strip_html_comments(&raw));
         let rel = path.strip_prefix(&root).unwrap_or(path).to_string_lossy().to_string();
         for (line, value) in named_attribute_values(&markup) {
             if let Some(word) = literal_word_next_to_interpolation(value) {
@@ -1535,4 +1554,7 @@ fn literal_word_next_to_interpolation_reads_the_shapes() {
     );
     let found = named_attribute_values(r#"<img alt="{{ f("x") }} y" data-alt="no"><p title="t">"#);
     assert_eq!(found, vec![(1, r#"{{ f("x") }} y"#), (1, "t")]);
+    let single = named_attribute_values("<img alt='Cover of {{ t }}'>");
+    assert_eq!(single, vec![(1, "Cover of {{ t }}")]);
+    assert!(named_attribute_values(&strip_askama_comments(r#"{# <img alt="Cover of {{ t }}"> #}"#)).is_empty());
 }
