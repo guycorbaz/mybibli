@@ -219,7 +219,6 @@ impl TrashModel {
         }))
     }
 
-    /// Get the appropriate column name for item_name by table
     /// The name column of `table` as one arm of the Trash `UNION ALL`
     /// (story 22-6): converted to `utf8mb4` with an explicit
     /// `utf8mb4_unicode_ci`, so arms whose columns carry different
@@ -232,6 +231,7 @@ impl TrashModel {
         )
     }
 
+    /// Get the appropriate column name for item_name by table
     fn get_item_name_column(table: &str) -> &'static str {
         match table {
             "titles" => "title",

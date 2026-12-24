@@ -1,6 +1,6 @@
 # Story 22.6: A searchable series field on the title page (#789 part 1)
 
-Status: review
+Status: done
 
 ## Story
 
@@ -76,3 +76,7 @@ Fixed:
 - [Low] Data names in the spec still said "SB" → "SJ".
 
 German and Italian lines: checked against the approved table, identical.
+
+### Pass 3 — 2026-12-24
+
+No Medium or High finding. Fixed: [Low] a doc comment left on `union_item_name` belonged to `get_item_name_column`. German and Italian lines identical to the approved table. The story is clean (Rule #6).
