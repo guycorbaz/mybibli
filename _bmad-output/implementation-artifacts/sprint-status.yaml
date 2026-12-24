@@ -433,7 +433,7 @@ development_status:
   22-3-restore-edge-cases: done
   22-4-contributor-races-remaining: done
   22-5-loc-marc-mapping: done
-  22-6-searchable-series-field: backlog
+  22-6-searchable-series-field: ready-for-dev
   22-7-create-series-from-title: backlog
   22-8-cover-alt-and-manual-truth: backlog
   22-9-drain-the-lows-modals-and-locations: backlog
