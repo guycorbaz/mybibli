@@ -1,6 +1,6 @@
 # Story 22.10: Epic 22 smoke test (Foundation Rule #7)
 
-Status: review
+Status: done
 
 ## Story
 
