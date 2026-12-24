@@ -131,6 +131,18 @@ test.describe("Story 22-7 — create a series from the title page", () => {
     await expect(dialog).toHaveCount(0);
     await expect(field).toBeFocused();
     await expect(page.locator("#assign-series-id")).toHaveValue("");
+
+    // Escape closes it the same way (AC6).
+    await field.fill(`SN-${stamp} Esc`);
+    const createAgain = listbox.getByRole("option", { name: CREATE_OPTION });
+    await expect(createAgain).toBeVisible({ timeout: 10000 });
+    await createAgain.click();
+    await expect(dialog.locator("#series-name")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(field).toBeFocused();
+    // The field was a modal trigger for that opening only.
+    await expect(field).not.toHaveAttribute("data-modal-trigger", /.*/);
   });
 
   test("an exact name, case and accents ignored, offers no creation", async ({ page }) => {

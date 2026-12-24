@@ -20,7 +20,7 @@ use serde::Deserialize;
 use crate::AppState;
 use crate::error::AppError;
 use crate::middleware::auth::{Role, Session};
-use crate::middleware::htmx::{HtmxResponse, OobUpdate};
+use crate::middleware::htmx::{HtmxResponse, HxRequest, OobUpdate};
 use crate::middleware::locale::Locale;
 use crate::models::series::SeriesType;
 use crate::routes::series::{
@@ -58,6 +58,10 @@ fn render_modal(
     }
     .render()
     .map_err(|_| AppError::TemplateRenderFailed { template: "series fields" })?;
+    // Review pass 1: Cancel, Escape and the backdrop stay inert while
+    // Confirm runs, so a late answer never reopens a cancelled modal nor
+    // closes another one (modal.js `data-modal-lock-while-busy`).
+    let fields = format!(r#"<span data-modal-lock-while-busy hidden></span>{fields}"#);
     TitleSeriesCreateModalTemplate {
         title: rust_i18n::t!("series.create_modal_title", locale = loc).to_string(),
         confirm_label: rust_i18n::t!("series.create_modal_confirm", locale = loc).to_string(),
@@ -70,16 +74,30 @@ fn render_modal(
     .map_err(|_| AppError::TemplateRenderFailed { template: "title series create modal" })
 }
 
+/// The title page this route belongs to: a live title, or not found.
+async fn require_live_title(state: &AppState, title_id: u64, loc: &str) -> Result<(), AppError> {
+    match crate::models::title::TitleModel::find_by_id(&state.pool, title_id).await? {
+        Some(_) => Ok(()),
+        None => Err(AppError::NotFound(rust_i18n::t!("error.not_found", locale = loc).to_string())),
+    }
+}
+
 /// `GET /title/{id}/series/create?name=` — the "New series" modal, the
-/// name pre-filled with what was typed (trimmed). Librarian+.
+/// name pre-filled with what was typed (trimmed). Librarian+. A direct
+/// visit (no HTMX) goes to the title page: the modal is a fragment.
 pub async fn create_series_modal(
-    State(_state): State<AppState>,
+    State(state): State<AppState>,
     session: Session,
     Extension(locale): Extension<Locale>,
+    HxRequest(is_htmx): HxRequest,
     Path(title_id): Path<u64>,
     Query(query): Query<CreateModalQuery>,
 ) -> Result<Response, AppError> {
-    session.require_role(Role::Librarian, locale.0)?;
+    session.require_role_with_return(Role::Librarian, &format!("/title/{title_id}"), locale.0)?;
+    if !is_htmx {
+        return Ok(axum::response::Redirect::to(&format!("/title/{title_id}")).into_response());
+    }
+    require_live_title(&state, title_id, locale.0).await?;
     let form = SeriesFormState {
         name: query.name.trim().to_string(),
         ..SeriesFormState::default()
@@ -97,6 +115,7 @@ pub async fn create_series_from_title(
 ) -> Result<Response, AppError> {
     session.require_role(Role::Librarian, locale.0)?;
     let loc = locale.0;
+    require_live_title(&state, title_id, loc).await?;
     let series_type = form.series_type.parse::<SeriesType>().unwrap_or(SeriesType::Open);
     let desc = form.description.as_deref().filter(|s| !s.trim().is_empty());
 

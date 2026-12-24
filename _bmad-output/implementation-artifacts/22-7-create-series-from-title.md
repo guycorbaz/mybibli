@@ -27,6 +27,8 @@ D8 and its copy were approved with the epic. Edge cases settled during developme
 - **D-22-7-1 — when the create option shows.** It shows when no listed series has the typed name, case and accents ignored (the duplicate-name rule of `create_series`) — so it can sit after partial matches ("Astérix" listed, "Asterix le retour" typed → create offered); typing "asterix" when "Astérix" is listed offers no creation.
 - **D-22-7-2 — focus.** The modal opens with the focus in the pre-filled name field (not on Cancel: it is a form to fill, as the Trash type-to-confirm input); after a refusal the focus is on the refused field; Cancel / Escape return it to the series field; success sends it to the position field (D8).
 
+- **D-22-7-3 — the focus case of AC7.** The position field cannot hold the focus while the list is open (leaving the series field closes it), so "the position field held focus before opening the modal" cannot happen; the journeys check the focus from the series field instead: back to it on Cancel and on Escape, on to the position field on success.
+
 ## Dev Agent Record
 
 - `templates/components/series_fields.html` (new): the Series page form's fields, read as `fields.*` (`routes::series::SeriesFields`, built by `series_fields(loc, form, focus_attr, name_by_default)`); `pages/series_form.html` includes it; `fragments/series_fields_fragment.html` renders it alone for the modal. `focus_attrs` (pure, unit tested) puts `autofocus` (page) or `data-modal-default-focus` (modal) on the refused field, else on the name in the modal.
@@ -39,3 +41,25 @@ D8 and its copy were approved with the epic. Edge cases settled during developme
 - Tests: `tests/title_series_create.rs` (5: modal pre-fill escaped and focus, Anonymous, success headers + entry + row, the four refusals with values kept and focus, the field without any series); `series-create-from-title.spec.ts` (create by keyboard → modal → Confirm → field filled, position focused, assigned, read on the series page; a taken name refused in the modal, Cancel → focus back on the series field; an exact name offers no creation).
 - AC7's focus case: the position field cannot hold the focus while the list is open (leaving the series field closes it), so the two journeys check where the focus goes from the series field: back to it on Cancel, on to the position field on success.
 - Gates: clippy `--all-targets` clean; `title_series_create`, `series_search_by_name`, `locale_parity`, `series_empty_state` and lib `routes::series`, `middleware::htmx`, `templates_audit`, `routes::titles` green; tsc and grep gates clean; 5 series specs, 18 passed on a reset stack.
+
+## Senior Developer Review (AI)
+
+### Pass 1 — 2026-12-24 (Blind Hunter, Edge Case Hunter, Acceptance Auditor)
+
+Fixed:
+- [Medium] The series field stayed a modal trigger after the first opening (and stayed "pressed" when the GET failed): a later modal of the page (CR #300 volume confirmation, delete, move) gave the focus back to the series field — a scanner burst would then land there (Rule #21) → the field is a trigger for that opening only (`data-modal-trigger` / `data-pressed` removed once the request settles).
+- [Medium] Confirm then Cancel / Escape before the answer: a refusal reopened a cancelled modal (no trigger, focus to `body`), a success closed whatever modal was open by then → the modal carries `data-modal-lock-while-busy` (Cancel, Escape and the backdrop wait for the answer, as the restore modal).
+- [Low] `ascii_json` left DEL raw, which a header refuses (the success events would be lost) → every ASCII control character is escaped; unit test.
+- [Low] The routes accepted a missing or trashed title → 404 (`require_live_title`); a direct visit to the modal URL goes to the title page (303); route test.
+- [Low] The create option's name comparison followed the browser's language → the root collation (`Intl.Collator("und", {sensitivity: "base"})`).
+- [Low] AC6's Escape was untested → E2E case (and the field is no longer a trigger afterwards).
+- [Low] AC7's focus case differs from the AC as written → recorded as D-22-7-3 for the lead.
+
+Accepted without code:
+- [Low] While the modal is open, the combobox carries `aria-expanded="true"` (modal.js marks its trigger; the page behind is inert, the value is reset on close).
+- [Low] A total beyond `i32` or `1e3` gets axum's form rejection text in the modal's error region — the Series page form behaves the same way (shared `CreateSeriesForm`).
+- [Low] A one-character series name cannot be created from the title page (D7's 2-character minimum); the Series page creates it.
+- [Low] When more than 15 series match, an exact name outside the list may still offer the create option; the server refuses the duplicate in the modal.
+- [Low] An unknown `series_type` reads as open, as on the Series page.
+- [Low] The position field takes the focus through `setTimeout` after `modal-close` (both events are dispatched in one htmx callback, in the server's order; route test pins the order).
+- [Low] Copy nit (button name unquoted in `created_on_title`): approved copy, unchanged.

@@ -134,8 +134,16 @@
         var createUrl = input.dataset.autocompleteCreateUrl;
         var canCreate = !!(createLabel && createUrl && window.htmx);
 
+        // The root collation, whatever the browser's language: base
+        // strength ignores case and accents, as the server's
+        // utf8mb4_unicode_ci duplicate rule does.
+        var collator = window.Intl && Intl.Collator
+            ? new Intl.Collator("und", { sensitivity: "base" })
+            : null;
         function sameName(a, b) {
-            return a.trim().localeCompare(b.trim(), undefined, { sensitivity: "base" }) === 0;
+            a = a.trim();
+            b = b.trim();
+            return collator ? collator.compare(a, b) === 0 : a.toLowerCase() === b.toLowerCase();
         }
 
         // Opens the creation modal; the field is its trigger, so Cancel and
@@ -148,10 +156,22 @@
             Array.prototype.forEach.call(pressed, function (el) { el.removeAttribute("data-pressed"); });
             input.setAttribute("data-modal-trigger", "");
             input.setAttribute("data-pressed", "true");
-            window.htmx.ajax("GET", createUrl + "?name=" + encodeURIComponent(name), {
+            // modal.js reads the trigger once, when the dialog lands, and
+            // keeps it; the field is a trigger for this opening only, so a
+            // later modal of the page never takes it for its own.
+            function untrigger() {
+                input.removeAttribute("data-modal-trigger");
+                input.removeAttribute("data-pressed");
+            }
+            var request = window.htmx.ajax("GET", createUrl + "?name=" + encodeURIComponent(name), {
                 target: "#modal-slot",
                 swap: "innerHTML",
             });
+            // After the swap's microtasks (modal.js opens the dialog from a
+            // MutationObserver), never before.
+            function later() { setTimeout(untrigger, 0); }
+            if (request && request.then) request.then(later, later);
+            else later();
         }
 
         function choose(item) {

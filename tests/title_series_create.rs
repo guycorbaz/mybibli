@@ -33,6 +33,26 @@ async fn librarian(pool: &MySqlPool, user: &str) -> (axum::Router, Browser) {
     (router, browser)
 }
 
+async fn insert_title(pool: &MySqlPool, title: &str, deleted: bool) -> u64 {
+    sqlx::query(
+        "INSERT INTO titles (title, language, media_type, genre_id, deleted_at) \
+         VALUES (?, 'fr', 'book', (SELECT MIN(id) FROM genres), IF(?, NOW(), NULL))",
+    )
+    .bind(title)
+    .bind(deleted)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id()
+}
+
+/// An HTMX GET (the modal is fetched by `htmx.ajax`).
+async fn htmx_get(router: &axum::Router, browser: &Browser, path: &str) -> (StatusCode, String) {
+    let res = browser.send(router, "GET", path, "", true).await;
+    let status = res.status();
+    (status, body_string(res).await)
+}
+
 fn form_body(browser: &Browser, fields: &str) -> String {
     format!("_csrf_token={}&{fields}", browser.csrf)
 }
@@ -40,12 +60,17 @@ fn form_body(browser: &Browser, fields: &str) -> String {
 #[sqlx::test(migrations = "./migrations")]
 async fn the_modal_prefills_the_typed_name_escaped(pool: MySqlPool) {
     let (router, browser) = librarian(&pool, "tsc_modal").await;
-    let (status, html) = browser
-        .get(&router, "/title/1/series/create?name=%20TSC%20%3Cb%3EQuote%22%20")
-        .await;
+    let t = insert_title(&pool, "TSC modal", false).await;
+    let (status, html) = htmx_get(
+        &router,
+        &browser,
+        &format!("/title/{t}/series/create?name=%20TSC%20%3Cb%3EQuote%22%20"),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
+    assert!(html.contains("data-modal-lock-while-busy"), "{html}");
     assert!(html.contains(r#"<dialog open aria-modal="true""#), "{html}");
-    assert!(html.contains(r#"hx-post="/title/1/series/create""#), "{html}");
+    assert!(html.contains(&format!(r#"hx-post="/title/{t}/series/create""#)), "{html}");
     assert!(html.contains(r##"hx-target="#modal-slot""##), "{html}");
     assert!(html.contains(r#"value="TSC &#60;b&#62;Quote&#34;""#)
         || html.contains(r#"value="TSC &lt;b&gt;Quote&quot;""#), "{html}");
@@ -83,11 +108,12 @@ async fn the_modal_and_the_creation_refuse_an_anonymous_visitor(pool: MySqlPool)
 #[sqlx::test(migrations = "./migrations")]
 async fn a_created_series_closes_the_modal_and_reaches_the_combobox(pool: MySqlPool) {
     let (router, browser) = librarian(&pool, "tsc_ok").await;
+    let t = insert_title(&pool, "TSC ok", false).await;
     let res = browser
         .send(
             &router,
             "POST",
-            "/title/1/series/create",
+            &format!("/title/{t}/series/create"),
             &form_body(&browser, "name=TSC+Ast%C3%A9rix&series_type=closed&total_volume_count=12&description=x"),
             true,
         )
@@ -121,6 +147,7 @@ async fn a_created_series_closes_the_modal_and_reaches_the_combobox(pool: MySqlP
 #[sqlx::test(migrations = "./migrations")]
 async fn each_refusal_reopens_the_modal_with_the_typed_values(pool: MySqlPool) {
     let (router, browser) = librarian(&pool, "tsc_refused").await;
+    let t = insert_title(&pool, "TSC refused", false).await;
     sqlx::query("INSERT INTO series (name, version) VALUES ('TSC Taken', 1)")
         .execute(&pool)
         .await
@@ -135,7 +162,7 @@ async fn each_refusal_reopens_the_modal_with_the_typed_values(pool: MySqlPool) {
     ];
     for (fields, error_id, kept) in cases {
         let res = browser
-            .send(&router, "POST", "/title/1/series/create", &form_body(&browser, fields), true)
+            .send(&router, "POST", &format!("/title/{t}/series/create"), &form_body(&browser, fields), true)
             .await;
         assert_eq!(res.status(), StatusCode::OK, "{fields}");
         assert!(res.headers().get("hx-trigger-after-swap").is_none(), "{fields}");
@@ -182,4 +209,34 @@ async fn the_series_field_shows_without_any_series(pool: MySqlPool) {
         html.contains(&format!(r#"data-autocomplete-create-url="/title/{title_id}/series/create""#)),
         "{html}"
     );
+}
+
+/// Review pass 1: the routes belong to a live title; the modal is a
+/// fragment, so a direct visit goes to the title page.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_missing_or_trashed_title_and_a_direct_visit_are_answered(pool: MySqlPool) {
+    let (router, browser) = librarian(&pool, "tsc_title").await;
+    let live = insert_title(&pool, "TSC live", false).await;
+    let trashed = insert_title(&pool, "TSC trashed", true).await;
+    for t in [trashed, 999_999] {
+        let (status, _) = htmx_get(&router, &browser, &format!("/title/{t}/series/create?name=x")).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "GET {t}");
+        let res = browser
+            .send(
+                &router,
+                "POST",
+                &format!("/title/{t}/series/create"),
+                &form_body(&browser, "name=TSC+Orphan&series_type=open"),
+                true,
+            )
+            .await;
+        assert_eq!(res.status(), StatusCode::NOT_FOUND, "POST {t}");
+    }
+    assert!(live_series_named(&pool, "TSC Orphan").await.is_empty());
+
+    let res = browser
+        .send(&router, "GET", &format!("/title/{live}/series/create?name=x"), "", false)
+        .await;
+    assert_eq!(res.status(), StatusCode::SEE_OTHER);
+    assert_eq!(res.headers().get("location").unwrap(), &format!("/title/{live}"));
 }

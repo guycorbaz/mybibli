@@ -210,15 +210,16 @@ impl HtmxResponse {
     }
 }
 
-/// `value` as compact JSON with every non-ASCII character escaped as
-/// `\uXXXX` (UTF-16, surrogate pairs above the BMP), so it travels in an
-/// HTTP header unchanged. Control characters are already escaped by
-/// serde_json.
+/// `value` as compact JSON with every non-ASCII or control character
+/// (DEL included, which serde_json leaves raw and a header refuses)
+/// escaped as `\uXXXX` (UTF-16, surrogate pairs above the BMP), so it
+/// travels in an HTTP header unchanged. Outside strings serde_json emits
+/// no control character, so the escapes only ever land inside strings.
 pub fn ascii_json(value: &serde_json::Value) -> String {
     let raw = value.to_string();
     let mut out = String::with_capacity(raw.len());
     for c in raw.chars() {
-        if c.is_ascii() {
+        if c.is_ascii() && !c.is_ascii_control() {
             out.push(c);
         } else {
             let mut units = [0u16; 2];
@@ -332,6 +333,9 @@ mod tests {
         let header = ascii_json(&value);
         assert!(header.is_ascii(), "{header}");
         assert!(header.contains("Ast\\u00e9rix \\u201c1\\u201d \\ud83d\\ude00"), "{header}");
+        let del = ascii_json(&serde_json::json!("a\u{7f}b"));
+        assert_eq!(del, "\"a\\u007fb\"");
+        assert!(axum::http::HeaderValue::from_str(&del).is_ok());
         let back: serde_json::Value = serde_json::from_str(&header).unwrap();
         assert_eq!(back, value);
     }
