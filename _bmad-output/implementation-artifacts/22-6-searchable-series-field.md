@@ -58,7 +58,7 @@ Fixed:
 - [Low] AC5 named `series.name` for the label → `nav.series` (the code was right).
 
 Accepted without code:
-- [Medium] An expired session makes the lookups fail silently (the login page is fetched as JSON). The borrower search behaves the same way since story 5-x; the session-timeout toast warns before expiry. The visible behaviour needs the lead's decision → issue #796 (P3).
+- [Medium] An expired session makes the lookups fail silently (the login page is fetched as JSON). The borrower search (`loan-borrower-search.js`) already behaves the same way; the session-timeout toast warns before expiry. The visible behaviour needs the lead's decision → issue #796 (P3).
 - [Medium] Assigning a series now needs JavaScript (the `<select>` worked without). mybibli's forms are HTMX-driven throughout; the server still refuses an absent choice with the same message.
 - [Low] "15 series found" when more match: the limit is D7's; typing more narrows the list.
 - [Low] LIKE compares character by character, so "coeur" does not find "cœur"; the pinned collation also makes the duplicate-name check treat "ß" = "ss" (as the proposal checks already do).
