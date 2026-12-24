@@ -32,16 +32,16 @@ mybibli follows [Semantic Versioning](https://semver.org/) 2.0.
 
 ## Now
 
-**Current stable: [`v1.30.0`](https://github.com/guycorbaz/mybibli/releases/tag/v1.30.0)**
-(2026-12-06) — epic 21, "closing the backlog": a maintenance release
-that closes issues rather than adding features — the purge removes
-cover files, forms answer on the form, text built by the server is
-translated, lowercase L-codes, anonymous sessions stored only when used,
-and the log level documented right. **No migration, no new variable.**
-The section below has the detail; every release before it has its own
-section further down, and this is the file that carries them — the
-README quotes only the current release, and the website tells the same
-story for a different audience.
+**Current stable: [`v1.31.0`](https://github.com/guycorbaz/mybibli/releases/tag/v1.31.0)**
+(2026-12-24) — epic 22: the four first-priority bugs, and a bug and a
+request from a user of another library — the default genre can be
+renamed, the series field of the title page is searched instead of
+scrolled and creates a missing series, Library of Congress records are
+read more closely, a search or a restore never shows a half-truth.
+**Two migrations, no new variable.** The section below has the detail;
+every release before it has its own section further down, and this is
+the file that carries them — the README carries no version, and the
+website tells the same story for a different audience.
 
 **Next:** the major dependency upgrades (sqlx 0.9 first) and, around
 February 2027, htmx 4, unless a bug comes first. Later candidates,
@@ -50,6 +50,93 @@ shelving plan for comics ([#655](https://github.com/guycorbaz/mybibli/issues/655
 ([#589](https://github.com/guycorbaz/mybibli/issues/589)) and merging duplicates ([#591](https://github.com/guycorbaz/mybibli/issues/591)). The base-path setting
 for reverse proxies ([#492](https://github.com/guycorbaz/mybibli/issues/492)) comes later. Everything else open lives
 in the issue tracker.
+
+## v1.31.0 — first-priority bugs, and two requests from another library *(shipped)*
+
+Shipped 2026-12-24. The closing release of epic 22: the four open
+`priority:P1` issues first (Rule #27), then a bug and a change request
+filed by an outside user, [@KoenR3](https://github.com/KoenR3), and
+review findings — 10 issues, plus [#784](https://github.com/guycorbaz/mybibli/issues/784) fixed just after v1.30.0.
+**Two migrations run at the first start** (the default genre recorded
+in the settings; `series.name` compared without case or accents); **no
+new environment variable, no new mount** — back up, pull the image and
+recreate the container (`docker compose up -d`).
+
+- **The default genre is found by its record** ([#788](https://github.com/guycorbaz/mybibli/issues/788), reported by
+  @KoenR3). mybibli looked the default genre up by its French name
+  "Non classé": once renamed, the next scan created a second one. It is
+  now recorded by id (`default_genre_id`): rename it freely. *Admin →
+  Reference data → Genres* shows a **Default** badge on its row and a
+  **Make default** button on the others (no title changes genre);
+  deleting the default genre is refused; the home page hides its chip
+  by id. When no default is recorded, mybibli takes or creates the
+  genre named "Uncategorized" in the instance's default language. The
+  migration records the genre named exactly "Non classé": an instance
+  that renamed it before upgrading checks the badge once.
+- **A searchable series field, and a series created from the title
+  page** ([#789](https://github.com/guycorbaz/mybibli/issues/789), requested by @KoenR3). The series selector of the
+  title page is a search field: from two characters, at most 15 series
+  whose name contains the text, those starting with it first, case and
+  accents ignored; keyboard and screen-reader support of a combobox.
+  When no series bears the typed name, the list offers *Create series
+  "…"*: a *New series* window creates it without leaving the title,
+  then the position field takes the focus. The field shows even in a
+  library without any series. The contributor field uses the same
+  combobox.
+- **Library of Congress records read more closely** ([#504](https://github.com/guycorbaz/mybibli/issues/504)). Part
+  number and part name (245 $n / $p) follow the title — "Star wars.
+  Part 2, The clone wars"; a translator, an illustrator, an editor or
+  any role other than author is no longer taken for an author; a book
+  without a personal author gets its corporate or meeting main entry,
+  with its subdivisions; an added corporate entry is an author only
+  when the record says so. Titles already in the catalogue are not
+  changed.
+- **Search lookups fail loudly** ([#517](https://github.com/guycorbaz/mybibli/issues/517)). A database error while an
+  exact hit (ISBN, V-code, `#<id>`) is completed answers the usual
+  error — on the web, in API v1 and in the MCP tools — instead of a
+  row without genre, author or volume count.
+- **Restore edge cases** ([#740](https://github.com/guycorbaz/mybibli/issues/740)). A restore that succeeded and then
+  failed while reloading its settings asks for a restart ("Do not
+  restore the safety backup: restart mybibli, then log in again")
+  instead of sending the reader to the safety backup; a restore that
+  stopped before changing anything removes its own journal; the
+  restore request is admitted like any other request, and refused with
+  the maintenance answer while a restore runs.
+- **Contributor races** ([#722](https://github.com/guycorbaz/mybibli/issues/722)). A find-or-create never returns a
+  contributor trashed or renamed meanwhile; a Trash restore locks its
+  own row only; a contributor name holds 255 characters, accented or
+  not (it was counted in bytes); the background author fetch retries
+  once on a deadlock; an accepted metadata proposal lists a credit
+  added by hand meanwhile as already present.
+- **Texts in the reader's language** ([#773](https://github.com/guycorbaz/mybibli/issues/773), [#710](https://github.com/guycorbaz/mybibli/issues/710)). A cover's
+  alternative text ("Cover of …"), the progress dots of the setup
+  wizard, the refusals of location creation and edit, the contributor
+  messages of `/catalog` and the dismiss name of the generic error line
+  follow the request's language; an audit refuses a literal word next
+  to an interpolation in a template's `alt`, `aria-label`, `title` or
+  `placeholder`.
+- **Modal errors** ([#710](https://github.com/guycorbaz/mybibli/issues/710)). A failed Confirm shows its answer in the
+  modal only when it is a mybibli message; a reverse proxy's error
+  page, plain text or an empty body reads the generic line "Server
+  error (N) — please try again."; a network error, a timeout or an
+  abort keeps the modal open instead of closing it as a success.
+- **Location messages that say what to do** ([#781](https://github.com/guycorbaz/mybibli/issues/781)). The parent
+  chosen inside the location itself, an organisational location that
+  still holds volumes (one message for one volume, one with the count),
+  and a scanned L-code no location bears.
+- **Documentation that tells only the truth** ([#785](https://github.com/guycorbaz/mybibli/issues/785), [#784](https://github.com/guycorbaz/mybibli/issues/784)).
+  The manual and the Docker Hub overview no longer describe label
+  printing or BDGest lookups, and say that K10plus only completes
+  records; the shipped `docker-compose.yml` runs the published image
+  instead of building from source, so the documented install works
+  without the source tree.
+- **Under the hood.** Bug priorities P1–P4 and Rule #27 ("a P1 is
+  fixed first"); an epic smoke test from a blank browser.
+- **Manual** (EN + FR): chapter 2 — the default genre, labels are read
+  not printed; chapter 3 — finding the series, creating a series from
+  the title page; chapter 5 — titles and authors from the Library of
+  Congress, the eight sources; chapter 7 — "If mybibli asks for a
+  restart"; *What's new in 1.31.0* in chapter 8.
 
 ## v1.30.0 — closing the backlog *(shipped)*
 

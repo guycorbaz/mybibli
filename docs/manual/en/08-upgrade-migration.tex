@@ -139,6 +139,90 @@ Every mybibli release publishes a GitHub Release page with:
 Read the notes before upgrading. Breaking changes are tagged with a
 prominent \emph{Breaking} label.
 
+\section{What's new in 1.31.0}\label{sec:whats-new-1.31.0}
+
+Version 1.31.0 closes epic 22: the four open first-priority bugs
+(\href{https://github.com/guycorbaz/mybibli/issues/517}{\#517},
+\href{https://github.com/guycorbaz/mybibli/issues/740}{\#740},
+\href{https://github.com/guycorbaz/mybibli/issues/722}{\#722},
+\href{https://github.com/guycorbaz/mybibli/issues/504}{\#504}), a bug
+and a request filed by a user of another library
+(\href{https://github.com/guycorbaz/mybibli/issues/788}{\#788},
+\href{https://github.com/guycorbaz/mybibli/issues/789}{\#789}), and
+review findings
+(\href{https://github.com/guycorbaz/mybibli/issues/773}{\#773},
+\href{https://github.com/guycorbaz/mybibli/issues/785}{\#785},
+\href{https://github.com/guycorbaz/mybibli/issues/710}{\#710},
+\href{https://github.com/guycorbaz/mybibli/issues/781}{\#781}).
+Two migrations run at the first start --- one records the default
+genre, the other makes the search of series names ignore accents; no
+new environment variable, no new mount: back up, pull the image,
+recreate the container (\texttt{docker compose up -d}). If you renamed
+the genre \emph{Non classé} before upgrading, read ``After an upgrade''
+in section~\ref{sec:default-genre}.
+
+\begin{itemize}
+  \item \textbf{The default genre can be renamed.} mybibli finds the
+        genre given to titles created without one by its record, no
+        longer by its French name: rename it into your library's
+        language and scans keep filing into it, instead of creating a
+        second \emph{Non classé}. In \textbf{Admin → Reference data →
+        Genres} its row carries the badge \textbf{Default}; every other
+        genre has a \textbf{Make default} button; deleting the default
+        genre is refused (section~\ref{sec:default-genre}).
+  \item \textbf{A searchable series field.} On the title page the
+        \textbf{Series} field is a search field instead of a list of
+        every series: type part of a name --- case and accents are
+        ignored --- and choose the series from the list
+        (section~\ref{sec:series-field}).
+  \item \textbf{A series created from the title page.} When no series
+        bears the name you typed, the list offers \emph{Create series
+        ``\dots''}: a window \textbf{New series} creates it without
+        leaving the title; enter the position, then \textbf{Add to
+        series} (section~\ref{sec:series-create-from-title}).
+  \item \textbf{Library of Congress records read more closely.} The
+        number and the name of a part follow the title; a translator,
+        an illustrator or an editor is no longer taken for an author;
+        a book without a personal author gets its corporate author.
+        Titles already in the catalogue are not changed
+        (section~\ref{sec:loc-mapping}).
+  \item \textbf{A search never shows half a result.} When the database
+        fails while mybibli completes an exact hit (an ISBN, a V-code,
+        a title number), the search answers with its usual error
+        instead of a row without genre, author or volume count --- on
+        the home page, in the API and for the assistant.
+  \item \textbf{A restore that worked never asks to be undone.} If
+        mybibli fails right after a successful restore, while
+        reloading its settings, it now asks for a restart instead of
+        sending you to the safety backup
+        (section~\ref{sec:restore-restart-needed}).
+  \item \textbf{Contributors.} A contributor name may hold 255
+        characters, accented or not (a long accented name was refused
+        before); two simultaneous credits can no longer attach
+        a title to a contributor that has just been deleted or renamed.
+  \item \textbf{Texts in your language.} A cover is described as
+        \emph{Cover of \dots} in the reader's language; the progress
+        dots of the first-launch wizard are named in the wizard's
+        language; the messages built by the server when a location is
+        created or changed, or a contributor added or removed, follow
+        the user's language.
+  \item \textbf{Location messages that say what to do.} A parent chosen
+        inside the location itself, \emph{Organizational location}
+        ticked on a location that holds volumes (the message counts
+        them), and a scanned L-code that no location bears each say
+        what happened and what to do (section~\ref{sec:locations}).
+  \item \textbf{Errors in a confirmation window.} When the answer to a
+        window's confirmation button is not a message of mybibli --- an error page
+        of a reverse proxy, a dropped connection --- the window stays
+        open and reads \emph{Server error (\dots) — please try again.}
+        instead of showing that page or closing as if the action had
+        succeeded.
+  \item \textbf{The manual tells only the truth.} mybibli reads barcode
+        labels and does not print them; BDGest is listed but finds no
+        title; K10plus only completes records
+        (chapters~\ref{ch:configuration} and~\ref{ch:providers}).
+\end{itemize}
+
 \section{What's new in 1.30.0}\label{sec:whats-new-1.30.0}
 
 Version 1.30.0 closes epic 21, ``closing the backlog'': a maintenance

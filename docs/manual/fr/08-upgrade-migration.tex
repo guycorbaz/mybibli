@@ -148,6 +148,101 @@ Chaque release mybibli publie une page GitHub Release avec :
 Lisez les notes avant de mettre à jour. Les breaking changes
 portent une étiquette \emph{Breaking} bien visible.
 
+\section{Nouveautés de la 1.31.0}\label{sec:whats-new-1.31.0}
+
+La version 1.31.0 clôt l'epic 22 : les quatre bogues de première
+priorité encore ouverts
+(\href{https://github.com/guycorbaz/mybibli/issues/517}{\#517},
+\href{https://github.com/guycorbaz/mybibli/issues/740}{\#740},
+\href{https://github.com/guycorbaz/mybibli/issues/722}{\#722},
+\href{https://github.com/guycorbaz/mybibli/issues/504}{\#504}), un bogue
+et une demande déposés par l'utilisateur d'une autre bibliothèque
+(\href{https://github.com/guycorbaz/mybibli/issues/788}{\#788},
+\href{https://github.com/guycorbaz/mybibli/issues/789}{\#789}), et des
+remarques de revue
+(\href{https://github.com/guycorbaz/mybibli/issues/773}{\#773},
+\href{https://github.com/guycorbaz/mybibli/issues/785}{\#785},
+\href{https://github.com/guycorbaz/mybibli/issues/710}{\#710},
+\href{https://github.com/guycorbaz/mybibli/issues/781}{\#781}).
+Deux migrations s'exécutent au premier démarrage --- l'une enregistre
+le genre par défaut, l'autre fait ignorer les accents à la recherche
+des noms de série ; aucune nouvelle variable d'environnement, aucun
+nouveau montage : sauvegardez, tirez l'image, recréez le conteneur
+(\texttt{docker compose up -d}). Si vous aviez renommé le genre
+\emph{Non classé} avant la mise à jour, lisez « Après une mise à jour »
+à la section~\ref{sec:default-genre}.
+
+\begin{itemize}
+  \item \textbf{Le genre par défaut peut être renommé.} mybibli
+        retrouve le genre donné aux titres créés sans genre par sa
+        fiche, et non plus par son nom français : renommez-le dans la
+        langue de votre bibliothèque, les scans continuent d'y ranger
+        leurs titres au lieu de créer un second \emph{Non classé}. Dans
+        \textbf{Admin → Données de référence → Genres}, sa ligne porte
+        le badge \textbf{Par défaut} ; chaque autre genre a un bouton
+        \textbf{Définir par défaut} ; la suppression du genre par
+        défaut est refusée (section~\ref{sec:default-genre}).
+  \item \textbf{Un champ de série où l'on cherche.} Sur la page d'un
+        titre, le champ \textbf{Séries} est un champ de recherche et
+        non plus la liste de toutes les séries : saisissez une partie
+        du nom --- la casse et les accents sont ignorés --- et
+        choisissez la série dans la liste
+        (section~\ref{sec:series-field}).
+  \item \textbf{Une série créée depuis la page du titre.} Quand aucune
+        série ne porte le nom saisi, la liste propose \emph{Créer la
+        série « \dots »} : une fenêtre \textbf{Nouvelle série} la crée
+        sans quitter le titre ; saisissez la position, puis
+        \textbf{Ajouter à une série}
+        (section~\ref{sec:series-create-from-title}).
+  \item \textbf{Les notices de la Library of Congress lues plus
+        finement.} Le numéro et le nom d'une partie suivent le titre ;
+        un traducteur, un illustrateur ou un éditeur scientifique n'est
+        plus pris pour un auteur ; un livre sans auteur personnel
+        reçoit sa collectivité auteur. Les titres déjà au catalogue ne
+        sont pas modifiés (section~\ref{sec:loc-mapping}).
+  \item \textbf{Une recherche ne montre jamais un demi-résultat.}
+        Quand la base échoue pendant que mybibli complète un résultat
+        exact (un ISBN, un V-code, un numéro de titre), la recherche
+        répond par son erreur habituelle au lieu d'une ligne sans
+        genre, sans auteur ou sans nombre de volumes --- sur la page
+        d'accueil, dans l'API et pour l'assistant.
+  \item \textbf{Une restauration réussie ne demande jamais d'être
+        défaite.} Si mybibli échoue juste après une restauration
+        réussie, en rechargeant ses réglages, il demande maintenant un
+        redémarrage au lieu de vous envoyer vers la sauvegarde de
+        sécurité (section~\ref{sec:restore-restart-needed}).
+  \item \textbf{Contributeurs.} Un nom de contributeur peut compter
+        255 caractères, accentués ou non (un long nom accentué était
+        refusé) ; deux crédits simultanés ne peuvent plus
+        rattacher un titre à un contributeur qui vient d'être supprimé
+        ou renommé.
+  \item \textbf{Des textes dans votre langue.} Une couverture est
+        décrite par \emph{Couverture de \dots} dans la langue du
+        lecteur ; les points de progression de l'assistant de premier
+        lancement sont nommés dans la langue de l'assistant ; les
+        messages que le serveur construit à la création ou à la
+        modification d'un emplacement, à l'ajout ou au retrait d'un
+        contributeur, suivent la langue de l'utilisateur.
+  \item \textbf{Des messages d'emplacement qui disent quoi faire.} Un
+        parent choisi à l'intérieur de l'emplacement lui-même,
+        \emph{Emplacement organisationnel} coché sur un emplacement qui
+        contient des volumes (le message les compte) et un L-code
+        scanné qu'aucun emplacement ne porte disent chacun ce qui s'est
+        passé et quoi faire (section~\ref{sec:locations}).
+  \item \textbf{Les erreurs dans une fenêtre de confirmation.} Quand la
+        réponse au bouton de confirmation d'une fenêtre n'est pas un
+        message de mybibli
+        --- la page d'erreur d'un proxy inverse, une connexion coupée
+        ---, la fenêtre reste ouverte et indique \emph{Erreur serveur
+        (\dots) — veuillez réessayer.} au lieu d'afficher cette page ou
+        de se fermer comme si l'action avait réussi.
+  \item \textbf{Le manuel ne dit que ce qui est vrai.} mybibli lit les
+        étiquettes à code-barres et ne les imprime pas ; BDGest est
+        listé mais ne trouve aucun titre ; K10plus ne fait que
+        compléter les notices
+        (chapitres~\ref{ch:configuration} et~\ref{ch:providers}).
+\end{itemize}
+
 \section{Nouveautés de la 1.30.0}\label{sec:whats-new-1.30.0}
 
 La version 1.30.0 clôt l'epic 21, « fermer l'arriéré » : une version de
