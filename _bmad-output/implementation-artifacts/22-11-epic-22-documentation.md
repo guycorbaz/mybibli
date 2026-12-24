@@ -1,6 +1,6 @@
 # Story 22.11: Documentation
 
-Status: review
+Status: done
 
 ## Story
 
@@ -30,7 +30,7 @@ Epic 22, decision D5 (the operator notes of #740) and the epic's documentation. 
 - [x] `CLAUDE.md` Key Patterns (AC 7)
 - [x] LaTeX build check (both languages compile; PDFs not committed)
 - [x] Rule #26 runs on the E2E stack (AC 6) — done 2026-12-24, see the list below
-- [ ] PDFs rebuilt and committed (AC 8) — **pending** (once, after 22-8)
+- [x] PDFs rebuilt and committed (AC 8) — 2026-12-24, on top of 22-8
 - [ ] Documentation review (Rule #6), German / Italian not concerned (no locale change)
 
 ## Dev Notes
