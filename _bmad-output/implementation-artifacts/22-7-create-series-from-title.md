@@ -1,6 +1,6 @@
 # Story 22.7: Create a series from the title page (#789 part 2, closes #789)
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -29,4 +29,13 @@ D8 and its copy were approved with the epic. Edge cases settled during developme
 
 ## Dev Agent Record
 
-(filled during development)
+- `templates/components/series_fields.html` (new): the Series page form's fields, read as `fields.*` (`routes::series::SeriesFields`, built by `series_fields(loc, form, focus_attr, name_by_default)`); `pages/series_form.html` includes it; `fragments/series_fields_fragment.html` renders it alone for the modal. `focus_attrs` (pure, unit tested) puts `autofocus` (page) or `data-modal-default-focus` (modal) on the refused field, else on the name in the modal.
+- `src/routes/title_series_create.rs` (new): `GET /title/{id}/series/create?name=` (modal, name trimmed and pre-filled) and `POST /title/{id}/series/create` (`SeriesService::create_series`; refusal → the modal again, 200, values kept, message under its field; success → `HX-Reswap: none`, the `series.created_on_title` entry appended to `#feedback-list` out of band, `HX-Trigger-After-Swap` `{"series-created": {id, name}, "modal-close": null}` in that order). Template `fragments/title_series_create_modal.html` (UX-DR8 macro, `#modal-slot`).
+- `src/middleware/htmx.rs`: `into_response_with_hx_trigger_after_swap_events` (ordered events), `trigger_events_json`, `ascii_json` (non-ASCII as `\uXXXX`, a header is read as Latin-1); unit tests.
+- `static/js/autocomplete.js`: the create option (`data-label-create`, `data-autocomplete-create-url`), shown when no listed name equals the typed text (`localeCompare`, base sensitivity — D-22-7-1); choosing it marks the field as the modal's trigger and opens the modal (`htmx.ajax`); `data-autocomplete-created-event` / `-created-focus`: the new series fills the field, then the position field takes the focus after the modal closed.
+- `static/js/mybibli.js`: the series type toggle is delegated (the fields now also arrive in a swapped modal).
+- `src/routes/titles.rs` / `title_detail.html`: the form shows without any series (`has_series`, `SeriesModel::any_live` and its test removed); the create attributes on `#assign-series`.
+- Locales: `series.search_create`, `create_modal_title`, `create_modal_confirm`, `created_on_title` (approved copy), 4 files.
+- Tests: `tests/title_series_create.rs` (5: modal pre-fill escaped and focus, Anonymous, success headers + entry + row, the four refusals with values kept and focus, the field without any series); `series-create-from-title.spec.ts` (create by keyboard → modal → Confirm → field filled, position focused, assigned, read on the series page; a taken name refused in the modal, Cancel → focus back on the series field; an exact name offers no creation).
+- AC7's focus case: the position field cannot hold the focus while the list is open (leaving the series field closes it), so the two journeys check where the focus goes from the series field: back to it on Cancel, on to the position field on success.
+- Gates: clippy `--all-targets` clean; `title_series_create`, `series_search_by_name`, `locale_parity`, `series_empty_state` and lib `routes::series`, `middleware::htmx`, `templates_audit`, `routes::titles` green; tsc and grep gates clean; 5 series specs, 18 passed on a reset stack.
