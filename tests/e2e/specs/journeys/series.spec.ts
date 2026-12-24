@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
+import { chooseSeries } from "../../helpers/series";
 
 test.describe("Series CRUD & Listing (Story 5-3)", () => {
   test.beforeEach(async ({ page }) => {
@@ -153,7 +154,7 @@ test.describe("Series CRUD & Listing (Story 5-3)", () => {
     await page.waitForURL(/\/title\/\d+/);
 
     // Step 4: assign the title to the series at position 1
-    await page.locator("#assign-series").selectOption({ label: SERIES_NAME });
+    await chooseSeries(page, SERIES_NAME);
     await page.locator("#assign-position").fill("1");
     await page.locator("#assign-series-submit").click();
     await page.waitForURL(/\/title\/\d+/);
@@ -232,7 +233,7 @@ test.describe("Series Assignment & Gap Detection (Story 5-4)", () => {
     const title1Url = page.url();
 
     // Assign title 1 to series at position 1
-    await page.locator("#assign-series").selectOption({ label: SERIES_NAME });
+    await chooseSeries(page, SERIES_NAME);
     await page.locator("#assign-position").fill("1");
     await page.locator("#assign-series-submit").click();
     await page.waitForURL(/\/title\/\d+/);
@@ -255,7 +256,7 @@ test.describe("Series Assignment & Gap Detection (Story 5-4)", () => {
     await page.waitForURL(/\/title\/\d+/);
 
     // Assign title 2 at position 3
-    await page.locator("#assign-series").selectOption({ label: SERIES_NAME });
+    await chooseSeries(page, SERIES_NAME);
     await page.locator("#assign-position").fill("3");
     await page.locator("#assign-series-submit").click();
     await page.waitForURL(/\/title\/\d+/);
@@ -318,7 +319,7 @@ test.describe("Series Assignment & Gap Detection (Story 5-4)", () => {
     await page.waitForURL(/\/title\/\d+/);
 
     // Assign to series at position 2
-    await page.locator("#assign-series").selectOption({ label: SERIES_NAME });
+    await chooseSeries(page, SERIES_NAME);
     await page.locator("#assign-position").fill("2");
     await page.locator("#assign-series-submit").click();
     await page.waitForURL(/\/title\/\d+/);
@@ -373,7 +374,7 @@ test.describe("Series Assignment & Gap Detection (Story 5-4)", () => {
     await page.goto(titleHref);
     await page.waitForURL(/\/title\/\d+/);
 
-    await page.locator("#assign-series").selectOption({ label: SERIES_NAME });
+    await chooseSeries(page, SERIES_NAME);
     await page.locator("#assign-position").fill("2");
     await page.locator("#assign-series-submit").click();
     await page.waitForURL(/\/title\/\d+/);
@@ -440,7 +441,7 @@ test.describe("Series Assignment & Gap Detection (Story 5-4)", () => {
     await page.waitForURL(/\/title\/\d+/);
 
     // Assign as omnibus positions 3-5
-    await page.locator("#assign-series").selectOption({ label: SERIES_NAME });
+    await chooseSeries(page, SERIES_NAME);
     await page.locator("#assign-position").fill("3");
     await page.locator("#assign-omnibus").check();
     await page.locator("#assign-end-position").fill("5");

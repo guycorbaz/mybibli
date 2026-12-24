@@ -36,6 +36,7 @@ import {
   createChildLocation,
   freeLcodePair,
 } from "../../helpers/locations";
+import { chooseSeries } from "../../helpers/series";
 
 const RUN = Math.floor(Date.now() / 1000) % 20000;
 const DIALOG = "#modal-slot dialog[open]";
@@ -74,7 +75,7 @@ test.describe("Epic 20 smoke — wish list, series and locations", () => {
     await simulateScan(page, "#scan-field", isbn);
     const titleId = await titleIdFromSkeleton(page);
     await page.goto(`/title/${titleId}`);
-    await page.locator("#assign-series").selectOption({ label: seriesName });
+    await chooseSeries(page, seriesName);
     await page.locator("#assign-position").fill("1");
     await page.locator("#assign-series-submit").click();
     // The POST redirects to the page it came from: wait for what only the

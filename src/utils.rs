@@ -190,14 +190,25 @@ pub fn dewey_code_chars_valid(code: &str) -> bool {
     code.chars().all(|c| c.is_ascii_digit() || c == '.' || c == '/')
 }
 
+/// `query` with the LIKE metacharacters (`\\`, `%`, `_`) escaped, so a
+/// user typing them matches those characters literally.
+fn like_escape(query: &str) -> String {
+    query
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_")
+}
+
 /// `%query%` with the LIKE metacharacters of `query` escaped, so a user
 /// typing `_` or `%` matches those characters literally.
 pub fn like_contains_pattern(query: &str) -> String {
-    let escaped = query
-        .replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_");
-    format!("%{escaped}%")
+    format!("%{}%", like_escape(query))
+}
+
+/// `query%` with the LIKE metacharacters of `query` escaped (story 22-6):
+/// the "starts with" half of a prefix-first search.
+pub fn like_prefix_pattern(query: &str) -> String {
+    format!("{}%", like_escape(query))
 }
 
 /// Escape HTML special characters to prevent XSS.
@@ -848,6 +859,14 @@ pub(crate) fn test_base_context(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn like_prefix_pattern_escapes_metacharacters() {
+        assert_eq!(like_prefix_pattern("Astérix"), "Astérix%");
+        assert_eq!(like_prefix_pattern(""), "%");
+        assert_eq!(like_prefix_pattern("50%_a\\b"), "50\\%\\_a\\\\b%");
+        assert_eq!(like_contains_pattern("50%_a\\b"), "%50\\%\\_a\\\\b%");
+    }
 
     // ─── Story 11-21 — proposals nav badge ─────────────────────────
 

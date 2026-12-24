@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import { expectHtmxProcessed } from "../../helpers/htmx";
+import { chooseSeries } from "../../helpers/series";
 
 /**
  * Story 13-10 (#579) — the tome number. Spec ID "TN".
@@ -70,7 +71,7 @@ test.describe("The tome number (story 13-10, #579)", () => {
     await expect(tome).toContainText(DETECTED);
 
     // Attaching a series: the position is pre-filled with the hint.
-    await page.locator("#assign-series").selectOption({ label: seriesName });
+    await chooseSeries(page, seriesName);
     await expect(page.locator("#assign-position")).toHaveValue("3");
     await page.locator("#assign-series-submit").click();
     await page.waitForURL(titleUrl);

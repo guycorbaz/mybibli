@@ -22,6 +22,7 @@ import { simulateScan } from "../../helpers/scanner";
 import { titleIdFromSkeleton } from "../../helpers/catalog";
 import { expectHtmxProcessed } from "../../helpers/htmx";
 import { checkAccessibility } from "../../helpers/accessibility";
+import { chooseSeries } from "../../helpers/series";
 
 const RUN = Math.floor(Date.now() / 1000) % 20000;
 
@@ -114,7 +115,7 @@ test.describe("Story 20-3 — expected tomes and the series total", () => {
       await simulateScan(page, "#scan-field", isbnFor(n));
       const id = await titleIdFromSkeleton(page);
       await page.goto(`/title/${id}`);
-      await page.locator("#assign-series").selectOption({ label: ownedName });
+      await chooseSeries(page, ownedName);
       await page.locator("#assign-position").fill(String(position));
       await page.locator("#assign-series-submit").click();
       await page.waitForURL(/\/title\/\d+/);
@@ -138,7 +139,7 @@ test.describe("Story 20-3 — expected tomes and the series total", () => {
     await simulateScan(page, "#scan-field", isbn);
     const titleId = await titleIdFromSkeleton(page);
     await page.goto(`/title/${titleId}`);
-    await page.locator("#assign-series").selectOption({ label: name });
+    await chooseSeries(page, name);
     await page.locator("#assign-position").fill("3");
     await page.locator("#assign-series-submit").click();
     await page.waitForURL(/\/title\/\d+/);

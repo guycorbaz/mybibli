@@ -204,13 +204,36 @@ impl SeriesModel {
         Ok(items)
     }
 
-    /// Every live series as `(id, name)`, ordered by name, unpaginated
-    /// (#576): feeds the title page's series selector, which must offer
-    /// all series, not page 1 of `active_list`.
-    pub async fn list_all_names(pool: &DbPool) -> Result<Vec<(u64, String)>, AppError> {
-        let rows: Vec<(u64, String)> = sqlx::query_as(
-            "SELECT id, name FROM series WHERE deleted_at IS NULL ORDER BY name ASC, id ASC",
+    /// Whether the library holds at least one live series (story 22-6:
+    /// the title page's assign form shows only then).
+    pub async fn any_live(pool: &DbPool) -> Result<bool, AppError> {
+        let (any,): (bool,) = sqlx::query_as(
+            "SELECT EXISTS(SELECT 1 FROM series WHERE deleted_at IS NULL)",
         )
+        .fetch_one(pool)
+        .await?;
+        Ok(any)
+    }
+
+    /// Live series whose name contains `query`, as `(id, name)` (story
+    /// 22-6, #789): names starting with it first, then the others, each
+    /// group by name then id; at most `limit`. Case and accents are
+    /// ignored by the `utf8mb4_unicode_ci` collation of `series.name`;
+    /// LIKE metacharacters in `query` match themselves. Feeds the title
+    /// page's series combobox (`GET /series/search`).
+    pub async fn search_by_name(
+        pool: &DbPool,
+        query: &str,
+        limit: u32,
+    ) -> Result<Vec<(u64, String)>, AppError> {
+        let rows: Vec<(u64, String)> = sqlx::query_as(
+            "SELECT id, name FROM series \
+             WHERE name LIKE ? AND deleted_at IS NULL \
+             ORDER BY (name LIKE ?) DESC, name ASC, id ASC LIMIT ?",
+        )
+        .bind(crate::utils::like_contains_pattern(query))
+        .bind(crate::utils::like_prefix_pattern(query))
+        .bind(limit)
         .fetch_all(pool)
         .await?;
         Ok(rows)

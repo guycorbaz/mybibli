@@ -46,7 +46,7 @@ impl TrashModel {
         if let Some(filter) = entity_type_filter
             && !filter.is_empty() && ALLOWED_TABLES.contains(&filter) {
             // Single table filter
-            let item_col = Self::get_item_name_column(filter);
+            let item_col = Self::union_item_name(filter);
             query_builder = format!(
                 "SELECT CAST(id AS SIGNED) as id, '{}' as table_name, {} as item_name, CAST(deleted_at AS DATETIME) as deleted_at, version FROM {} WHERE deleted_at IS NOT NULL",
                 filter, item_col, filter
@@ -57,7 +57,7 @@ impl TrashModel {
             // No filter - build UNION of all tables
             let mut union_parts = vec![];
             for table in ALLOWED_TABLES {
-                let item_col = Self::get_item_name_column(table);
+                let item_col = Self::union_item_name(table);
                 let part = format!(
                     "SELECT CAST(id AS SIGNED) as id, '{}' as table_name, {} as item_name, CAST(deleted_at AS DATETIME) as deleted_at, version FROM {} WHERE deleted_at IS NOT NULL",
                     table, item_col, table
@@ -147,14 +147,14 @@ impl TrashModel {
             .filter(|f| !f.is_empty() && ALLOWED_TABLES.contains(f));
 
         if let Some(filter) = single {
-            let item_col = Self::get_item_name_column(filter);
+            let item_col = Self::union_item_name(filter);
             union_parts.push(format!(
                 "SELECT '{}' as table_name, {} as item_name FROM {} WHERE deleted_at IS NOT NULL",
                 filter, item_col, filter
             ));
         } else {
             for table in ALLOWED_TABLES {
-                let item_col = Self::get_item_name_column(table);
+                let item_col = Self::union_item_name(table);
                 union_parts.push(format!(
                     "SELECT '{}' as table_name, {} as item_name FROM {} WHERE deleted_at IS NOT NULL",
                     table, item_col, table
@@ -217,6 +217,18 @@ impl TrashModel {
             deleted_at: r.get::<Option<NaiveDateTime>, _>("deleted_at"),
             version: r.get::<i32, _>("version"),
         }))
+    }
+
+    /// The name column of `table` as one arm of the Trash `UNION ALL`
+    /// (story 22-6): converted to `utf8mb4` with an explicit
+    /// `utf8mb4_unicode_ci`, so arms whose columns carry different
+    /// collations (`series.name` is pinned, the others follow the server
+    /// default) never raise "Illegal mix of collations".
+    fn union_item_name(table: &str) -> String {
+        format!(
+            "CONVERT({} USING utf8mb4) COLLATE utf8mb4_unicode_ci",
+            Self::get_item_name_column(table)
+        )
     }
 
     /// Get the appropriate column name for item_name by table

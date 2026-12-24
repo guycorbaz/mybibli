@@ -12,15 +12,18 @@
         <input type="hidden" id="contributor-id-hidden" name="contributor_id" value="">
 
         <div class="relative">
-            <label for="contributor-name-input" class="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1">
+            <label for="contributor-name-input" id="contributor-name-label" class="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1">
                 {{ label_name }} <span class="text-red-500" aria-hidden="true">*</span>
             </label>
             <input type="text" id="contributor-name-input" name="contributor_name" required
                    aria-required="true"
+                   data-autocomplete-url="/catalog/contributors/search"
+                   data-autocomplete-listbox="contributor-autocomplete-dropdown"
+                   data-autocomplete-hidden="contributor-id-hidden"
                    maxlength="255"
                    autocomplete="off"
                    class="w-full px-3 py-2 border border-stone-300 dark:border-stone-600 rounded-md bg-white dark:bg-stone-700 text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px] md:min-h-[36px]">
-            <div id="contributor-autocomplete-dropdown" class="hidden absolute z-10 w-full mt-1 bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-600 rounded-md shadow-lg max-h-48 overflow-y-auto **:scroll-mt-0!" role="listbox">
+            <div id="contributor-autocomplete-dropdown" aria-labelledby="contributor-name-label" class="hidden absolute z-10 w-full mt-1 bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-600 rounded-md shadow-lg max-h-48 overflow-y-auto **:scroll-mt-0!" role="listbox">
             </div>
         </div>
 

@@ -71,14 +71,21 @@ pub struct TitleDetailTemplate {
     pub series_assignments: Vec<TitleSeriesAssignment>,
     /// Story 13-10 (#579) — detected tome hint + position-edit labels.
     pub tome: crate::services::tome::TitleTomeView,
-    /// `(id, name)` of every live series (#576 — unpaginated).
-    pub all_series: Vec<(u64, String)>,
+    /// Story 22-6 — whether the library holds a live series (the assign
+    /// form shows only then; 22-7 drops the condition).
+    pub has_series: bool,
     pub label_series: String,
     pub label_assign: String,
     pub label_position: String,
     pub label_unassign: String,
     pub label_no_series: String,
-    pub label_select_series: String,
+    /// Story 22-6 (D7) — the series combobox copy; `%{q}` / `%{count}`
+    /// are filled in by `static/js/autocomplete.js`.
+    pub label_search_placeholder: String,
+    pub label_search_choose: String,
+    pub label_search_none: String,
+    pub label_search_count_one: String,
+    pub label_search_count_other: String,
     pub label_omnibus: String,
     pub label_end_position: String,
     // CR #259: discoverability tooltip for the Omnibus checkbox.
@@ -136,9 +143,10 @@ pub async fn title_detail(
         );
         Ok(Html(html).into_response())
     } else {
-        // #576: the selector offers every live series; only the full page
-        // renders it, so the HTMX header refresh skips the query.
-        let all_series = SeriesModel::list_all_names(pool).await?;
+        // Story 22-6: the series field searches as one types
+        // (`GET /series/search`); the page only needs to know whether any
+        // series exists. The HTMX header refresh skips the query.
+        let has_series = SeriesModel::any_live(pool).await?;
         let similar_titles = TitleModel::find_similar(pool, title.id).await?;
         // #202 — provenance badge. Only the full-page render needs it: the HTMX
         // fragment above is the in-place refresh of the header block and does
@@ -221,13 +229,17 @@ pub async fn title_detail(
             label_delete_title: rust_i18n::t!("title.delete_title_button", locale = loc).to_string(),
             has_code,
             series_assignments,
-            all_series,
+            has_series,
             label_series: rust_i18n::t!("nav.series", locale = loc).to_string(),
             label_assign: rust_i18n::t!("series.assign", locale = loc).to_string(),
             label_position: rust_i18n::t!("series.position", locale = loc).to_string(),
             label_unassign: rust_i18n::t!("series.unassign", locale = loc).to_string(),
             label_no_series: rust_i18n::t!("series.no_assignments", locale = loc).to_string(),
-            label_select_series: rust_i18n::t!("series.select_series", locale = loc).to_string(),
+            label_search_placeholder: rust_i18n::t!("series.search_placeholder", locale = loc).to_string(),
+            label_search_choose: rust_i18n::t!("series.search_choose", locale = loc).to_string(),
+            label_search_none: rust_i18n::t!("series.search_none", locale = loc).to_string(),
+            label_search_count_one: rust_i18n::t!("series.search_count_one", locale = loc).to_string(),
+            label_search_count_other: rust_i18n::t!("series.search_count_other", locale = loc).to_string(),
             label_omnibus: rust_i18n::t!("series.omnibus", locale = loc).to_string(),
             label_end_position: rust_i18n::t!("series.end_position", locale = loc).to_string(),
             omnibus_help: crate::utils::TooltipData::with_icon(
@@ -1336,13 +1348,17 @@ mod tests {
             has_code: true,
             series_assignments: vec![],
             tome: Default::default(),
-            all_series: vec![],
+            has_series: false,
             label_series: "Series".to_string(),
             label_assign: "Add to series".to_string(),
             label_position: "Position".to_string(),
             label_unassign: "Remove".to_string(),
             label_no_series: "Not assigned".to_string(),
-            label_select_series: "Select a series...".to_string(),
+            label_search_placeholder: String::new(),
+            label_search_choose: String::new(),
+            label_search_none: String::new(),
+            label_search_count_one: String::new(),
+            label_search_count_other: String::new(),
             label_omnibus: "Omnibus".to_string(),
             label_end_position: "End position".to_string(),
             omnibus_help: crate::utils::TooltipData::with_icon(
@@ -1486,13 +1502,17 @@ mod tests {
             has_code: true,
             series_assignments: vec![],
             tome: Default::default(),
-            all_series: vec![],
+            has_series: false,
             label_series: "Series".to_string(),
             label_assign: "Add to series".to_string(),
             label_position: "Position".to_string(),
             label_unassign: "Remove".to_string(),
             label_no_series: "Not assigned".to_string(),
-            label_select_series: "Select a series...".to_string(),
+            label_search_placeholder: String::new(),
+            label_search_choose: String::new(),
+            label_search_none: String::new(),
+            label_search_count_one: String::new(),
+            label_search_count_other: String::new(),
             label_omnibus: "Omnibus".to_string(),
             label_end_position: "End position".to_string(),
             omnibus_help: crate::utils::TooltipData::with_icon(
@@ -1613,13 +1633,17 @@ mod tests {
             has_code: false,
             series_assignments: vec![],
             tome: Default::default(),
-            all_series: vec![],
+            has_series: false,
             label_series: "Series".to_string(),
             label_assign: "Add to series".to_string(),
             label_position: "Position".to_string(),
             label_unassign: "Remove".to_string(),
             label_no_series: "Not assigned".to_string(),
-            label_select_series: "Select a series...".to_string(),
+            label_search_placeholder: String::new(),
+            label_search_choose: String::new(),
+            label_search_none: String::new(),
+            label_search_count_one: String::new(),
+            label_search_count_other: String::new(),
             label_omnibus: "Omnibus".to_string(),
             label_end_position: "End position".to_string(),
             omnibus_help: crate::utils::TooltipData::with_icon(

@@ -1,5 +1,6 @@
 /**
- * Story 13-5 — every series in the title page's selector (#576), and the
+ * Story 13-5 — every series reachable from the title page (#576; since
+ * story 22-6 through the searchable series field), and the
  * home page's Recent additions following the browse mode (#577).
  *
  * Spec ID "RT" for ISBNs. Series names carry a per-run unique prefix and
@@ -11,6 +12,7 @@ import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import { titleIdFromSkeleton } from "../../helpers/catalog";
 import { checkAccessibility } from "../../helpers/accessibility";
+import { chooseSeries } from "../../helpers/series";
 
 async function createSeries(page: Page, name: string): Promise<void> {
   const csrf = await page
@@ -55,12 +57,9 @@ test.describe("Story 13-5 — series selector (#576)", () => {
     expect(titleId).toBeGreaterThan(0);
     await page.goto(`/title/${titleId}`);
 
-    const select = page.locator("#assign-series");
-    const ours = select.locator("option").filter({ hasText: prefix });
-    await expect(ours).toHaveCount(27);
-    expect(await select.locator("option").count()).toBeGreaterThan(27);
-
-    await select.selectOption({ label: target });
+    // Story 22-6: the field searches instead of listing every series;
+    // the 27th of the prefix is still found and chosen by its name.
+    await chooseSeries(page, target);
     await page.locator("#assign-position").fill("1");
     await page.locator("#assign-series-submit").click();
     await expect(
