@@ -1,6 +1,6 @@
 # Story 22.7: Create a series from the title page (#789 part 2, closes #789)
 
-Status: review
+Status: done
 
 ## Story
 
@@ -72,3 +72,7 @@ No Medium or High finding. Fixed (Low):
 - The E2E checked only that the trigger attribute was gone → it now opens another modal of the page (cover upload) after a click in the series field and checks that closing it does not send the focus to the series field (Rule #21).
 
 Accepted (Low): a non-HTMX POST to the create route answers a bare fragment (no UI path posts it so); a stalled POST keeps the modal locked until the server answers (the restore modal's trade-off); typing in the field while the modal GET is in flight can leave a list behind the modal (cosmetic). German and Italian lines identical to the approved table.
+
+## Lead approval (Rule #25)
+
+2026-12-24 — the project lead approved D-22-7-1, D-22-7-2 and D-22-7-3 as written ("oui").
