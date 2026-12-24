@@ -1,6 +1,6 @@
 # Story 22.9: Drain the Lows — modals and locations (closes #710, #781)
 
-Status: review
+Status: done
 
 ## Story
 
@@ -24,10 +24,10 @@ Epic 22, decisions D12 (#710) and D13 (#781), approved with the epic (2026-12-23
 
 D12, D13 and the copy were approved with the epic. Edge cases settled during development, **pending the lead's approval** before the merge:
 
-- **D-22-9-1 — the generic line on a network error (pending the lead's approval).** htmx gives status `0` for a network error, a timeout or an abort. With no new copy allowed (D12), the modal then reads the existing generic line with that status — "Server error (0) — please try again." A network drop also raises the connection-lost overlay, as before — now behind the open modal (a native dialog is above everything): its Retry button cannot be reached until the modal is closed, the overlay leaves by itself once `/health` answers again, and Confirm can be pressed again from the modal (review pass 1).
-- **D-22-9-2 — no English text left in JS (pending the lead's approval).** The generic line and its dismiss name come from the `#i18n-bundle` island every `layouts/base.html` page carries. If the island were missing or unreadable (no page ships that way), the line shows the status number alone and the dismiss button keeps its visible "×" as its name — language-neutral, instead of the English "Server error (N)" / "Dismiss".
-- **D-22-9-3 — `location.cycle_detected` has no reader today (pending the lead's approval).** D13 keeps this key "for the move action"; mybibli has no separate move action today (a location's parent changes on the edit form only), so after this story no code reads the key. It is kept, unchanged, in the four locale files as D13 says.
-- **D-22-9-4 — two own error bodies now read the generic line (pending the lead's approval).** The audit of every Pattern A Confirm (AC1, see Dev Agent Record) found all own error bodies to be one entry, with two exceptions that D12's rule ("exactly one `.feedback-entry`") turns into the generic line: (a) on `/catalog` only (CR #300 "add another copy" Confirm, contributor delete Confirm), an error answered while the session has metadata results waiting carries the error entry **plus** those results as out-of-band entries — the modal then reads "Server error (N) — please try again." instead of the error's own message (rare: a 403 or a database error at that moment; the waiting results were already lost on an error answer before this story); (b) a series total beyond the integer range typed in the "New series" modal (22-7, accepted Low) answers axum's plain-text 422 — it now reads the generic line instead of the English technical text.
+- **D-22-9-1 — the generic line on a network error (approved by the lead on 2026-12-24).** htmx gives status `0` for a network error, a timeout or an abort. With no new copy allowed (D12), the modal then reads the existing generic line with that status — "Server error (0) — please try again." A network drop also raises the connection-lost overlay, as before — now behind the open modal (a native dialog is above everything): its Retry button cannot be reached until the modal is closed, the overlay leaves by itself once `/health` answers again, and Confirm can be pressed again from the modal (review pass 1).
+- **D-22-9-2 — no English text left in JS (approved by the lead on 2026-12-24).** The generic line and its dismiss name come from the `#i18n-bundle` island every `layouts/base.html` page carries. If the island were missing or unreadable (no page ships that way), the line shows the status number alone and the dismiss button keeps its visible "×" as its name — language-neutral, instead of the English "Server error (N)" / "Dismiss".
+- **D-22-9-3 — `location.cycle_detected` has no reader today (approved by the lead on 2026-12-24).** D13 keeps this key "for the move action"; mybibli has no separate move action today (a location's parent changes on the edit form only), so after this story no code reads the key. It is kept, unchanged, in the four locale files as D13 says.
+- **D-22-9-4 — two own error bodies now read the generic line (approved by the lead on 2026-12-24).** The audit of every Pattern A Confirm (AC1, see Dev Agent Record) found all own error bodies to be one entry, with two exceptions that D12's rule ("exactly one `.feedback-entry`") turns into the generic line: (a) on `/catalog` only (CR #300 "add another copy" Confirm, contributor delete Confirm), an error answered while the session has metadata results waiting carries the error entry **plus** those results as out-of-band entries — the modal then reads "Server error (N) — please try again." instead of the error's own message (rare: a 403 or a database error at that moment; the waiting results were already lost on an error answer before this story); (b) a series total beyond the integer range typed in the "New series" modal (22-7, accepted Low) answers axum's plain-text 422 — it now reads the generic line instead of the English technical text.
 
 ## Tasks
 
@@ -83,3 +83,7 @@ Accepted (Low): `window.mybibliFeedback` is not guarded (one layout loads both s
 ### Pass 2 — 2026-12-24
 
 No Medium or High finding. Fixed (Low): the retarget case is defensive only — the maintenance layer already answers a modal Confirm without `HX-Retarget`, no layer sends one today (comments and the E2E comment reworded); a failed Confirm with no `xhr` gets the generic line too. Recorded as issue #802 (P3, pre-existing): under htmx 2 Path B never runs — an error answering a Confirm whose modal was closed meanwhile is shown nowhere — and `lastConfirmFromOurSlot` is not reset after a failure; the Path B comment says so. Accepted (Low): the two locations of the modal-error cases keep fixed L-codes and are not deleted (the spec's convention; the DELETE is mocked).
+
+## Lead approval (Rule #25)
+
+2026-12-24 — the project lead approved D-22-9-1 (as revised by review pass 1), D-22-9-2, D-22-9-3 and D-22-9-4 ("j'approuve ces 4 décisions").
