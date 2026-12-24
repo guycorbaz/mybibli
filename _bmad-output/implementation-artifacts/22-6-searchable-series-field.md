@@ -1,6 +1,6 @@
 # Story 22.6: A searchable series field on the title page (#789 part 1)
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -26,4 +26,13 @@ D7 and its copy were approved with the epic. Nothing visible was added beyond th
 
 ## Dev Agent Record
 
-(filled during development)
+- `src/utils.rs`: `like_escape` (private) shared by `like_contains_pattern` and the new `like_prefix_pattern`; unit test.
+- `src/models/series.rs`: `search_by_name` (`ORDER BY (name LIKE prefix) DESC, name, id`, limit), `any_live`; `list_all_names` removed (its only reader was the title page).
+- `migrations/20261224100000_series_name_collation.sql`: `series.name` → `utf8mb4_unicode_ci`.
+- `src/routes/series.rs`: `series_search` (`SERIES_SEARCH_LIMIT` = 15, query length counted in characters, 2..=255), route `/series/search` in `routes/mod.rs`.
+- `src/routes/title_series_assign.rs`: `series_id` read as an optional string; `chosen_series_id` (digits, > 0) or `BadRequest(series.search_choose)`; unit test.
+- `src/routes/titles.rs` + `templates/pages/title_detail.html`: `has_series` replaces `all_series`; the `<select>` is a text input `#assign-series` with hidden `#assign-series-id`, listbox `#assign-series-listbox`, status `#assign-series-status`, hint `#assign-series-error`; the combobox copy as data attributes.
+- `static/js/autocomplete.js` (new, replaces `contributor.js`): declarative wiring, `aria-activedescendant`, stale answers dropped (request sequence), typing clears the hidden id, the optional required-choice guard on submit; `autocomplete:chosen` / `autocomplete:cleared` events for 22-7. The contributor form uses it (`templates/components/contributor_form.html`).
+- Locales: `series.search_placeholder`, `search_choose`, `search_none`, `search_count_one`, `search_count_other` (approved copy) in the 4 files; `series.select_series` removed (no reader).
+- Tests: `tests/series_search_by_name.rs` (8: contains / prefix first, trashed, limit, metacharacters, accents, route answer and short / long / blank queries, Anonymous, assign refusal); `tests/e2e/helpers/series.ts::chooseSeries` replaces `selectOption` in 6 specs; `series-combobox.spec.ts` (keyboard choice + assign, the no-choice hint, the contributor combobox by keyboard).
+- Gates: clippy `--all-targets` clean; `series_search_by_name`, `locale_parity`, `test_hygiene`, `series_empty_state` 19 passed; lib `templates_audit`, `routes::titles`, `title_series_assign`, `utils` 61 passed; tsc and the four grep gates clean; the 9 touched / series / contributor specs 30 passed on a reset stack.
