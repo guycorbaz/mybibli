@@ -65,3 +65,14 @@ Accepted without code:
 - [Low] Escape in the field is always kept from the page's other handlers (contributor.js behaviour, kept).
 - [Low] The hint stays until a series is chosen (a refusal stays until it is fixed).
 - [Low] A direct visit to `/series/search` by an anonymous visitor returns there after login (a JSON page; no link leads there).
+
+### Pass 2 — 2026-12-24
+
+Fixed:
+- [Medium] Pinning `series.name` made it the only Trash name column with a fixed collation: on an install whose default collation differs (an external or older MariaDB, MariaDB 11's `uca1400`), the Trash `UNION ALL` (list, count, name search) failed with "Illegal mix of collations" → each arm reads its name as `CONVERT(… USING utf8mb4) COLLATE utf8mb4_unicode_ci` (`TrashModel::union_item_name`); regression test `the_trash_union_survives_a_different_default_collation` (fails without the fix, "Illegal mix of collations for operation 'UNION'").
+- [Low] Pressing the listbox scrollbar blurred the field and closed the list → `mousedown` is prevented on the whole listbox.
+- [Low] Escape, blur and an outside click left "N series found" under a closed field → the status is cleared.
+- [Low] The outside click closed without cancelling a pending lookup → `cancel()`.
+- [Low] Data names in the spec still said "SB" → "SJ".
+
+German and Italian lines: checked against the approved table, identical.

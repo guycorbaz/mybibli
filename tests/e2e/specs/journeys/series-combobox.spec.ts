@@ -42,7 +42,7 @@ test.describe("Story 22-6 — searchable series field", () => {
     page,
   }) => {
     const stamp = Date.now();
-    const name = `Astérix SB-${stamp} Combobox`;
+    const name = `Astérix SJ-${stamp} Combobox`;
     await createSeries(page, name);
     const titleId = await scanTitle(page, specIsbn("SJ", 1));
     expect(titleId).toBeGreaterThan(0);
@@ -51,7 +51,7 @@ test.describe("Story 22-6 — searchable series field", () => {
     const field = page.locator("#assign-series");
     await expect(field).toHaveAttribute("role", "combobox");
     await field.click();
-    await field.pressSequentially(`asterix sb-${stamp}`);
+    await field.pressSequentially(`asterix sj-${stamp}`);
     const listbox = page.locator("#assign-series-listbox");
     const option = listbox.getByRole("option", { name, exact: true });
     await expect(option).toBeVisible({ timeout: 10000 });
@@ -83,13 +83,13 @@ test.describe("Story 22-6 — searchable series field", () => {
     page,
   }) => {
     const stamp = Date.now();
-    await createSeries(page, `SB-${stamp} Present`);
+    await createSeries(page, `SJ-${stamp} Present`);
     const titleId = await scanTitle(page, specIsbn("SJ", 2));
     await page.goto(`/title/${titleId}`);
 
     const field = page.locator("#assign-series");
     await field.click();
-    await field.pressSequentially(`SB-${stamp} Missing`);
+    await field.pressSequentially(`SJ-${stamp} Missing`);
     await expect(page.locator("#assign-series-status")).toHaveText(
       /No series matches|Aucune série ne correspond/,
       { timeout: 10000 },
@@ -106,13 +106,13 @@ test.describe("Story 22-6 — searchable series field", () => {
     await expect(field).toHaveAttribute("aria-describedby", "assign-series-error");
     await expect(field).toBeFocused();
     await expect(page).toHaveURL(new RegExp(`/title/${titleId}$`));
-    await expect(page.locator('a[href^="/series/"]', { hasText: `SB-${stamp}` })).toHaveCount(0);
+    await expect(page.locator('a[href^="/series/"]', { hasText: `SJ-${stamp}` })).toHaveCount(0);
 
     // Typing again then choosing clears the hint.
-    await field.fill(`SB-${stamp} Pres`);
+    await field.fill(`SJ-${stamp} Pres`);
     const option = page
       .locator("#assign-series-listbox")
-      .getByRole("option", { name: `SB-${stamp} Present`, exact: true });
+      .getByRole("option", { name: `SJ-${stamp} Present`, exact: true });
     await option.click();
     await expect(hint).toBeHidden();
     await expect(field).not.toHaveAttribute("aria-invalid", "true");
@@ -121,7 +121,7 @@ test.describe("Story 22-6 — searchable series field", () => {
   test("the contributor field shares the combobox: a match is chosen with the keyboard", async ({
     page,
   }) => {
-    const contributor = `SB Contributor ${Date.now()}`;
+    const contributor = `SJ Contributor ${Date.now()}`;
     await scanTitle(page, specIsbn("SJ", 3));
 
     const openForm = async () => {

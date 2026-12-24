@@ -183,3 +183,34 @@ async fn any_live_reads_only_live_series(pool: MySqlPool) {
     insert_series(&pool, "SBY live", false).await;
     assert!(SeriesModel::any_live(&pool).await.unwrap(), "one live series");
 }
+
+/// Review pass 2: with `series.name` pinned to `utf8mb4_unicode_ci`, an
+/// install whose other name columns follow another default collation must
+/// still list, count and search the Trash (its `UNION ALL` mixes them).
+#[sqlx::test(migrations = "./migrations")]
+async fn the_trash_union_survives_a_different_default_collation(pool: MySqlPool) {
+    sqlx::query(
+        "ALTER TABLE borrowers MODIFY COLUMN name VARCHAR(255) \
+         CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL",
+    )
+    .execute(&pool)
+    .await
+    .expect("another collation on borrowers.name");
+    insert_series(&pool, "SBT Trash Qwz series", true).await;
+    sqlx::query(
+        "INSERT INTO borrowers (name, deleted_at) VALUES ('SBT Trash Qwz borrower', NOW())",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    use mybibli::models::trash::TrashModel;
+    let listed = TrashModel::list_trash(&pool, 1, None, Some("qwz"))
+        .await
+        .expect("trash list");
+    let mut names: Vec<String> = listed.into_iter().map(|e| e.item_name).collect();
+    names.sort();
+    assert_eq!(names, vec!["SBT Trash Qwz borrower", "SBT Trash Qwz series"]);
+    assert_eq!(TrashModel::trash_count(&pool, None, Some("qwz")).await.unwrap(), 2);
+    assert!(TrashModel::trash_count(&pool, None, None).await.unwrap() >= 2);
+}

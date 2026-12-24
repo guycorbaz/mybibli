@@ -54,6 +54,9 @@
         input.setAttribute("aria-autocomplete", "list");
         input.setAttribute("aria-controls", listbox.id);
         listbox.setAttribute("role", "listbox");
+        // Pressing anywhere in the list (an option, its scrollbar) keeps
+        // the focus in the field, so the blur handler does not close it.
+        listbox.addEventListener("mousedown", function (e) { e.preventDefault(); });
         if (!status) {
             // Without a status line the list itself is announced (the
             // contributor field's behaviour before story 22-6).
@@ -145,8 +148,6 @@
                 opt.setAttribute("data-autocomplete-id", String(entry.id));
                 opt.className = OPTION_CLASS;
                 opt.textContent = entry.name;
-                // mousedown keeps the focus in the field; click chooses.
-                opt.addEventListener("mousedown", function (e) { e.preventDefault(); });
                 opt.addEventListener("click", function () { choose(opt); });
                 listbox.appendChild(opt);
             });
@@ -199,6 +200,7 @@
                 // the page's other Escape handlers.
                 cancel();
                 hide();
+                announce("");
                 e.stopImmediatePropagation();
                 return;
             }
@@ -236,6 +238,7 @@
             // means the user left it: Tab, a click elsewhere.
             cancel();
             hide();
+            announce("");
         });
 
         document.addEventListener("click", function onClick(e) {
@@ -244,7 +247,11 @@
                 document.removeEventListener("click", onClick);
                 return;
             }
-            if (!input.contains(e.target) && !listbox.contains(e.target)) hide();
+            if (!input.contains(e.target) && !listbox.contains(e.target)) {
+                cancel();
+                hide();
+                announce("");
+            }
         });
     }
 
