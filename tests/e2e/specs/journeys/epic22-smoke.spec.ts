@@ -33,7 +33,10 @@ const RUN = Math.floor(Date.now() / 1000) % 20000;
 
 const CREATE_OPTION = /^(Create series|Créer la série) /;
 const NO_MATCH = /No series matches|Aucune série ne correspond/;
-const COVER_ALT = /^(Cover of|Couverture de) .+/;
+/** `cover.alt_text` per page language (the librarian's is en or fr). */
+const COVER_ALT: Record<string, RegExp> = { en: /^Cover of .+/, fr: /^Couverture de .+/ };
+/** A name no earlier run on the same stack can have used. */
+const STAMP = Date.now();
 
 test.describe("Epic 22 smoke — a series created from the title page, the cover's alt text", () => {
   test("a scanned title gets a new series from its page, shows on the series page, and its cover has a localized alt", async ({
@@ -43,8 +46,8 @@ test.describe("Epic 22 smoke — a series created from the title page, the cover
     // A scan, a metadata wait, a modal and an upload.
     test.setTimeout(120000);
     const slot = vcodeSlot();
-    const isbn = specIsbn("E1", (RUN * 4 + slot) % 100000);
-    const seriesName = `E1-${RUN}-${slot} Série du parcours`;
+    const isbn = specIsbn("E1", (RUN * 5 + slot) % 100000);
+    const seriesName = `E1-${STAMP}-${slot} Série du parcours`;
     // What the librarian types: the start of the name only.
     const typed = seriesName.slice(0, -" du parcours".length);
 
@@ -64,6 +67,8 @@ test.describe("Epic 22 smoke — a series created from the title page, the cover
       .getByRole("option", { name: CREATE_OPTION });
     await expect(create).toBeVisible({ timeout: 10000 });
     await expect(create).toContainText(typed);
+    // No series has the name: the create option is the only one.
+    await expect(page.locator("#assign-series-listbox").getByRole("option")).toHaveCount(1);
     await expect(page.locator("#assign-series-status")).toHaveText(NO_MATCH);
 
     // 22-7 — the create option, by keyboard, opens the "New series" modal
@@ -95,6 +100,7 @@ test.describe("Epic 22 smoke — a series created from the title page, the cover
     await page.locator("#assign-series-submit").click();
     const seriesLink = page.locator(`a[href^="/series/"]`, { hasText: seriesName });
     await expect(seriesLink).toBeVisible();
+    await expect(page.locator("[data-series-position]")).toHaveText(/\b1\b/);
 
     // The series page lists the title.
     await seriesLink.click();
@@ -105,7 +111,9 @@ test.describe("Epic 22 smoke — a series created from the title page, the cover
     // 22-8 — the title page's cover reads its alt in the user's language.
     await uploadCoverByHand(page, titleId);
     const cover = page.locator(`img[src*="/covers/${titleId}.jpg"]`).first();
-    await expect(cover).toHaveAttribute("alt", COVER_ALT);
+    const lang = (await page.locator("html").getAttribute("lang")) ?? "";
+    expect(Object.keys(COVER_ALT), "the librarian's page is in English or French").toContain(lang);
+    await expect(cover).toHaveAttribute("alt", COVER_ALT[lang]!);
     await expect(page.locator(`a[href^="/series/"]`, { hasText: seriesName })).toBeVisible();
   });
 });

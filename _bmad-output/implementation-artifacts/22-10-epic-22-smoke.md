@@ -53,3 +53,9 @@ Both on the shared E2E stack (port 18080), under the station lock and `mem-guard
 - `tests/e2e/specs/journeys/epic22-smoke.spec.ts` (new)
 - `_bmad-output/implementation-artifacts/22-10-epic-22-smoke.md` (new)
 - `_bmad-output/implementation-artifacts/sprint-status.yaml` (the 22-10 line)
+
+## Senior Developer Review (AI)
+
+### Pass 1 — 2026-12-24
+
+No Medium or High finding. Fixed (Low): the alt is now checked against the page's own language (`html[lang]`: en → "Cover of", fr → "Couverture de"); position 1 is asserted on the title page; the create option is asserted to be the listbox's only option; the series name carries `Date.now()` (no wrap); ISBN stride 5 (slots 0–4 never meet a neighbouring second). Remaining (process): the full suite runs on the rebased branch before the push.
