@@ -1,5 +1,5 @@
 # generated: 2026-03-29
-# last_updated: 2026-12-24 (epic 22 — stories 22-1 to 22-11 done; retrospective and release v1.31.0 next.)
+# last_updated: 2026-12-24 (epic 22 done — retrospective held; release v1.31.0 next.)
 # project: mybibli
 # project_key: NOKEY
 # tracking_system: file-system
@@ -427,7 +427,7 @@ development_status:
   # Issues: #517, #788, #740, #722, #504, #789, #773, #785, #710, #781.
   # Sequencing: 22-1 first, alone; then 22-2 -> 22-6 -> 22-7 and 22-3 -> 22-4 -> 22-5; 22-8, 22-9 after 22-5
   #   (22-9 after 22-7); then 22-10 (epic smoke, Rule #7) -> 22-11 -> retrospective -> release.
-  epic-22: in-progress
+  epic-22: done
   22-1-search-lookups-fail-loudly: done
   22-2-default-genre-by-id: done
   22-3-restore-edge-cases: done
@@ -439,4 +439,4 @@ development_status:
   22-9-drain-the-lows-modals-and-locations: done
   22-10-epic-22-smoke-test: done
   22-11-epic-22-documentation: done
-  epic-22-retrospective: optional
+  epic-22-retrospective: done
