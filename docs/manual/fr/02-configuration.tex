@@ -387,8 +387,59 @@ Les quatre tables partagent le même schéma CRUD :
   \item \textbf{Supprimer} effectue un soft-delete \emph{uniquement
         si la ligne est inutilisée}. Si un titre référence encore
         ce genre / rôle / état / type, la suppression est refusée
-        avec un comptage des dépendants.
+        avec un comptage des dépendants. Le genre par défaut n'est
+        jamais supprimé (ci-dessous).
 \end{itemize}
+
+\subsection*{Le genre par défaut}\label{sec:default-genre}
+\index{genres!par défaut}\index{genre par défaut}
+
+Un genre est le \emph{genre par défaut} : un titre qui arrive sans
+genre --- par un scan, le plus souvent --- y est rangé jusqu'à ce que
+vous lui en donniez un vrai. Dans la liste \textbf{Genres}, sa ligne
+porte le badge \textbf{Par défaut}. Sur la page d'accueil, il n'a pas
+de pastille à lui parmi les filtres de genre : la pastille \textbf{Sans
+genre} liste ses titres.
+
+Depuis la 1.31.0, mybibli retrouve le genre par défaut par sa fiche, et
+non par son nom. Renommez-le à votre guise, dans la langue de votre
+bibliothèque, comme n'importe quel autre genre : les scans continuent
+d'y ranger les titres, et aucun second genre n'apparaît.
+
+\begin{itemize}
+  \item \textbf{Choisir un autre genre par défaut.} Chaque autre genre
+        de la liste a un bouton \textbf{Définir par défaut}. Cliquez
+        dessus : le badge passe sur cette ligne, avec \emph{« \dots »
+        est maintenant le genre par défaut : les titres créés sans
+        genre y sont rangés. Les titres déjà classés gardent leur
+        genre.} Aucun titre ne change de genre --- ceux rangés sous
+        l'ancien genre par défaut y restent, et la pastille
+        \textbf{Sans genre} liste désormais les titres du nouveau.
+  \item \textbf{Le supprimer est refusé,} même si aucun titre ne
+        l'utilise : \emph{« \dots » ne peut pas être supprimé : c'est
+        le genre par défaut, donné aux titres créés sans genre.
+        Définissez d'abord un autre genre par défaut, puis supprimez
+        celui-ci.} Le message s'affiche en haut de la page ; aucune
+        fenêtre de confirmation ne s'ouvre.
+  \item \textbf{Si le genre par défaut manque} (aucun n'a
+        été enregistré, ou le genre enregistré n'existe plus), mybibli
+        en crée un dès qu'il en a besoin, nommé \emph{Non classé} dans
+        la langue par défaut de l'instance (\emph{Uncategorized} en
+        anglais), et en fait le genre par défaut. La liste
+        \textbf{Genres} montre donc toujours un badge.
+\end{itemize}
+
+\textbf{Après une mise à jour depuis la 1.30.0 ou une version
+antérieure.} La mise à jour enregistre comme genre par défaut le genre
+nommé exactement \emph{Non classé}, le nom que mybibli utilisait
+jusque-là. Si vous aviez renommé ce genre avant la mise à jour, le
+genre par défaut n'est pas celui que vous avez renommé : c'est le
+\emph{Non classé} qu'un scan avait recréé sous les versions précédentes
+ou, s'il n'y en a pas, un genre que mybibli crée comme décrit
+ci-dessus. Ouvrez \textbf{Admin → Données de référence → Genres},
+cliquez sur \textbf{Définir par défaut} sur le genre voulu, puis
+déplacez les titres rangés sous l'autre depuis leur formulaire de
+modification et supprimez-le une fois vide.
 
 \subsection*{Les données de référence ne sont pas traduites}
 

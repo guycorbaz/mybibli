@@ -120,6 +120,37 @@ fournisseur résolvant n'a pas fourni de \texttt{cover\_url}, de
 sorte qu'un titre dont aucune source n'a la couverture finit sans
 image, sans rafale d'essais inutiles.
 
+\subsection*{Titres et auteurs venant de la Library of Congress}
+\label{sec:loc-mapping}
+
+Depuis la 1.31.0, mybibli lit plus finement une notice de la Library of
+Congress, pour que le titre et l'auteur correspondent au livre :
+
+\begin{itemize}
+  \item \textbf{Les titres de partie sont conservés.} Le numéro et le
+        nom d'une partie suivent le titre, ponctués comme dans les
+        catalogues : \emph{Star wars. Part 2, The clone wars}. Ils
+        étaient auparavant perdus.
+  \item \textbf{Seuls les auteurs sont des auteurs.} Une personne que
+        la notice désigne comme traducteur, illustrateur, éditeur
+        scientifique ou tout autre rôle que celui d'auteur n'est plus
+        prise pour un auteur --- un traducteur pouvait jusque-là se
+        retrouver auteur d'un livre. Une personne citée sans aucun rôle
+        compte toujours comme auteur.
+  \item \textbf{Collectivités et congrès.} Quand un livre n'a pas
+        d'auteur personne physique mais une collectivité --- une
+        institution, un congrès ---, ce nom est l'auteur, avec ses
+        subdivisions (\emph{United States. Congress. House}). Une
+        collectivité simplement citée à côté du livre (un mécène, un
+        organisme éditeur) n'est pas un auteur, sauf si la notice le
+        dit.
+\end{itemize}
+
+mybibli crédite le premier auteur de la notice. Les autres personnes de
+la notice ne sont pas ajoutées avec leur rôle : ajoutez-les à la main
+sur la page du titre. Les titres déjà au catalogue ne sont pas
+modifiés.
+
 \subsection*{Les descriptions sont enregistrées en texte brut}
 
 Google Books et Comic Vine livrent leurs descriptions en HTML. Depuis
@@ -377,9 +408,9 @@ Si vous préférez raisonner par vous-même, parcourez cette liste :
   \item \textbf{Édition manuelle.} Vous pouvez toujours saisir
         titre, genre, contributeurs etc.\ à la main depuis la
         page de détail du titre — la sauvegarde fonctionne même
-        si aucun fournisseur n'a répondu. Le genre \texttt{Non
-        classé} est la valeur par défaut pour un titre arrivé
-        sans données de classification.
+        si aucun fournisseur n'a répondu. Le genre par défaut
+        (section~\ref{sec:default-genre}) est donné à un titre
+        arrivé sans données de classification.
 \end{enumerate}
 
 \subsection*{Anciens titres dont l'ISBN-10 a été enregistré comme UPC}

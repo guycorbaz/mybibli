@@ -352,8 +352,54 @@ All four tables share the same CRUD pattern:
   \item \textbf{Delete} performs a soft-delete \emph{only when the
         row is unused}. If any title still references the
         genre / role / state / type, the deletion is refused with
-        a count of dependents.
+        a count of dependents. The default genre is never deleted
+        (below).
 \end{itemize}
+
+\subsection*{The default genre}\label{sec:default-genre}
+\index{genres!default}\index{default genre}
+
+One genre is the \emph{default genre}: a title that arrives without a
+genre --- a scan, typically --- is filed there until you give it a real
+one. In the \textbf{Genres} list its row carries the badge
+\textbf{Default}. On the home page it has no chip of its own among the
+genre filters: the \textbf{Uncategorized} chip lists its titles.
+
+Since 1.31.0 mybibli finds the default genre by its record, not by its
+name. Rename it as you like, in your library's language, like any other
+genre: scans keep filing into it, and no second genre appears.
+
+\begin{itemize}
+  \item \textbf{Choosing another default.} Every other genre of the
+        list has a \textbf{Make default} button. Click it: the badge
+        moves to that row, with \emph{``\dots'' is now the default
+        genre: titles created without a genre go there. Titles already
+        filed keep their genre.} No title changes genre --- those filed
+        under the previous default stay there, and the
+        \textbf{Uncategorized} chip now lists the titles of the new
+        one.
+  \item \textbf{Deleting it is refused,} even when no title uses it:
+        \emph{``\dots'' cannot be deleted: it is the default genre,
+        given to titles created without one. Make another genre the
+        default first, then delete this one.} The message shows at the
+        top of the page; no confirmation window opens.
+  \item \textbf{If the default genre is missing} (none was
+        recorded, or the recorded genre no longer exists), mybibli creates
+        one the next time it needs it, named \emph{Uncategorized} in
+        the instance's default language (\emph{Non classé} in French),
+        and makes it the default. The \textbf{Genres} list therefore
+        always shows one badge.
+\end{itemize}
+
+\textbf{After an upgrade from 1.30.0 or earlier.} The upgrade records
+as default the genre named exactly \emph{Non classé}, the name mybibli
+used until then. If you had renamed that genre before upgrading, the
+default is not the genre you renamed: it is the \emph{Non classé} that a
+scan re-created under the earlier versions or, when there is none, a
+genre mybibli creates as described above. Open \textbf{Admin → Reference
+data → Genres}, click \textbf{Make default} on the genre you want, then
+move the titles filed under the other one from their edit form and
+delete it once it is empty.
 
 \subsection*{Reference data is not translated}
 

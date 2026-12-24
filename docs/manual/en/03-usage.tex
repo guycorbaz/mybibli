@@ -498,8 +498,62 @@ changed the volume since the dialog opened (reload and try again).
 \section{Series and tome numbers}\label{sec:tome-number}
 
 A title is placed in a series from the \emph{Series} section of its
-page: pick the series, give the position, assign. The selector offers
-every series of the library, in alphabetical order.
+page: find the series, give the position, then \textbf{Add to series}.
+
+\subsection*{Finding the series}\label{sec:series-field}
+\index{series!searchable field}
+
+Since 1.31.0 the \textbf{Series} field is a search field instead of a
+list of every series, so it stays quick in a large library. Type part
+of a series name (\emph{Type part of a series name} is written in the
+empty field): from the second character on, mybibli lists the series
+whose name contains what you typed, those that begin with it first, at
+most fifteen. Case and accents are ignored --- \texttt{asterix} finds
+\emph{Astérix}. A line under the field says how many were found
+(\emph{3 series found}) or \emph{No series matches ``\dots''.} If the
+series you want is not among the fifteen, type more of its name.
+
+Choose the series from the list --- with the mouse, or with the arrow
+keys and Enter; Escape closes the list. Then enter the
+\textbf{Position} and click \textbf{Add to series}. The series must be
+chosen \emph{from the list}: a name merely typed is not enough, and
+\textbf{Add to series} then answers \emph{Choose a series from the
+list.} under the field, with nothing saved. Changing the text after a
+choice undoes the choice. The \textbf{Omnibus} box and the position
+suggested from the title (below) work as before.
+
+\subsection*{Creating a series from the title page}\label{sec:series-create-from-title}
+\index{series!created from a title}
+
+When the series does not exist yet, you no longer have to leave the
+title. Type its name in the \textbf{Series} field: if no series bears
+that name, the last line of the list reads \emph{Create series
+``\dots''}, with the name as you typed it. The line is also offered
+below partial matches (typing \texttt{Asterix le retour} while
+\emph{Astérix} is listed), but not when a listed series already bears
+that name, case and accents ignored.
+
+Choose that line. A window \textbf{New series} opens with the fields of
+the series form: \textbf{Name} (already filled in), \textbf{Description},
+\textbf{Type} (\emph{Open} or \emph{Closed}) and, for a closed series,
+\textbf{Total volumes}. Complete them and click \textbf{Create series}.
+A refusal --- the name is empty or already taken, the total of a closed
+series is missing --- shows under its field in the window, and what you
+typed is kept. \textbf{Cancel} or Escape closes the window without
+creating anything and puts the cursor back in the \textbf{Series}
+field.
+
+Once the series is created the window closes, the \textbf{Series} field
+holds the new series, the cursor is in the \textbf{Position} field, and
+the page says \emph{Series ``\dots'' created. Enter the position, then
+choose Add to series.} The series exists from that moment, but the
+title is not in it yet: enter the position and click \textbf{Add to
+series}.
+
+The field is there even when the library has no series at all, so the
+very first one can be created this way. A series name of a single
+character cannot be created from the title page (the list starts at the
+second character): create it from the \textbf{Series} page.
 
 \subsection*{The tome number}
 

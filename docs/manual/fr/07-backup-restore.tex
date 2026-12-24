@@ -356,6 +356,29 @@ dit : \emph{La restauration a échoué ; mybibli a remis la bibliothèque
 dans l'état où elle était juste avant\dots} Les journaux disent
 pourquoi.
 
+\subsection*{Si mybibli demande un redémarrage}
+\label{sec:restore-restart-needed}
+
+Rarement, la restauration elle-même réussit, mais mybibli échoue juste
+après, en rechargeant ses réglages. Depuis la 1.31.0, la fenêtre, puis
+toutes les pages, indiquent : \emph{La sauvegarde a été restaurée, mais
+mybibli n'a pas pu terminer le rechargement de ses réglages. Ne
+restaurez pas la sauvegarde de sécurité : redémarrez mybibli, puis
+reconnectez-vous.} Il n'y a pas de lien \textbf{Se reconnecter}, et
+mybibli répond par ce message jusqu'à son redémarrage. Faites
+simplement cela, depuis le dossier qui contient
+\texttt{docker-compose.yml} :
+\begin{lstlisting}
+docker compose restart mybibli
+\end{lstlisting}
+Connectez-vous ensuite avec un compte de la bibliothèque restaurée et
+vérifiez le résultat comme à l'étape~6 ci-dessus. La bibliothèque
+\emph{est} celle de la sauvegarde restaurée : restaurer la sauvegarde
+de sécurité annulerait la restauration. (Les versions précédentes
+affichaient dans ce cas le message de la
+section~\ref{sec:restore-by-hand}, qui envoyait pour rien le lecteur
+vers la sauvegarde de sécurité.)
+
 \subsection*{Derrière un reverse proxy}
 
 La page qui lance la restauration attend sa fin, une minute ou deux sur
@@ -365,8 +388,12 @@ Synology) qui coupe les requêtes au bout de 60 secondes affiche
 que \emph{la restauration continue}. Ne réessayez pas : attendez deux
 minutes, rechargez la page
 (la page \emph{Maintenance} s'affiche jusqu'à la fin), connectez-vous et
-lisez la ligne \emph{Dernière restauration} de l'onglet Santé. Pour
-éviter cette frayeur, portez le délai de lecture du proxy à cinq
+lisez la ligne \emph{Dernière restauration} de l'onglet Santé. Si la
+page \emph{Maintenance} reste affichée avec un autre texte que
+« mybibli restaure une sauvegarde\dots » --- le message de redémarrage
+ci-dessus, ou celui de la section~\ref{sec:restore-by-hand} ---, suivez
+ce texte : la fenêtre qui l'aurait affiché a été coupée par le proxy.
+Pour éviter cette frayeur, portez le délai de lecture du proxy à cinq
 minutes pour mybibli.
 
 \subsection*{Après la restauration}
@@ -467,11 +494,12 @@ sécurité. La même raison figure dans les journaux au niveau
 \begin{enumerate}
   \item \textbf{Cherchez le fichier
         \texttt{.restore-\allowbreak in-\allowbreak progress.json}.} S'il
-        n'est plus dans le dossier de sauvegarde, la restauration
-        s'était en fait terminée : redémarrez mybibli
+        n'est plus dans le dossier de sauvegarde, ce que mybibli
+        faisait s'était en fait terminé --- la restauration, ou le
+        retour à la sauvegarde de sécurité : redémarrez mybibli
         (\texttt{docker compose restart mybibli}) et vérifiez la
-        bibliothèque. Ne restaurez rien à la main --- cela annulerait la
-        restauration.
+        bibliothèque. Ne restaurez rien à la main --- cela pourrait
+        annuler une restauration réussie.
   \item \textbf{Redémarrez une fois.} Si ce fichier est là, redémarrez
         mybibli : au démarrage, avant toute autre chose, il lit le
         journal et remet la bibliothèque en état depuis la sauvegarde de
