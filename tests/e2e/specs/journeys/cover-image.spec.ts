@@ -62,7 +62,7 @@ test.describe("Cover Image Journey", () => {
 
   // Story 22-8 (#773): the cover's alt text is in the reader's language —
   // anonymous visitors (fresh contexts, no login) read "Cover of …" with
-  // `Accept-Language: en` and "Couverture de …" with `fr`.
+  // an English browser and "Couverture de …" with a French one.
   test("the cover's alt text is in the reader's language", async ({ page, browser }) => {
     const id = await scanTitleWithMetadata(page, specIsbn("CI", ALT_TEXT_BASE + vcodeSlot()));
     await uploadCoverByHand(page, id);
@@ -70,8 +70,10 @@ test.describe("Cover Image Journey", () => {
     const own = page.locator(`img[src*="/covers/${id}.jpg"]`).first();
     await expect(own).toHaveAttribute("alt", /^(Cover of|Couverture de) .+/);
 
-    for (const [lang, alt] of [["en", /^Cover of .+/], ["fr", /^Couverture de .+/]] as const) {
-      const ctx = await browser.newContext({ extraHTTPHeaders: { "Accept-Language": lang } });
+    // The context's `locale` sets its Accept-Language (an `extraHTTPHeaders`
+    // value is overridden by the project's locale).
+    for (const [locale, alt] of [["en-US", /^Cover of .+/], ["fr-FR", /^Couverture de .+/]] as const) {
+      const ctx = await browser.newContext({ locale });
       try {
         const visitor = await ctx.newPage();
         await visitor.goto(`/title/${id}`);
