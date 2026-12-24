@@ -33,15 +33,15 @@ mybibli follows [Semantic Versioning](https://semver.org/) 2.0.
 ## Now
 
 **Current stable: [`v1.31.0`](https://github.com/guycorbaz/mybibli/releases/tag/v1.31.0)**
-(2026-12-25) — epic 22: the four first-priority bugs, and a bug and a
+(2026-12-24) — epic 22: the four first-priority bugs, and a bug and a
 request from a user of another library — the default genre can be
 renamed, the series field of the title page is searched instead of
 scrolled and creates a missing series, Library of Congress records are
 read more closely, a search or a restore never shows a half-truth.
 **Two migrations, no new variable.** The section below has the detail;
 every release before it has its own section further down, and this is
-the file that carries them — the README quotes only the current
-release, and the website tells the same story for a different audience.
+the file that carries them — the README carries no version, and the
+website tells the same story for a different audience.
 
 **Next:** the major dependency upgrades (sqlx 0.9 first) and, around
 February 2027, htmx 4, unless a bug comes first. Later candidates,
@@ -53,7 +53,7 @@ in the issue tracker.
 
 ## v1.31.0 — first-priority bugs, and two requests from another library *(shipped)*
 
-Shipped 2026-12-25. The closing release of epic 22: the four open
+Shipped 2026-12-24. The closing release of epic 22: the four open
 `priority:P1` issues first (Rule #27), then a bug and a change request
 filed by an outside user, [@KoenR3](https://github.com/KoenR3), and
 review findings — 10 issues, plus [#784](https://github.com/guycorbaz/mybibli/issues/784) fixed just after v1.30.0.
