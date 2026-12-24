@@ -32,8 +32,8 @@
 //!
 //! | field | MARC 21 |
 //! |---|---|
-//! | title / subtitle | 245$a / 245$b |
-//! | authors | 100$a, then every 700$a without a `$t` (inverted to "Forename Surname") |
+//! | title / subtitle | 245$a (+ 245$n / $p, the part's number and name) / 245$b |
+//! | authors | 100$a, then the 700 entries that are authors — no `$t`, no relator naming another role (`is_author_entry`); 110 / 111 only without a 100 (`authors_of`) |
 //! | publisher | 264$b (publication, `ind2="1"`; else a 264 that is not distribution / manufacture / copyright), else 260$b |
 //! | publication date | 008/07–10, else the first four-digit run of 264$c / 260$c |
 //! | language | 008/35–37 |

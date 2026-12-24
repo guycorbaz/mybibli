@@ -544,8 +544,67 @@ quelqu'un d'autre a modifié le volume depuis l'ouverture de la fenêtre
 \section{Séries et numéros de tome}\label{sec:tome-number}
 
 Un titre se place dans une série depuis la section \emph{Séries} de sa
-page : choisissez la série, indiquez la position, attribuez. Le menu
-propose toutes les séries de la bibliothèque, par ordre alphabétique.
+page : trouvez la série, indiquez la position, puis \textbf{Ajouter à
+une série}.
+
+\subsection*{Trouver la série}\label{sec:series-field}
+\index{séries!champ de recherche}
+
+Depuis la 1.31.0, le champ \textbf{Séries} est un champ de recherche et
+non plus la liste de toutes les séries : il reste rapide dans une grande
+bibliothèque. Tapez une partie du nom de la série (\emph{Tapez une
+partie du nom de la série} est écrit dans le champ vide) : dès le
+deuxième caractère, mybibli liste les séries dont le nom contient ce que
+vous avez tapé, celles qui commencent ainsi en premier, quinze au plus.
+La casse et les accents sont ignorés --- \texttt{asterix} trouve
+\emph{Astérix}. Une ligne sous le champ indique combien ont été trouvées
+(\emph{3 séries trouvées}) ou \emph{Aucune série ne correspond à
+« \dots ».} Si la série voulue n'est pas parmi les quinze, tapez une
+plus grande partie de son nom.
+
+Choisissez la série dans la liste --- à la souris, ou avec les flèches
+et Entrée ; Échap ferme la liste. Indiquez ensuite la
+\textbf{Position} et cliquez sur \textbf{Ajouter à une série}. La série
+doit être choisie \emph{dans la liste} : un nom simplement tapé ne
+suffit pas, et \textbf{Ajouter à une série} répond alors
+\emph{Choisissez une série dans la liste.} sous le champ, sans rien
+enregistrer. Modifier le texte après un choix annule ce choix. La case
+\textbf{Omnibus} et la position proposée d'après le titre (ci-dessous)
+fonctionnent comme avant.
+
+\subsection*{Créer une série depuis la page du titre}\label{sec:series-create-from-title}
+\index{séries!créée depuis un titre}
+
+Quand la série n'existe pas encore, il n'est plus nécessaire de quitter
+le titre. Tapez son nom dans le champ \textbf{Séries} : si aucune série
+ne porte ce nom, la dernière ligne de la liste indique \emph{Créer la
+série « \dots »}, avec le nom tel que vous l'avez tapé. La ligne est
+aussi proposée sous des correspondances partielles (taper
+\texttt{Asterix le retour} alors qu'\emph{Astérix} est listée), mais pas
+quand une série listée porte déjà ce nom, casse et accents ignorés.
+
+Choisissez cette ligne. Une fenêtre \textbf{Nouvelle série} s'ouvre
+avec les champs du formulaire de série : \textbf{Nom} (déjà rempli),
+\textbf{Description}, \textbf{Type} (\emph{Ouverte} ou \emph{Fermée})
+et, pour une série fermée, \textbf{Nombre total de volumes}.
+Complétez-les et cliquez sur \textbf{Créer la série}. Un refus --- le
+nom est vide ou déjà pris, le total d'une série fermée manque ---
+s'affiche sous son champ dans la fenêtre, et ce que vous avez tapé est
+conservé. \textbf{Annuler} ou Échap ferme la fenêtre sans rien créer et
+remet le curseur dans le champ \textbf{Séries}.
+
+Une fois la série créée, la fenêtre se ferme, le champ \textbf{Séries}
+contient la nouvelle série, le curseur est dans le champ
+\textbf{Position}, et la page indique \emph{Série « \dots » créée.
+Indiquez la position, puis choisissez Ajouter à une série.} La série
+existe dès cet instant, mais le titre n'y est pas encore : indiquez la
+position et cliquez sur \textbf{Ajouter à une série}.
+
+Le champ est présent même quand la bibliothèque n'a aucune série : la
+toute première peut donc être créée ainsi. Une série dont le nom ne compte qu'un
+caractère ne peut pas être créée depuis la page du titre (la liste
+commence au deuxième caractère) : créez-la depuis la page
+\textbf{Séries}.
 
 \subsection*{Le numéro de tome}
 

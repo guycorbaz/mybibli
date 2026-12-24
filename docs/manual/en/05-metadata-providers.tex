@@ -110,6 +110,35 @@ when (a) the chain succeeded \emph{and} (b) the resolving provider
 gave no \texttt{cover\_url}, so a title for which no source has a
 cover anywhere will land cover-less without retry storms.
 
+\subsection*{Titles and authors from the Library of Congress}
+\label{sec:loc-mapping}
+
+Since 1.31.0 mybibli reads a Library of Congress record more closely,
+so that the title and the author match the book:
+
+\begin{itemize}
+  \item \textbf{Part titles are kept.} The number and the name of a
+        part follow the title, punctuated as catalogues do:
+        \emph{Star wars. Part 2, The clone wars}. They used to be
+        dropped.
+  \item \textbf{Only authors are authors.} A person the record marks
+        as translator, illustrator, editor or any role other than
+        author is no longer taken for an author --- a translator could
+        end up as the author of a book before. A person listed without
+        any role still counts as an author.
+  \item \textbf{Organisations and conferences.} When a book has no
+        personal author but a corporate one --- an institution, a
+        conference ---, that name is the author, with its subdivisions
+        (\emph{United States. Congress. House}). An organisation merely
+        listed beside the book (a sponsor, an issuing body) is not an
+        author unless the record says so, and never when the book has
+        a personal author.
+\end{itemize}
+
+mybibli credits the first author of the record. The other people of the
+record are not added with their role: add them by hand on the title
+page. Titles already in the catalogue are not changed.
+
 \subsection*{Descriptions are stored as plain text}
 
 Google Books and Comic Vine return their descriptions as HTML. Since
@@ -344,7 +373,8 @@ If you would rather reason it out yourself, walk this list:
   \item \textbf{Manually edit and save.} You can always edit
         title, genre, contributors etc.\ by hand from the title's
         detail page — saving works even when no provider returned
-        anything. The genre \texttt{Non classé} is the default for
+        anything. The default genre
+        (section~\ref{sec:default-genre}) is given to
         any title that came in without classification data.
 \end{enumerate}
 

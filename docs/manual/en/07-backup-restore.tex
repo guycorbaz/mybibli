@@ -311,6 +311,25 @@ that does not load, for instance), mybibli puts the library back from
 the safety backup and says so: \emph{The restore failed, so mybibli put
 the library back as it was just before\dots} The log says why.
 
+\subsection*{If mybibli asks for a restart}
+\label{sec:restore-restart-needed}
+
+Rarely, the restore itself succeeds but mybibli fails right after it,
+while reloading its settings. Since 1.31.0 the window, and then every
+page, reads: \emph{The backup was restored, but mybibli could not
+finish reloading its settings. Do not restore the safety backup:
+restart mybibli, then log in again.} There is no \textbf{Log in again}
+link, and mybibli answers with that message until it is restarted. Do
+just that, from the folder holding \texttt{docker-compose.yml}:
+\begin{lstlisting}
+docker compose restart mybibli
+\end{lstlisting}
+Then log in with an account of the restored library and check the
+result as in step~6 above. The library \emph{is} the restored one:
+restoring the safety backup would undo the restore. (Earlier versions
+showed the message of section~\ref{sec:restore-by-hand} in that case,
+which sent the reader to the safety backup for nothing.)
+
 \subsection*{Behind a reverse proxy}
 
 The page that sends the restore waits for its end, a minute or two on a
@@ -319,6 +338,10 @@ requests after 60 seconds shows \emph{Server error (504) --- please try
 again.} in the window while \emph{the restore goes on}. Do not try
 again: wait two minutes, reload the page (the \emph{Maintenance} page shows until the
 end), log in, and read the \emph{Last restore} line of the Health tab.
+If the \emph{Maintenance} page stays, with another text than ``mybibli
+is restoring a backup\dots'' --- the restart message above, or the one of
+section~\ref{sec:restore-by-hand} --- follow that text: the window that
+would have shown it was cut by the proxy.
 To avoid the scare, raise the proxy's read timeout for mybibli to five
 minutes.
 
@@ -408,11 +431,12 @@ This section is for that person.
 
 \begin{enumerate}
   \item \textbf{Look for the journal.} If the backups folder no longer
-        holds \texttt{.restore-\allowbreak in-\allowbreak progress.json}, the restore had in
-        fact finished: restart mybibli
+        holds \texttt{.restore-\allowbreak in-\allowbreak progress.json}, what mybibli
+        was doing had in fact ended --- the restore, or the return to
+        the safety backup: restart mybibli
         (\texttt{docker compose restart mybibli}) and check the library.
-        Do not restore anything by hand --- that would undo the
-        restore.
+        Do not restore anything by hand --- that could undo a restore
+        that succeeded.
   \item \textbf{Restart once.} If the journal is there, restart
         mybibli: at start, before anything else, it reads the journal
         and puts the library back from the safety backup it names. If
