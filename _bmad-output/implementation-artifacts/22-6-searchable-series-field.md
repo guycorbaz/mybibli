@@ -16,7 +16,7 @@ Epic 22, decision D7 (approved with the epic, 2026-12-23); copy approved with th
 2. **Model.** `SeriesModel::search_by_name(pool, query, limit)` uses `like_contains_pattern` and a new `like_prefix_pattern` (`src/utils.rs`, same escaping, `query%`). Trashed series are never returned.
 3. **Collation.** A migration pins `series.name` to `utf8mb4_unicode_ci` (`VARCHAR(255) NOT NULL`, as `labels.name`); no constraint changes (no unique index on it).
 4. **Shared combobox.** `static/js/autocomplete.js` holds the combobox, wired declaratively (`data-autocomplete-url`, `-listbox`, `-hidden`, optional `-status` and its labels): `role="combobox"`, `aria-expanded`, `aria-controls`, `aria-autocomplete="list"`, `aria-activedescendant` on the highlighted option; listbox with `role="option"` children; from 2 characters, 300 ms after the last keystroke; ArrowDown / ArrowUp move, Enter chooses the highlighted option (and does not submit the form), Escape closes, a click outside closes; typing clears the hidden id; a late answer for an older query is ignored. `contributor.js` is removed and the contributor form uses the module; the contributor E2E specs stay green.
-5. **Title page.** The series `<select>` becomes a text input `#assign-series` (label `series.name` stays "Series", placeholder `series.search_placeholder`) plus the hidden `series_id` and a polite status line announcing `series.search_count_one` / `series.search_count_other` / `series.search_none`. The title page handler no longer calls `SeriesModel::list_all_names` (removed: no other reader; its test file becomes the `search_by_name` tests). The form shows for Librarian+ when the library has at least one live series (D8 drops that condition in 22-7). Omnibus toggle and position prefill work as before.
+5. **Title page.** The series `<select>` becomes a text input `#assign-series` (label `nav.series` stays "Series", placeholder `series.search_placeholder`) plus the hidden `series_id` and a polite status line announcing `series.search_count_one` / `series.search_count_other` / `series.search_none`. The title page handler no longer calls `SeriesModel::list_all_names` (removed: no other reader; its test file becomes the `search_by_name` tests). The form shows for Librarian+ when the library has at least one live series (D8 drops that condition in 22-7). Omnibus toggle and position prefill work as before.
 6. **No series chosen.** Submitting without a chosen series shows `series.search_choose` under the field (`#assign-series-error`, `aria-describedby`, `aria-invalid`), focus stays in the field, nothing is posted; the server also refuses a missing or empty `series_id` with the same message (a client without JS).
 7. **Tests.** Unit: `like_prefix_pattern`. DB (`tests/series_search_by_name.rs`): contains, prefix first, trashed excluded, limit, `%` / `_` escaped, "asterix" finds "Astérix". Route: Anonymous refused, empty / 1-character / 256-character query `[]`, a match returned as `{id, name}`; the assign route refuses an empty `series_id`. E2E (`series-combobox.spec.ts`): types part of a series name, chooses it with the keyboard, assigns, reads the series on the title; submits with no choice and reads the hint next to the field (Rule #3). Specs that used `selectOption` on `#assign-series` go through a new `helpers/series.ts::chooseSeries`.
 
@@ -36,3 +36,32 @@ D7 and its copy were approved with the epic. Nothing visible was added beyond th
 - Locales: `series.search_placeholder`, `search_choose`, `search_none`, `search_count_one`, `search_count_other` (approved copy) in the 4 files; `series.select_series` removed (no reader).
 - Tests: `tests/series_search_by_name.rs` (8: contains / prefix first, trashed, limit, metacharacters, accents, route answer and short / long / blank queries, Anonymous, assign refusal); `tests/e2e/helpers/series.ts::chooseSeries` replaces `selectOption` in 6 specs; `series-combobox.spec.ts` (keyboard choice + assign, the no-choice hint, the contributor combobox by keyboard).
 - Gates: clippy `--all-targets` clean; `series_search_by_name`, `locale_parity`, `test_hygiene`, `series_empty_state` 19 passed; lib `templates_audit`, `routes::titles`, `title_series_assign`, `utils` 61 passed; tsc and the four grep gates clean; the 9 touched / series / contributor specs 30 passed on a reset stack.
+
+## Senior Developer Review (AI)
+
+### Pass 1 — 2026-12-24 (Blind Hunter, Edge Case Hunter, Acceptance Auditor)
+
+Fixed:
+- [High] The E2E spec id "SB" was already used by `proposal-side-by-side.spec.ts` (same ISBNs scanned) → `series-combobox.spec.ts` uses "SJ".
+- [Medium] A pending keystroke timer or a late answer reopened the list after a choice, Escape, a blur or a refused submit → `cancel()` (timer cleared, request sequence bumped) on each of them.
+- [Medium] The refusal hint was not announced → `role="alert"`, its text rewritten on every refused submit.
+- [Medium] "No series matches …" reached screen readers only → the status line is visible (small grey text under the field).
+- [Low] Hidden id restored by a reload while the text is empty → `autocomplete="off"` on the hidden field and cleared at setup when the text is empty.
+- [Low] A field whose listbox arrives in a later mutation was marked wired and stayed inert → wired only once its listbox exists.
+- [Low] One document click listener leaked per HTMX re-swap of the contributor form → the listener removes itself once the field is out of the page.
+- [Low] Tab out of the field left the list open → closed on blur (options keep the focus with `mousedown`).
+- [Low] The field was not exposed as required → `aria-required="true"`.
+- [Low] The 2-character minimum was counted in UTF-16 units on the client → `Array.from(query).length`, as the server counts characters.
+- [Low] A failed lookup left the previous count in the status line → cleared.
+- [Low] The contributor listbox had no accessible name → `aria-labelledby` its label.
+- [Low] `any_live` untested → `any_live_reads_only_live_series`.
+- [Low] AC5 named `series.name` for the label → `nav.series` (the code was right).
+
+Accepted without code:
+- [Medium] An expired session makes the lookups fail silently (the login page is fetched as JSON). The borrower search behaves the same way since story 5-x; the session-timeout toast warns before expiry. The visible behaviour needs the lead's decision → issue #796 (P3).
+- [Medium] Assigning a series now needs JavaScript (the `<select>` worked without). mybibli's forms are HTMX-driven throughout; the server still refuses an absent choice with the same message.
+- [Low] "15 series found" when more match: the limit is D7's; typing more narrows the list.
+- [Low] LIKE compares character by character, so "coeur" does not find "cœur"; the pinned collation also makes the duplicate-name check treat "ß" = "ss" (as the proposal checks already do).
+- [Low] Escape in the field is always kept from the page's other handlers (contributor.js behaviour, kept).
+- [Low] The hint stays until a series is chosen (a refusal stays until it is fixed).
+- [Low] A direct visit to `/series/search` by an anonymous visitor returns there after login (a JSON page; no link leads there).

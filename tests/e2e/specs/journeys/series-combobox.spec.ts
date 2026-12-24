@@ -3,7 +3,7 @@
  * one types (`GET /series/search`), and the contributor field shares the
  * same combobox (`static/js/autocomplete.js`).
  *
- * Spec ID "SB" for ISBNs. Every series and contributor name carries a
+ * Spec ID "SJ" for ISBNs. Every series and contributor name carries a
  * per-run stamp; assertions read only those rows (Rule #23).
  */
 import { test, expect, type Page } from "@playwright/test";
@@ -44,7 +44,7 @@ test.describe("Story 22-6 — searchable series field", () => {
     const stamp = Date.now();
     const name = `Astérix SB-${stamp} Combobox`;
     await createSeries(page, name);
-    const titleId = await scanTitle(page, specIsbn("SB", 1));
+    const titleId = await scanTitle(page, specIsbn("SJ", 1));
     expect(titleId).toBeGreaterThan(0);
     await page.goto(`/title/${titleId}`);
 
@@ -84,7 +84,7 @@ test.describe("Story 22-6 — searchable series field", () => {
   }) => {
     const stamp = Date.now();
     await createSeries(page, `SB-${stamp} Present`);
-    const titleId = await scanTitle(page, specIsbn("SB", 2));
+    const titleId = await scanTitle(page, specIsbn("SJ", 2));
     await page.goto(`/title/${titleId}`);
 
     const field = page.locator("#assign-series");
@@ -122,7 +122,7 @@ test.describe("Story 22-6 — searchable series field", () => {
     page,
   }) => {
     const contributor = `SB Contributor ${Date.now()}`;
-    await scanTitle(page, specIsbn("SB", 3));
+    await scanTitle(page, specIsbn("SJ", 3));
 
     const openForm = async () => {
       await page.evaluate(() => {

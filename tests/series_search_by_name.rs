@@ -170,3 +170,16 @@ async fn assigning_without_a_chosen_series_is_refused(pool: MySqlPool) {
             .unwrap();
     assert_eq!(assigned, 0);
 }
+
+/// `any_live` decides whether the title page shows the assign form.
+#[sqlx::test(migrations = "./migrations")]
+async fn any_live_reads_only_live_series(pool: MySqlPool) {
+    sqlx::query("UPDATE series SET deleted_at = NOW() WHERE deleted_at IS NULL")
+        .execute(&pool)
+        .await
+        .expect("retire seeded series");
+    insert_series(&pool, "SBY trashed", true).await;
+    assert!(!SeriesModel::any_live(&pool).await.unwrap(), "only trashed series");
+    insert_series(&pool, "SBY live", false).await;
+    assert!(SeriesModel::any_live(&pool).await.unwrap(), "one live series");
+}

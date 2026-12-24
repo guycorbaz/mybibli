@@ -282,10 +282,10 @@
                     {# Story 22-6 (#789, D7): a combobox fed by GET /series/search
                        (static/js/autocomplete.js); the hidden field carries the
                        chosen series' id, emptied as soon as the text changes. #}
-                    <input type="hidden" id="assign-series-id" name="series_id" value="">
+                    <input type="hidden" id="assign-series-id" name="series_id" value="" autocomplete="off">
                     <div class="relative">
                         <label for="assign-series" class="block text-xs text-stone-600 dark:text-stone-400">{{ label_series }}</label>
-                        <input type="text" id="assign-series" autocomplete="off" maxlength="255"
+                        <input type="text" id="assign-series" autocomplete="off" maxlength="255" aria-required="true"
                                placeholder="{{ label_search_placeholder }}"
                                data-autocomplete-url="/series/search"
                                data-autocomplete-listbox="assign-series-listbox"
@@ -298,8 +298,8 @@
                                class="mt-1 w-64 rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-700 dark:text-stone-100 text-sm">
                         <div id="assign-series-listbox" role="listbox" aria-label="{{ label_series }}"
                              class="hidden absolute z-10 w-64 mt-1 bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-600 rounded-md shadow-lg max-h-60 overflow-y-auto **:scroll-mt-0!"></div>
-                        <p id="assign-series-status" role="status" class="sr-only"></p>
-                        <p id="assign-series-error" class="hidden mt-1 text-xs text-red-600 dark:text-red-400">{{ label_search_choose }}</p>
+                        <p id="assign-series-status" role="status" class="mt-1 text-xs text-stone-500 dark:text-stone-400"></p>
+                        <p id="assign-series-error" role="alert" class="hidden mt-1 text-xs text-red-600 dark:text-red-400">{{ label_search_choose }}</p>
                     </div>
                     <div>
                         <label for="assign-position" class="block text-xs text-stone-600 dark:text-stone-400">{{ label_position }}</label>

@@ -37,15 +37,17 @@
         return (template || "").split("%{" + key + "}").join(value);
     }
 
-    function setup(input) {
-        var listbox = byId(input.dataset.autocompleteListbox);
-        if (!listbox) return;
+    function setup(input, listbox) {
         var url = input.dataset.autocompleteUrl;
         var hidden = byId(input.dataset.autocompleteHidden);
         var status = byId(input.dataset.autocompleteStatus);
         var requiredError = byId(input.dataset.autocompleteRequiredError);
         var timer = null;
         var requestSeq = 0;
+
+        // A reload may restore the hidden id (Firefox) but not the text
+        // (autocomplete="off"): an id is only ever kept with its name.
+        if (hidden && !input.value) hidden.value = "";
 
         input.setAttribute("role", "combobox");
         input.setAttribute("aria-expanded", "false");
@@ -64,6 +66,13 @@
 
         function options() {
             return listbox.querySelectorAll("[role='option']");
+        }
+
+        // Drops a pending keystroke timer and any answer still on its way,
+        // so a closed or chosen list is never reopened by a late answer.
+        function cancel() {
+            clearTimeout(timer);
+            requestSeq++;
         }
 
         function hide() {
@@ -94,6 +103,12 @@
             if (!requiredError) return;
             requiredError.classList.toggle("hidden", !shown);
             if (shown) {
+                // Re-written each time so its role="alert" is announced
+                // again on every refused submit.
+                var text = requiredError.dataset.message || requiredError.textContent;
+                requiredError.dataset.message = text;
+                requiredError.textContent = "";
+                setTimeout(function () { requiredError.textContent = text; }, 0);
                 input.setAttribute("aria-invalid", "true");
                 input.setAttribute("aria-describedby", requiredError.id);
             } else {
@@ -103,6 +118,7 @@
         }
 
         function choose(item) {
+            cancel();
             input.value = item.textContent;
             if (hidden) hidden.value = item.getAttribute("data-autocomplete-id") || "";
             showRequiredError(false);
@@ -157,7 +173,9 @@
                     render(Array.isArray(data) ? data : [], query);
                 })
                 .catch(function () {
-                    if (seq === requestSeq) hide();
+                    if (seq !== requestSeq) return;
+                    hide();
+                    announce("");
                 });
         }
 
@@ -165,9 +183,9 @@
             if (hidden) hidden.value = "";
             input.dispatchEvent(new CustomEvent("autocomplete:cleared", { bubbles: true }));
             var query = input.value.trim();
-            clearTimeout(timer);
-            if (query.length < MIN_CHARS) {
-                requestSeq++;
+            cancel();
+            // Characters, as the server counts them (not UTF-16 units).
+            if (Array.from(query).length < MIN_CHARS) {
                 hide();
                 announce("");
                 return;
@@ -179,6 +197,7 @@
             if (e.key === "Escape") {
                 // As contributor.js did: Escape in the field never reaches
                 // the page's other Escape handlers.
+                cancel();
                 hide();
                 e.stopImmediatePropagation();
                 return;
@@ -205,13 +224,26 @@
             input.form.addEventListener("submit", function (e) {
                 if (hidden.value) return;
                 e.preventDefault();
+                cancel();
                 hide();
                 showRequiredError(true);
                 input.focus();
             });
         }
 
-        document.addEventListener("click", function (e) {
+        input.addEventListener("blur", function () {
+            // Options keep the focus in the field (mousedown), so a blur
+            // means the user left it: Tab, a click elsewhere.
+            cancel();
+            hide();
+        });
+
+        document.addEventListener("click", function onClick(e) {
+            if (!document.contains(input)) {
+                // The field was swapped out (HTMX): stop listening.
+                document.removeEventListener("click", onClick);
+                return;
+            }
             if (!input.contains(e.target) && !listbox.contains(e.target)) hide();
         });
     }
@@ -220,8 +252,12 @@
         var fields = (root || document).querySelectorAll("input[data-autocomplete-url]");
         Array.prototype.forEach.call(fields, function (input) {
             if (input.dataset.autocompleteInit === "true") return;
+            // Wired only once its listbox is in the page (a later mutation
+            // may bring it).
+            var listbox = byId(input.dataset.autocompleteListbox);
+            if (!listbox) return;
             input.dataset.autocompleteInit = "true";
-            setup(input);
+            setup(input, listbox);
         });
     }
 
