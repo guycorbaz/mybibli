@@ -141,8 +141,18 @@ test.describe("Story 22-7 — create a series from the title page", () => {
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(field).toBeFocused();
-    // The field was a modal trigger for that opening only.
+    // The field was a modal trigger for that opening only: another modal
+    // of the page (the cover upload, opened from its own button) never
+    // sends the focus back to the series field when it closes (Rule #21).
     await expect(field).not.toHaveAttribute("data-modal-trigger", /.*/);
+    await field.click();
+    const coverButton = page.locator('button[hx-get$="/cover/upload-modal"]').first();
+    await expectHtmxProcessed(coverButton);
+    await coverButton.click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(field).not.toBeFocused();
   });
 
   test("an exact name, case and accents ignored, offers no creation", async ({ page }) => {

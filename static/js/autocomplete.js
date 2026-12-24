@@ -134,9 +134,11 @@
         var createUrl = input.dataset.autocompleteCreateUrl;
         var canCreate = !!(createLabel && createUrl && window.htmx);
 
-        // The root collation, whatever the browser's language: base
-        // strength ignores case and accents, as the server's
-        // utf8mb4_unicode_ci duplicate rule does.
+        // The root collation where the browser has one ("und" may fall
+        // back to its default locale; base strength is the same for
+        // en/fr/de/it): case and accents ignored, as the server's
+        // utf8mb4_unicode_ci duplicate rule does. A mismatch only adds or
+        // hides the create option; the server still refuses a duplicate.
         var collator = window.Intl && Intl.Collator
             ? new Intl.Collator("und", { sensitivity: "base" })
             : null;
@@ -164,6 +166,9 @@
                 input.removeAttribute("data-pressed");
             }
             var request = window.htmx.ajax("GET", createUrl + "?name=" + encodeURIComponent(name), {
+                // Its own source: a request on body (the session keepalive)
+                // would queue this one and resolve the promise at once.
+                source: input,
                 target: "#modal-slot",
                 swap: "innerHTML",
             });

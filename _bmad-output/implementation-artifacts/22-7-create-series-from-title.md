@@ -63,3 +63,12 @@ Accepted without code:
 - [Low] An unknown `series_type` reads as open, as on the Series page.
 - [Low] The position field takes the focus through `setTimeout` after `modal-close` (both events are dispatched in one htmx callback, in the server's order; route test pins the order).
 - [Low] Copy nit (button name unquoted in `created_on_title`): approved copy, unchanged.
+
+### Pass 2 — 2026-12-24
+
+No Medium or High finding. Fixed (Low):
+- The modal GET had no source of its own: a request in flight on `body` (the session keepalive) would queue it and drop the trigger before the modal landed → `source: input`.
+- The collator comment overclaimed ("und" may fall back to the browser's locale) → reworded.
+- The E2E checked only that the trigger attribute was gone → it now opens another modal of the page (cover upload) after a click in the series field and checks that closing it does not send the focus to the series field (Rule #21).
+
+Accepted (Low): a non-HTMX POST to the create route answers a bare fragment (no UI path posts it so); a stalled POST keeps the modal locked until the server answers (the restore modal's trade-off); typing in the field while the modal GET is in flight can leave a list behind the modal (cosmetic). German and Italian lines identical to the approved table.
