@@ -1,0 +1,23 @@
+{# Story 22-7 (#789 part 2, D8) — "New series" from the title page's
+   series field. UX-DR8 modal in #modal-slot (scanner guard, Escape,
+   focus trap); the fields are the Series page form's
+   (`components/series_fields.html`, rendered into `inner_form_html`).
+   Confirm posts to /title/{id}/series/create and its answer replaces the
+   slot: a refusal re-renders this modal with the message under its field
+   and the typed values; a success empties it, closes it and fills the
+   combobox (`static/js/autocomplete.js`, `series-created`). #}
+{% import "components/modal.html" as modal %}
+{% call modal::modal(
+    "warning",
+    title,
+    "",
+    confirm_label,
+    cancel_label,
+    action_url,
+    "POST",
+    csrf_token,
+    "#modal-slot",
+    "innerHTML",
+    0,
+    inner_form_html,
+) %}{% endcall %}

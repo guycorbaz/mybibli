@@ -1,0 +1,47 @@
+{# The series form fields (name, description, type, total), shared by the
+   Series page form (`pages/series_form.html`) and the title page's
+   "New series" modal (story 22-7, `fragments/series_fields_fragment.html`).
+   `name_focus_attr` / `total_focus_attr` carry the focus attribute the
+   caller wants on a field (`autofocus` on the page,
+   `data-modal-default-focus` in the modal) or nothing. The `*_error_html`
+   refusals are escaped by the handler. #}
+<div>
+    <label for="series-name" class="block text-sm font-medium text-stone-700 dark:text-stone-300">{{ fields.name_label }} *</label>
+    <input type="text" id="series-name" name="name" required maxlength="255"
+           value="{{ fields.name_value }}"
+           {% if fields.name_error_html.is_some() %}aria-invalid="true" aria-describedby="series-name-error"{% endif %} {{ fields.name_focus_attr }}
+           class="mt-1 block w-full rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-700 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+    {% if let Some(message) = fields.name_error_html %}
+    <p id="series-name-error" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ message|safe }}</p>
+    {% endif %}
+</div>
+
+<div>
+    <label for="series-description" class="block text-sm font-medium text-stone-700 dark:text-stone-300">{{ fields.description_label }}</label>
+    <textarea id="series-description" name="description" rows="3"
+              class="mt-1 block w-full rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-700 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">{{ fields.description_value }}</textarea>
+</div>
+
+<div class="relative">
+    <div class="flex items-center">
+        <label for="series-type" class="block text-sm font-medium text-stone-700 dark:text-stone-300">{{ fields.type_label }}</label>
+        {% let tooltip = fields.series_type_help %}{% include "components/tooltip.html" %}
+    </div>
+    <select id="series-type" name="series_type"
+            aria-describedby="{{ fields.series_type_help.id }}"
+            class="mt-1 block w-full rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-700 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+        <option value="open" {% if fields.type_value == "open" %}selected{% endif %}>{{ fields.type_open_label }}</option>
+        <option value="closed" {% if fields.type_value == "closed" %}selected{% endif %}>{{ fields.type_closed_label }}</option>
+    </select>
+</div>
+
+<div id="total-count-group" class="{% if fields.type_value != "closed" %}hidden{% endif %}">
+    <label for="series-total" class="block text-sm font-medium text-stone-700 dark:text-stone-300">{{ fields.total_label }}</label>
+    <input type="number" id="series-total" name="total_volume_count" min="1"
+           value="{{ fields.total_value }}"
+           {% if fields.total_error_html.is_some() %}aria-invalid="true" aria-describedby="series-total-error"{% endif %} {{ fields.total_focus_attr }}
+           class="mt-1 block w-full rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-700 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+    {% if let Some(message) = fields.total_error_html %}
+    <p id="series-total-error" class="mt-1 text-sm text-red-600 dark:text-red-400">{{ message|safe }}</p>
+    {% endif %}
+</div>

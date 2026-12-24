@@ -204,17 +204,6 @@ impl SeriesModel {
         Ok(items)
     }
 
-    /// Whether the library holds at least one live series (story 22-6:
-    /// the title page's assign form shows only then).
-    pub async fn any_live(pool: &DbPool) -> Result<bool, AppError> {
-        let (any,): (bool,) = sqlx::query_as(
-            "SELECT EXISTS(SELECT 1 FROM series WHERE deleted_at IS NULL)",
-        )
-        .fetch_one(pool)
-        .await?;
-        Ok(any)
-    }
-
     /// Live series whose name contains `query`, as `(id, name)` (story
     /// 22-6, #789): names starting with it first, then the others, each
     /// group by name then id; at most `limit`. Case and accents are

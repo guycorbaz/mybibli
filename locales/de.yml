@@ -418,6 +418,10 @@ series:
   search_none: "Keine Serie entspricht „%{q}“."
   search_count_one: "1 Serie gefunden"
   search_count_other: "%{count} Serien gefunden"
+  search_create: "Serie „%{name}“ anlegen"
+  create_modal_title: "Neue Serie"
+  create_modal_confirm: "Serie anlegen"
+  created_on_title: "Serie „%{name}“ angelegt. Geben Sie die Position ein und wählen Sie dann Zur Serie hinzufügen."
 error:
   # Story 21-4 (#761) — browser tab title of the minimal error page (direct navigation).
   page_title: "Fehler %{code}"

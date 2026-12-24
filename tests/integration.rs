@@ -124,6 +124,7 @@ mod tailwind_sources;
 mod test_hygiene;
 mod title_default_genre;
 mod title_id_search;
+mod title_series_create;
 mod title_volume_add;
 mod tome_number;
 mod toolchain_pins;

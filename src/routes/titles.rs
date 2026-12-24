@@ -12,7 +12,7 @@ use crate::middleware::htmx::{HxRequest, LINK_PLACEHOLDER, field_refusal, field_
 use crate::middleware::locale::Locale;
 use crate::models::contributor::TitleContributorModel;
 use crate::models::genre::GenreModel;
-use crate::models::series::{SeriesModel, TitleSeriesAssignment};
+use crate::models::series::TitleSeriesAssignment;
 use crate::models::title::{SimilarTitle, TitleModel, detect_edited_fields};
 use crate::services::expected_tomes::ExpectedTomeService;
 use crate::models::volume::VolumeModel;
@@ -71,9 +71,9 @@ pub struct TitleDetailTemplate {
     pub series_assignments: Vec<TitleSeriesAssignment>,
     /// Story 13-10 (#579) — detected tome hint + position-edit labels.
     pub tome: crate::services::tome::TitleTomeView,
-    /// Story 22-6 — whether the library holds a live series (the assign
-    /// form shows only then; 22-7 drops the condition).
-    pub has_series: bool,
+    /// Story 22-7 (D8) — `Create series “%{name}”`, the combobox's last
+    /// option when the typed name lists no series.
+    pub label_search_create: String,
     pub label_series: String,
     pub label_assign: String,
     pub label_position: String,
@@ -143,10 +143,6 @@ pub async fn title_detail(
         );
         Ok(Html(html).into_response())
     } else {
-        // Story 22-6: the series field searches as one types
-        // (`GET /series/search`); the page only needs to know whether any
-        // series exists. The HTMX header refresh skips the query.
-        let has_series = SeriesModel::any_live(pool).await?;
         let similar_titles = TitleModel::find_similar(pool, title.id).await?;
         // #202 — provenance badge. Only the full-page render needs it: the HTMX
         // fragment above is the in-place refresh of the header block and does
@@ -229,7 +225,6 @@ pub async fn title_detail(
             label_delete_title: rust_i18n::t!("title.delete_title_button", locale = loc).to_string(),
             has_code,
             series_assignments,
-            has_series,
             label_series: rust_i18n::t!("nav.series", locale = loc).to_string(),
             label_assign: rust_i18n::t!("series.assign", locale = loc).to_string(),
             label_position: rust_i18n::t!("series.position", locale = loc).to_string(),
@@ -240,6 +235,7 @@ pub async fn title_detail(
             label_search_none: rust_i18n::t!("series.search_none", locale = loc).to_string(),
             label_search_count_one: rust_i18n::t!("series.search_count_one", locale = loc).to_string(),
             label_search_count_other: rust_i18n::t!("series.search_count_other", locale = loc).to_string(),
+            label_search_create: rust_i18n::t!("series.search_create", locale = loc).to_string(),
             label_omnibus: rust_i18n::t!("series.omnibus", locale = loc).to_string(),
             label_end_position: rust_i18n::t!("series.end_position", locale = loc).to_string(),
             omnibus_help: crate::utils::TooltipData::with_icon(
@@ -1348,7 +1344,7 @@ mod tests {
             has_code: true,
             series_assignments: vec![],
             tome: Default::default(),
-            has_series: false,
+            label_search_create: String::new(),
             label_series: "Series".to_string(),
             label_assign: "Add to series".to_string(),
             label_position: "Position".to_string(),
@@ -1502,7 +1498,7 @@ mod tests {
             has_code: true,
             series_assignments: vec![],
             tome: Default::default(),
-            has_series: false,
+            label_search_create: String::new(),
             label_series: "Series".to_string(),
             label_assign: "Add to series".to_string(),
             label_position: "Position".to_string(),
@@ -1633,7 +1629,7 @@ mod tests {
             has_code: false,
             series_assignments: vec![],
             tome: Default::default(),
-            has_series: false,
+            label_search_create: String::new(),
             label_series: "Series".to_string(),
             label_assign: "Add to series".to_string(),
             label_position: "Position".to_string(),
