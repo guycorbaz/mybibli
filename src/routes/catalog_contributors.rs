@@ -128,8 +128,10 @@ pub async fn add_contributor(
     }
 }
 
-/// Story 22-9 (#710 item 3) — the messages and labels of this file in the
-/// request locale (they used to come out in the instance language).
+/// Story 22-9 (#710 item 3) — the messages and labels built in this file in
+/// the request locale (they used to come out in the instance language).
+/// The refusals `ContributorService` builds still read the instance
+/// language: the wider sweep #710 leaves out.
 fn added_message(name: &str, role: &str, title: &str, loc: &str) -> String {
     rust_i18n::t!("contributor.added", locale = loc, name = name, role = role, title = title).to_string()
 }

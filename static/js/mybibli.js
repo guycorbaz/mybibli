@@ -210,7 +210,7 @@
             var target = e.detail.target;
             if (target) target.classList.add("htmx-opacity-reset");
 
-            var status = e.detail.xhr ? e.detail.xhr.status : "unknown";
+            var status = e.detail.xhr ? e.detail.xhr.status : 0;
             // Story 18-5 (#526) — an AppError answer carries its own
             // localized FeedbackEntry, addressed to #feedback-list; show it
             // instead of the generic line. HTMX keeps treating the

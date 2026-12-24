@@ -433,6 +433,25 @@ test.describe("Location Hierarchy CRUD (Story 2-1)", () => {
     await expect(dialog).toBeVisible();
     await expect(page.locator("#feedback-list")).not.toContainText(/Server error|Erreur serveur|Bad Gateway/i);
     await page.unroute("**/locations/*");
+
+    // Review pass 1: an entry that kept its `HX-Retarget` (the maintenance
+    // 503, answered outside the retarget guard) is read in the modal too —
+    // it used to leave the modal open with no message.
+    await page.route("**/locations/*", (route) =>
+      route.request().method() === "DELETE"
+        ? route.fulfill({
+            status: 503,
+            contentType: "text/html",
+            headers: { "HX-Retarget": "#feedback-list", "HX-Reswap": "beforeend" },
+            body: '<div class="feedback-entry" role="status">LO-710 maintenance entry</div>',
+          })
+        : route.continue(),
+    );
+    await confirmModal(page);
+    await expect(region.locator(".feedback-entry")).toHaveText("LO-710 maintenance entry", { timeout: 5000 });
+    await expect(dialog).toBeVisible();
+    await expect(page.locator("#feedback-list")).not.toContainText("LO-710 maintenance entry");
+    await page.unroute("**/locations/*");
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(row).toBeVisible();

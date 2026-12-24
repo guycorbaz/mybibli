@@ -349,15 +349,16 @@
         if (originatesFromConfirm(detail.elt)) {
             if (isFailed) {
                 setBusy(false);
-                // polish-1 AC4.c failed-Confirm path: inject the response body
-                // into data-modal-error. Retarget guard (defensive) — if
-                // HX-Retarget is set on the response, AC4.b middleware didn't
-                // strip it (shouldn't happen for modal Confirms post-Phase 2,
-                // but if a future handler ships an explicit retarget we won't
-                // double-display).
+                // polish-1 AC4.c failed-Confirm path: show the answer in
+                // data-modal-error. An answer that kept its HX-Retarget
+                // (a layer outside the retarget guard, such as the
+                // maintenance 503) is shown here too (story 22-9 review):
+                // htmx drops an error body and mybibli.js leaves this
+                // request to the modal, so returning would leave the modal
+                // open with no message. The csrf-rejected 403 never comes
+                // here: its trigger closed the modal first.
                 var xhr = detail.xhr;
                 if (!xhr) return;
-                if (xhr.getResponseHeader && xhr.getResponseHeader("HX-Retarget")) return;
                 var region = state.dialog.querySelector("[data-modal-error]");
                 if (!region) return;
                 // Story 22-9 (#710 item 1) — the body is shown only when it
@@ -393,8 +394,13 @@
             var fallbackXhr = detail.xhr;
             if (!fallbackXhr) return;
             var feedbackList = document.getElementById("feedback-list");
-            if (feedbackList && fallbackXhr.responseText) {
-                feedbackList.insertAdjacentHTML("beforeend", fallbackXhr.responseText);
+            // Story 22-9 review: the same positive shape as Path A — a
+            // foreign body (a proxy's page) is never inserted raw;
+            // mybibli.js, which owns this request once the modal is
+            // closed, writes the generic line for it.
+            var fallbackEntry = window.mybibliFeedback.entryOf(fallbackXhr.responseText);
+            if (feedbackList && fallbackEntry) {
+                feedbackList.appendChild(fallbackEntry);
             }
         }
     }, false);

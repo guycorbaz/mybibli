@@ -24,7 +24,7 @@ Epic 22, decisions D12 (#710) and D13 (#781), approved with the epic (2026-12-23
 
 D12, D13 and the copy were approved with the epic. Edge cases settled during development, **pending the lead's approval** before the merge:
 
-- **D-22-9-1 — the generic line on a network error (pending the lead's approval).** htmx gives status `0` for a network error, a timeout or an abort. With no new copy allowed (D12), the modal then reads the existing generic line with that status — "Server error (0) — please try again." A network drop also raises the connection-lost overlay, as before.
+- **D-22-9-1 — the generic line on a network error (pending the lead's approval).** htmx gives status `0` for a network error, a timeout or an abort. With no new copy allowed (D12), the modal then reads the existing generic line with that status — "Server error (0) — please try again." A network drop also raises the connection-lost overlay, as before — now behind the open modal (a native dialog is above everything): its Retry button cannot be reached until the modal is closed, the overlay leaves by itself once `/health` answers again, and Confirm can be pressed again from the modal (review pass 1).
 - **D-22-9-2 — no English text left in JS (pending the lead's approval).** The generic line and its dismiss name come from the `#i18n-bundle` island every `layouts/base.html` page carries. If the island were missing or unreadable (no page ships that way), the line shows the status number alone and the dismiss button keeps its visible "×" as its name — language-neutral, instead of the English "Server error (N)" / "Dismiss".
 - **D-22-9-3 — `location.cycle_detected` has no reader today (pending the lead's approval).** D13 keeps this key "for the move action"; mybibli has no separate move action today (a location's parent changes on the edit form only), so after this story no code reads the key. It is kept, unchanged, in the four locale files as D13 says.
 - **D-22-9-4 — two own error bodies now read the generic line (pending the lead's approval).** The audit of every Pattern A Confirm (AC1, see Dev Agent Record) found all own error bodies to be one entry, with two exceptions that D12's rule ("exactly one `.feedback-entry`") turns into the generic line: (a) on `/catalog` only (CR #300 "add another copy" Confirm, contributor delete Confirm), an error answered while the session has metadata results waiting carries the error entry **plus** those results as out-of-band entries — the modal then reads "Server error (N) — please try again." instead of the error's own message (rare: a 403 or a database error at that moment; the waiting results were already lost on an error answer before this story); (b) a series total beyond the integer range typed in the "New series" modal (22-7, accepted Low) answers axum's plain-text 422 — it now reads the generic line instead of the English technical text.
@@ -53,7 +53,7 @@ D12, D13 and the copy were approved with the epic. Edge cases settled during dev
 
 ## File List
 
-- `_bmad-output/implementation-artifacts/22-9-drain-the-lows.md` (new)
+- `_bmad-output/implementation-artifacts/22-9-drain-the-lows-modals-and-locations.md` (new)
 - `static/js/feedback-shape.js` (new)
 - `static/js/modal.js`, `static/js/mybibli.js`
 - `templates/layouts/base.html`
@@ -63,3 +63,19 @@ D12, D13 and the copy were approved with the epic. Edge cases settled during dev
 - `locales/en.yml`, `locales/fr.yml`, `locales/de.yml`, `locales/it.yml`
 - `tests/location_edit_refusals.rs`, `tests/location_description.rs`, `tests/scan_and_forms_lows.rs`
 - `tests/e2e/specs/journeys/locations.spec.ts`, `tests/e2e/specs/journeys/forms-on-form.spec.ts`
+
+## Senior Developer Review (AI)
+
+### Pass 1 — 2026-12-24 (Blind Hunter, Edge Case Hunter, Acceptance Auditor)
+
+Fixed:
+- [Medium] A failed Confirm whose answer kept its `HX-Retarget` (the maintenance 503, answered outside the retarget guard) left the modal open with no message → Path A shows it like any other answer (one entry, else the generic line); E2E case.
+- [Medium] Path B (modal closed mid-request) still inserted a foreign body raw into `#feedback-list` → same positive shape (`entryOf`); `mybibli.js` writes the generic line for the rest.
+- [Medium] The doc comment of `catalog_contributors.rs` claimed every message of the file in the request locale; the refusals `ContributorService` builds still read the instance language → comment corrected; the wider sweep (also `models/location.rs::get_version`, the "Dismiss" names of `scan-field.js` / `session-timeout.js`) is issue #800 (D12 scopes item 3 to the calls listed).
+- [Medium, D-22-9-1] On a network error the modal stays above the connection-lost overlay → recorded in D-22-9-1 for the lead (D12 decided the modal stays open).
+- [Low] `inline-form.js` read a network error on an admin Add form as a success (slot hidden, name cleared) → `!detail.error`.
+- [Low] "Server error (unknown)" (an English word in a localized line) when no `xhr` → status 0.
+- [Low] File List named the old story file.
+- [Process] The closing comments on #710 and #781 are posted before the merge.
+
+Accepted (Low): `window.mybibliFeedback` is not guarded (one layout loads both scripts); dismissing the entry shown in the modal leaves the empty alert region until the next submit; the generic line is the only copy for a failed restore / cover-repair Confirm; a navigation aborting a Confirm flashes the line; server-built entries keep `aria-label="Dismiss"` (#701); `location.cycle_detected_parent` also answers a location chosen as its own parent and a chain deeper than the limit (approved copy); the organisational count is read without a lock (accepted in the code since 21-x); call-site locale tests are at helper level; no E2E reads the JS dismiss name nor the new `feedback.lcode_not_found` (unit and router tests do); a `data-modal-lock-while-busy` modal whose request never reaches `afterRequest` stays locked (pre-existing).
