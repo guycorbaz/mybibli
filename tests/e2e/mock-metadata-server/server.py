@@ -306,8 +306,9 @@ class MockMetadataHandler(http.server.BaseHTTPRequestHandler):
         # - Google Books known ISBNs: must NOT resolve via BnF so the chain falls through to Google Books
         # - 9780449000038 / 9780449000045: catalog-loc-sru.spec.ts (#495) — the
         #   chain must reach the Library of Congress as a primary source.
+        # - 9780449000052: same spec, story 22-5 (#504) — the MARC mapping record.
         # - 9787268000010: html-description.spec.ts (#578) — Google Books serves it.
-        NO_METADATA_ISBNS = {"9780000000002", "9780000000019", "9780000000026", "9780000000033", "9780134685991", "9780201633610", "9780449000038", "9780449000045", "9787268000010"}
+        NO_METADATA_ISBNS = {"9780000000002", "9780000000019", "9780000000026", "9780000000033", "9780134685991", "9780201633610", "9780449000038", "9780449000045", "9780449000052", "9787268000010"}
 
         if isbn and isbn in BNF_KNOWN_ISBNS:
             body = make_sru_response(BNF_KNOWN_ISBNS[isbn])
@@ -438,6 +439,11 @@ class MockMetadataHandler(http.server.BaseHTTPRequestHandler):
     # on www.loc.gov, and is answered by Open Library further down the chain.
     LOC_PRIMARY_ISBN = "9780449000038"
     LOC_CHALLENGE_ISBN = "9780449000045"
+    # Story 22-5 (#504): a part title (245 $n / $p), no main entry, a
+    # translator 700 (the first author before 22-5), a sponsor 710 without
+    # relator, then an author 710 — the one mybibli now credits (it stores
+    # the first author only).
+    LOC_MAPPING_ISBN = "9780449000052"
 
     # --- K10plus mock (#450) ----------------------------------------
     # catalog-marc-zones.spec.ts scans this spec-unique ISBN. The BnF
@@ -510,6 +516,28 @@ class MockMetadataHandler(http.server.BaseHTTPRequestHandler):
   </datafield>
   <datafield tag="520" ind1=" " ind2=" ">
     <subfield code="a">Congress summary.</subfield>
+  </datafield>
+</record></zs:recordData></zs:record></zs:records></zs:searchRetrieveResponse>"""
+        elif isbn == self.LOC_MAPPING_ISBN:
+            body = """<?xml version="1.0"?>
+<zs:searchRetrieveResponse xmlns:zs="http://www.loc.gov/zing/srw/"><zs:numberOfRecords>1</zs:numberOfRecords><zs:records><zs:record><zs:recordData><record xmlns="http://www.loc.gov/MARC21/slim">
+  <controlfield tag="008">200101s2020    nyu           000 0 eng d</controlfield>
+  <datafield tag="245" ind1="0" ind2="0">
+    <subfield code="a">Mapping handbook.</subfield>
+    <subfield code="n">Part 2,</subfield>
+    <subfield code="p">Coastlines /</subfield>
+    <subfield code="c">by the Society.</subfield>
+  </datafield>
+  <datafield tag="700" ind1="1" ind2=" ">
+    <subfield code="a">Translator, Tess,</subfield>
+    <subfield code="e">translator.</subfield>
+  </datafield>
+  <datafield tag="710" ind1="2" ind2=" ">
+    <subfield code="a">Sponsoring Foundation.</subfield>
+  </datafield>
+  <datafield tag="710" ind1="2" ind2=" ">
+    <subfield code="a">Coastal Survey Office,</subfield>
+    <subfield code="e">author.</subfield>
   </datafield>
 </record></zs:recordData></zs:record></zs:records></zs:searchRetrieveResponse>"""
         elif isbn == self.LOC_MARC_ISBN:
