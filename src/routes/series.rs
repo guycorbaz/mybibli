@@ -15,6 +15,41 @@ use crate::models::series::{SeriesModel, SeriesSummaryRow, SeriesType};
 use crate::utils::feedback_html;
 use crate::services::series::{SeriesField, SeriesFormError, SeriesPositionInfo, SeriesService};
 
+/// Story 22-6 (#789) — at most this many names in the title page's
+/// series combobox (D7).
+pub const SERIES_SEARCH_LIMIT: u32 = 15;
+
+#[derive(Deserialize)]
+pub struct SeriesSearchQuery {
+    #[serde(default)]
+    pub q: String,
+}
+
+/// `GET /series/search?q=` (story 22-6, D7) — Librarian+, JSON
+/// `[{id, name}]` of the live series whose name contains the query
+/// (prefix matches first, case and accents ignored). A trimmed query of
+/// fewer than 2 or more than 255 characters answers `[]`.
+pub async fn series_search(
+    session: Session,
+    Extension(locale): Extension<Locale>,
+    State(state): State<AppState>,
+    OriginalUri(uri): OriginalUri,
+    axum::extract::Query(query): axum::extract::Query<SeriesSearchQuery>,
+) -> Result<Response, AppError> {
+    session.require_role_with_return(Role::Librarian, uri.path(), locale.0)?;
+    let q = query.q.trim();
+    let chars = q.chars().count();
+    if !(2..=255).contains(&chars) {
+        return Ok(axum::Json(serde_json::json!([])).into_response());
+    }
+    let rows = SeriesModel::search_by_name(&state.pool, q, SERIES_SEARCH_LIMIT).await?;
+    let json: Vec<serde_json::Value> = rows
+        .into_iter()
+        .map(|(id, name)| serde_json::json!({"id": id, "name": name}))
+        .collect();
+    Ok(axum::Json(json).into_response())
+}
+
 /// Compute gap count for a closed series: total - owned, clamped to 0.
 /// `owned` is the distinct held positions of the shared counting rule
 /// (`filled_positions_join!` / `services::series::series_gaps`, #519).

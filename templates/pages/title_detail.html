@@ -276,18 +276,30 @@
                 {% endif %}
 
                 {% if base.role == "librarian" || base.role == "admin" %}
-                {% if !all_series.is_empty() %}
+                {% if has_series %}
                 <form method="POST" action="/title/{{ title.id }}/series" class="mt-3 flex items-end gap-2 flex-wrap">
                     <input type="hidden" name="_csrf_token" value="{{ base.csrf_token|e }}">
-                    <div>
+                    {# Story 22-6 (#789, D7): a combobox fed by GET /series/search
+                       (static/js/autocomplete.js); the hidden field carries the
+                       chosen series' id, emptied as soon as the text changes. #}
+                    <input type="hidden" id="assign-series-id" name="series_id" value="">
+                    <div class="relative">
                         <label for="assign-series" class="block text-xs text-stone-600 dark:text-stone-400">{{ label_series }}</label>
-                        <select id="assign-series" name="series_id" required
-                                class="mt-1 rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-700 dark:text-stone-100 text-sm">
-                            <option value="">{{ label_select_series }}</option>
-                            {% for (series_id, series_name) in all_series %}
-                            <option value="{{ series_id }}">{{ series_name }}</option>
-                            {% endfor %}
-                        </select>
+                        <input type="text" id="assign-series" autocomplete="off" maxlength="255"
+                               placeholder="{{ label_search_placeholder }}"
+                               data-autocomplete-url="/series/search"
+                               data-autocomplete-listbox="assign-series-listbox"
+                               data-autocomplete-hidden="assign-series-id"
+                               data-autocomplete-status="assign-series-status"
+                               data-autocomplete-required-error="assign-series-error"
+                               data-label-none="{{ label_search_none }}"
+                               data-label-count-one="{{ label_search_count_one }}"
+                               data-label-count-other="{{ label_search_count_other }}"
+                               class="mt-1 w-64 rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-700 dark:text-stone-100 text-sm">
+                        <div id="assign-series-listbox" role="listbox" aria-label="{{ label_series }}"
+                             class="hidden absolute z-10 w-64 mt-1 bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-600 rounded-md shadow-lg max-h-60 overflow-y-auto **:scroll-mt-0!"></div>
+                        <p id="assign-series-status" role="status" class="sr-only"></p>
+                        <p id="assign-series-error" class="hidden mt-1 text-xs text-red-600 dark:text-red-400">{{ label_search_choose }}</p>
                     </div>
                     <div>
                         <label for="assign-position" class="block text-xs text-stone-600 dark:text-stone-400">{{ label_position }}</label>

@@ -18,6 +18,7 @@ import { specIsbn } from "../../helpers/isbn";
 import { titleIdFromSkeleton } from "../../helpers/catalog";
 import { createApiKey, revokeApiKey } from "../../helpers/api-keys";
 import { MCP_TOOLS, mcpCallTool, mcpPost } from "../../helpers/mcp";
+import { chooseSeries } from "../../helpers/series";
 
 test.describe("Story 11-8 — MCP series and gaps read tools", () => {
   test("an agent reads a series' gaps and the incomplete titles", async ({ page, baseURL }) => {
@@ -43,7 +44,7 @@ test.describe("Story 11-8 — MCP series and gaps read tools", () => {
     const titleId = Number(await titleIdFromSkeleton(page));
     expect(titleId).toBeGreaterThan(0);
     await page.goto(`/title/${titleId}`);
-    await page.locator("#assign-series").selectOption({ label: seriesName });
+    await chooseSeries(page, seriesName);
     await page.locator("#assign-position").fill("2");
     await page.locator("#assign-series-submit").click();
     // The assignment is rendered as a link to the series on the title page.

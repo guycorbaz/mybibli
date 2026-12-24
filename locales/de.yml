@@ -413,7 +413,11 @@ series:
   # CR #259 — tooltip explaining what the Omnibus checkbox does.
   omnibus_help_summary: "Hilfe: Sammelband"
   omnibus_help_text: "Aktivieren, wenn das Buch mehrere Bände der Serie bündelt (z. B. ein Sammelband mit den Bänden 1–3). Das Formular zeigt dann ein Feld \"Endposition\", damit der Titel einen Bereich von Serienpositionen abdeckt anstatt nur einer."
-  select_series: "Eine Serie auswählen…"
+  search_placeholder: "Teil eines Seriennamens eingeben"
+  search_choose: "Wählen Sie eine Serie aus der Liste."
+  search_none: "Keine Serie entspricht „%{q}“."
+  search_count_one: "1 Serie gefunden"
+  search_count_other: "%{count} Serien gefunden"
 error:
   # Story 21-4 (#761) — browser tab title of the minimal error page (direct navigation).
   page_title: "Fehler %{code}"

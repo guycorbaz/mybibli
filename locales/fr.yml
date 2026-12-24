@@ -416,7 +416,11 @@ series:
   # en prod v1.3.0 quand l'utilisateur a dû demander ce que ça voulait dire.
   omnibus_help_summary: "Aide : omnibus"
   omnibus_help_text: "Cochez quand le livre regroupe plusieurs volumes de la série (par ex. une intégrale tomes 1–3). Le formulaire révèle alors un champ 'Position de fin' pour que le titre couvre une plage de positions au lieu d'une seule."
-  select_series: "Sélectionner une série..."
+  search_placeholder: "Tapez une partie du nom de la série"
+  search_choose: "Choisissez une série dans la liste."
+  search_none: "Aucune série ne correspond à « %{q} »."
+  search_count_one: "1 série trouvée"
+  search_count_other: "%{count} séries trouvées"
 error:
   # Story 21-4 (#761) — browser tab title of the minimal error page (direct navigation).
   page_title: "Erreur %{code}"

@@ -344,6 +344,10 @@ pub fn build_router_with_mcp(state: AppState, mcp_config: crate::mcp::McpConfig)
             axum::routing::get(series::create_series_form),
         )
         .route(
+            "/series/search",
+            axum::routing::get(series::series_search),
+        )
+        .route(
             "/series/{id}",
             axum::routing::get(series::series_detail_page)
                 .post(series::update_series)
