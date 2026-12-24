@@ -92,3 +92,7 @@ Fixed:
 - [Low] Stale module doc of `library_of_congress.rs` (authors row) → matches `authors_of`.
 
 Accepted (Low): `\ref{sec:default-genre}` prints the enclosing section's number (unnumbered subsection, as `sec:health-watch`); "Titles already in the catalogue are not changed" stays without a re-download clause (the re-download does not rewrite the credited author).
+
+### Pass 2 — 2026-12-24
+
+No Medium or High finding. Fixed (Low): "restored from the Trash" → "a deleted genre of that name is reactivated" (genres are not in the Trash tab), EN/FR. Accepted (Low): "personal author" means the record's main entry (a record with no 100, an author-relator 710 and a personal 700 credits the organisation — rare shape); the module doc's authors row stays a summary (`authors_of` and CLAUDE.md carry the detail).
