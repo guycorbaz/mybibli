@@ -1,6 +1,6 @@
 # Story 22.8: Cover alt text in the reader's language, and the manual tells only the truth
 
-Status: review
+Status: done
 
 Closes #773, #785. Epic 22, decisions D10 (#773) and D11 (#785).
 
@@ -19,7 +19,7 @@ so that neither the page nor the manual misleads me.
 
 ## Decisions (Rule #25)
 
-- **D-22-8-1 — the setup wizard's progress dots (found by the new audit rule).** The audit found a second hit: the four progress dots of the first-launch wizard are named in English on every page (`Step 1: {label} (current)`). Fixed rather than allow-listed, with new copy (pending the lead's approval — blocks the merge):
+- **D-22-8-1 — the setup wizard's progress dots (found by the new audit rule).** The audit found a second hit: the four progress dots of the first-launch wizard are named in English on every page (`Step 1: {label} (current)`). Fixed rather than allow-listed, with new copy (approved by the lead on 2026-12-24):
 
   | Key | en | fr | de | it |
   |---|---|---|---|---|
@@ -64,3 +64,7 @@ Fixed:
 - [Low] Scanner symbology wording ("mybibli uses to read") → "the symbology of the V-code and L-code labels you print" (EN/FR).
 
 Accepted (Low): the wizard dot assertions run only in the wizard project (`MYBIBLI_SETUP_E2E=1`, the CI wizard job), the localisation itself is unit-tested; the audit misses `=` with spaces and an attribute glued after a block and reads entities as letters — none present, positive shapes kept simple; the HTMX fragment of the title page renders its cover with `alt=""` (pre-existing, no English shown). German and Italian lines checked.
+
+## Lead approval (Rule #25)
+
+2026-12-24 — the project lead approved D-22-8-1 as written ("oui").
