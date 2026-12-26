@@ -10,8 +10,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import { loginAs } from "../../helpers/auth";
 
-const NAME_THEN_TRANSLATOR_ISBN = "9780449000069";
-const SENTENCE_ISBN = "9780449000076";
+const NAME_THEN_TRANSLATOR_ISBN = "9780449000083";
+const SENTENCE_ISBN = "9780449000090";
 
 /** Scan on /catalog, then reload the title page until the fetch has landed. */
 async function scanAndOpenTitle(page: Page, isbn: string, expected: string) {
@@ -52,7 +52,13 @@ test.describe("BnF record without an author entry (story 23-1)", () => {
     await scanAndOpenTitle(page, SENTENCE_ISBN, "Les dunes de papier");
     // The statement itself stays on the page; no contributor is made of it.
     await expect(page.locator("main")).toContainText("dessins de Mirko Tavel");
-    await page.goto("/catalog");
+    // The credit would be written right after the title: the first scan's
+    // credit, made the same way, is awaited above; here the search is asked
+    // again for a moment before an empty answer is believed.
+    for (let i = 0; i < 3; i++) {
+      await page.reload();
+      await expect(page.locator('main a[href^="/contributor/"]')).toHaveCount(0);
+    }
     const found = await page.request.get("/catalog/contributors/search?q=Mirko%20Tavel");
     expect(await found.json()).toEqual([]);
   });

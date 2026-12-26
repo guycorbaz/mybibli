@@ -9,8 +9,15 @@
 
 /// Words that stay in lower case inside a name ("Simone de Beauvoir").
 const PARTICLES: &[&str] = &[
-    "al", "da", "de", "del", "della", "den", "der", "des", "di", "do", "dos", "du", "el", "la",
-    "le", "ten", "ter", "van", "von", "zu",
+    "al", "da", "de", "del", "della", "den", "der", "des", "di", "do", "dos", "du", "el", "ibn",
+    "la", "le", "ten", "ter", "van", "von", "y", "zu",
+];
+
+/// Capitalised words that open a statement without being a name: a group
+/// ("Collectif DAEM") or a role ("Dessins Hergé").
+const NOT_A_FIRST_NAME: &[&str] = &[
+    "Collectif", "Collective", "Dessins", "Illustrations", "Photographies", "Photos", "Scénario",
+    "Texte", "Textes",
 ];
 
 /// More words than this is a sentence or a list, not one name.
@@ -32,6 +39,9 @@ pub fn sole_name_of_statement(statement: &str) -> Option<String> {
     let words: Vec<&str> = first.split_whitespace().collect();
     let (start, end) = (words.first()?, words.last()?);
     if words.len() > MAX_NAME_WORDS || !(is_name_word(start) || is_leading_particle(start)) {
+        return None;
+    }
+    if NOT_A_FIRST_NAME.contains(start) {
         return None;
     }
     // "Jean de" is a name cut short, not a name.
@@ -97,6 +107,7 @@ mod tests {
             ("Flannery O'Connor", "Flannery O'Connor"),
             ("Élisabeth  Badinter", "Élisabeth Badinter"),
             ("William Hauptman", "William Hauptman"),
+            ("José Ortega y Gasset", "José Ortega y Gasset"),
         ] {
             assert_eq!(sole_name_of_statement(raw).as_deref(), Some(name), "{raw}");
         }
@@ -126,6 +137,10 @@ mod tests {
             "Texte Jean Dupont Dessins Paul Durand",
             "Jean de",
             "2 auteurs",
+            "Collectif",
+            "Collectif Georgette Sand",
+            "Dessins Hergé",
+            "Texte Zep Dessins Tebo",
             " ; traduit de l'anglais",
             "",
         ] {

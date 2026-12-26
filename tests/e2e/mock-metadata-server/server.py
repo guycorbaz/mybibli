@@ -143,7 +143,7 @@ OPEN_LIBRARY_AUTHORS = {
 # (200$f) is the only trace of an author. One starts with a plain name, the
 # other is a sentence. catalog-bnf-statement.spec.ts scans both.
 BNF_STATEMENT_ISBNS = {
-    "9780449000069": {
+    "9780449000083": {
         "title": "Les marées de verre",
         "subtitle": "",
         "language": "fre",
@@ -151,7 +151,7 @@ BNF_STATEMENT_ISBNS = {
         "date": "2019",
         "statement": "Nadia Volmer ; traduit de l'anglais par Luc Arden",
     },
-    "9780449000076": {
+    "9780449000090": {
         "title": "Les dunes de papier",
         "subtitle": "",
         "language": "fre",
