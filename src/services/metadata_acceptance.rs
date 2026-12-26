@@ -53,8 +53,9 @@ use crate::services::acceptance::{
     lock_pending_in, mark_stale_in, mark_title_moved_in,
 };
 use crate::services::contributor::ContributorService;
+use crate::services::metadata_clearing::{clearable, is_clear};
 use crate::services::metadata_proposals::{
-    PROPOSABLE_FIELDS, ProposedFields, normalize_text, validate_fields,
+    PROPOSABLE_FIELDS, ProposedFields, normalize_text, validate_request,
 };
 use crate::services::proposals::{Decision, ProposalService, Transition};
 
@@ -144,6 +145,10 @@ pub fn parse_items(items: &[ProposalItemRow]) -> Result<StoredMetadata, String> 
             .get("proposed")
             .cloned()
             .ok_or_else(|| format!("item {}: nothing proposed", row.id))?;
+        // Story 23-8 — only a line that says so empties its field.
+        if proposed.is_null() != is_clear(&v) || (is_clear(&v) && clearable(field).is_none()) {
+            return Err(format!("item {}: {field} is not emptied that way", row.id));
+        }
         let truncated = v
             .get("current_truncated")
             .and_then(Value::as_bool)
@@ -229,7 +234,12 @@ pub fn revalidate(stored: &StoredMetadata, current_year: i32) -> Result<Proposed
     let mut map = Map::new();
     // The genre too is matched by its stored id.
     let mut genres: Vec<(u64, String)> = Vec::new();
+    let mut clear: Vec<String> = Vec::new();
     for s in &stored.scalars {
+        if s.proposed.is_null() {
+            clear.push(s.field.to_string());
+            continue;
+        }
         let value = if s.field == "genre" {
             let id = s.proposed.as_u64().ok_or("the genre is not an id")?;
             genres.push((id, format!("#{id}")));
@@ -252,7 +262,7 @@ pub fn revalidate(stored: &StoredMetadata, current_year: i32) -> Result<Proposed
             .collect();
         map.insert("contributors".into(), Value::Array(entries));
     }
-    validate_fields(&map, &roles, &genres, current_year).map_err(|e| e.to_string())
+    validate_request(&map, &clear, &roles, &genres, current_year).map_err(|e| e.to_string())
 }
 
 /// Validation keeps every contributor entry, in order, with its stored
@@ -490,6 +500,7 @@ async fn accept_in(
         language: valid.language.as_deref(),
         isbn: valid.isbn.as_deref(),
         page_count: valid.page_count,
+        clear: &valid.clear,
     };
     // Only the fields actually written are reported and marked.
     let fields: Vec<&'static str> = stored
@@ -509,7 +520,7 @@ async fn accept_in(
             "isbn" => writes.isbn.is_some(),
             "page_count" => writes.page_count.is_some(),
             _ => false,
-        })
+        } || valid.clear.contains(f))
         .collect();
     if !fields.is_empty() {
         // `publication_year` is tracked as `publication_date`, the column

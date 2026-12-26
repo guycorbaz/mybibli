@@ -25,6 +25,9 @@ pub struct ProposedFieldWrites<'a> {
     pub language: Option<&'a str>,
     pub isbn: Option<&'a str>,
     pub page_count: Option<i32>,
+    /// Story 23-8 — the fields to empty (names of
+    /// `metadata_clearing::CLEARABLE_FIELDS`).
+    pub clear: &'a [&'static str],
 }
 
 /// Matches the `titles` table schema exactly.
@@ -394,10 +397,21 @@ impl TitleModel {
         if fields.page_count.is_some() {
             sets.push("page_count");
         }
+        let mut cleared: Vec<&str> = Vec::new();
+        for field in fields.clear {
+            cleared.push(match *field {
+                "publication_year" => "publication_date",
+                f if crate::services::metadata_clearing::clearable(f).is_some() => f,
+                f => return Err(AppError::Internal(format!("a proposal never empties {f}"))),
+            });
+        }
         let sql = format!(
             "UPDATE titles SET {}manually_edited_fields = ?, version = version + 1, \
              updated_at = NOW() WHERE id = ? AND deleted_at IS NULL",
-            sets.iter().map(|c| format!("{c} = ?, ")).collect::<String>()
+            sets.iter()
+                .map(|c| format!("{c} = ?, "))
+                .chain(cleared.iter().map(|c| format!("{c} = NULL, ")))
+                .collect::<String>()
         );
         let mut q = sqlx::query(&sql);
         for v in texts.into_iter().filter_map(|(_, v)| v) {

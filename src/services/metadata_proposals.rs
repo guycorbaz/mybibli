@@ -80,6 +80,9 @@ use crate::models::media_type::MediaType;
 use crate::models::proposal::{ProposalKind, ProposalTarget, ProposalTargetTable};
 use crate::models::title::TitleModel;
 use crate::services::contributor::MAX_CONTRIBUTOR_NAME_CHARS;
+use crate::services::metadata_clearing::{
+    CLEARABLE_FIELDS, clear_items, in_field_order, validate_clear,
+};
 use crate::services::proposals::{
     FiledProposal, MAX_ITEM_VALUES_BYTES, NewProposal, NewProposalItem, ProposalError,
     ProposalService, Refusal, RefusalClass, validate_sources,
@@ -131,6 +134,8 @@ pub struct MetadataProposalRequest {
     pub version: Option<i32>,
     /// Field name → proposed value, as the agent sent it.
     pub fields: Map<String, Value>,
+    /// Story 23-8 — the fields to empty.
+    pub clear: Vec<String>,
     pub sources: Vec<String>,
 }
 
@@ -183,6 +188,10 @@ pub enum FieldProblem {
         title: String,
     },
     PageCount,
+    /// Story 23-8.
+    NotClearable,
+    SetAndCleared,
+    AlreadyEmpty,
 }
 
 impl fmt::Display for FieldProblem {
@@ -198,8 +207,8 @@ impl fmt::Display for FieldProblem {
             Missing => write!(f, "is missing"),
             Blank => write!(
                 f,
-                "is empty; propose a value, or leave the field out (a proposal completes a \
-                 title, it does not erase a value)"
+                "is empty; propose a value, or leave the field out (to empty a field, \
+                 name it in `clear`)"
             ),
             TooLongChars { max } => write!(f, "is longer than {max} characters"),
             ControlCharacter => write!(
@@ -245,6 +254,13 @@ impl fmt::Display for FieldProblem {
                  wrong, or they are duplicates",
                 echo_key(title)
             ),
+            NotClearable => write!(
+                f,
+                "cannot be emptied; the fields an agent may name in `clear` are {}",
+                CLEARABLE_FIELDS.join(", ")
+            ),
+            SetAndCleared => write!(f, "is both in `fields` and in `clear`; choose one"),
+            AlreadyEmpty => write!(f, "is already empty; remove it from `clear`"),
             PageCount => write!(f, "must be a whole number between 1 and {MAX_PAGE_COUNT}"),
         }
     }
@@ -315,7 +331,7 @@ impl fmt::Display for MetadataProposalError {
         match self {
             NoFields => write!(
                 f,
-                "`fields` is empty: give at least one of {}.",
+                "`fields` is empty and `clear` names nothing: give at least one of {}.",
                 PROPOSABLE_FIELDS.join(", ")
             ),
             Fields { errors, roles, genres } => {
@@ -441,6 +457,8 @@ pub struct ProposedFields {
     pub isbn: Option<String>,
     pub page_count: Option<i32>,
     pub contributors: Option<Vec<ProposedContributor>>,
+    /// Story 23-8 — the fields to empty.
+    pub clear: Vec<&'static str>,
 }
 
 /// The title's current values the proposal is compared with.
@@ -498,7 +516,7 @@ fn forbidden_char(c: char, multiline: bool) -> bool {
 
 /// A field name as echoed in a message: at most 80 characters, without
 /// control characters or backticks (agent input, D-11-13-9).
-fn echo_key(key: &str) -> String {
+pub(crate) fn echo_key(key: &str) -> String {
     key.chars()
         .take(80)
         .map(|c| if c.is_control() || c == '`' { '?' } else { c })
@@ -796,6 +814,40 @@ pub fn validate_fields(
     }
 }
 
+/// Validate the fields to set and those to empty (story 23-8), every
+/// problem of both in one refusal (pure).
+pub fn validate_request(
+    fields: &Map<String, Value>,
+    clear: &[String],
+    roles: &[(u64, String)],
+    genres: &[(u64, String)],
+    current_year: i32,
+) -> Result<ProposedFields, MetadataProposalError> {
+    let set = if fields.is_empty() && !clear.is_empty() {
+        Ok(ProposedFields::default())
+    } else {
+        validate_fields(fields, roles, genres, current_year)
+    };
+    match (set, validate_clear(clear, fields)) {
+        (Ok(set), Ok(clear)) => Ok(ProposedFields { clear, ..set }),
+        (Err(MetadataProposalError::Fields { mut errors, roles, genres }), Err(more)) => {
+            errors.extend(more);
+            Err(MetadataProposalError::Fields { errors, roles, genres })
+        }
+        (Err(e), _) => Err(e),
+        (Ok(_), Err(errors)) => Err(refused(errors)),
+    }
+}
+
+/// A refusal naming no list of the library.
+fn refused(errors: Vec<FieldError>) -> MetadataProposalError {
+    MetadataProposalError::Fields {
+        errors,
+        roles: Vec::new(),
+        genres: Vec::new(),
+    }
+}
+
 /// The proposal items and the fields dropped as unchanged (pure — unit
 /// tested), in [`PROPOSABLE_FIELDS`] order.
 pub fn diff_against(
@@ -966,14 +1018,10 @@ pub async fn check_isbn_free_in(
 ) -> Result<(), MetadataProposalError> {
     match TitleModel::other_isbn_holder_in(conn, isbn, title_id).await? {
         None => Ok(()),
-        Some((title_id, title)) => Err(MetadataProposalError::Fields {
-            errors: vec![FieldError {
-                field: "isbn".to_string(),
-                problem: FieldProblem::IsbnTaken { title_id, title },
-            }],
-            roles: Vec::new(),
-            genres: Vec::new(),
-        }),
+        Some((title_id, title)) => Err(refused(vec![FieldError {
+            field: "isbn".to_string(),
+            problem: FieldProblem::IsbnTaken { title_id, title },
+        }])),
     }
 }
 
@@ -997,7 +1045,7 @@ impl MetadataProposalService {
             Vec::new()
         };
         let current_year = chrono::Utc::now().year();
-        let mut proposed = validate_fields(&req.fields, &roles, &genres, current_year)?;
+        let mut proposed = validate_request(&req.fields, &req.clear, &roles, &genres, current_year)?;
         plain_text_description(&mut proposed, &roles)?;
         let sources = validate_sources(&req.sources)?;
 
@@ -1054,7 +1102,9 @@ impl MetadataProposalService {
             contributors: current_contributors,
         };
 
-        let (items, unchanged_fields) = diff_against(&proposed, &current);
+        let (mut items, unchanged_fields) = diff_against(&proposed, &current);
+        items.extend(clear_items(&proposed.clear, &current).map_err(refused)?);
+        in_field_order(&mut items);
         if items.is_empty() {
             return Err(MetadataProposalError::NothingChanges {
                 title_id: title.id,

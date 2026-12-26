@@ -33,6 +33,7 @@ use crate::models::proposal::{
     ProposalTarget, ProposalTargetTable, TitleBrief, VolumeBrief,
 };
 use crate::models::series::SeriesType;
+use crate::services::metadata_clearing::is_clear;
 use crate::services::cover_staging;
 use crate::services::proposal_edit;
 use crate::services::expected_tomes::normalize_isbn;
@@ -386,6 +387,8 @@ pub struct LineView {
     /// Story 23-7 — the proposed value as stored (a genre's id, a media
     /// type's code): the edit form's selection.
     pub proposed_raw: String,
+    /// Story 23-8 — accepting empties the field (`proposed` is empty).
+    pub clears: bool,
     pub current_truncated: bool,
     pub contributors_current: Vec<ContributorView>,
     pub contributors_proposed: Vec<ContributorView>,
@@ -732,7 +735,13 @@ pub fn parse_line(target: Option<ProposalTarget>, values: &Value, loc: &str) -> 
                         _ => None,
                     }
                 }
-                Some(field) => text_of(s("proposed")).map(|proposed| LineView {
+                Some(field) => (if is_clear(values) {
+                    Some(String::new())
+                } else {
+                    text_of(s("proposed"))
+                })
+                .map(|proposed| LineView {
+                    clears: is_clear(values),
                     proposed_raw: proposed.clone(),
                     line: "field",
                     target_id: id,

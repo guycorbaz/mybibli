@@ -145,7 +145,7 @@
                             {% if line.line.eq("contributors") %}
                                 <div data-proposed>{% if line.contributors_proposed.is_empty() %}<span class="font-normal text-stone-500 dark:text-stone-400">{{ l.t("empty_value") }}</span>{% endif %}{% for c in line.contributors_proposed %}{{ c.name }} ({{ c.role }}){% if !loop.last %}, {% endif %}{% endfor %}</div>
                             {% else %}
-                                {% if line.proposed.trim().is_empty() %}<div data-proposed class="font-normal text-stone-500 dark:text-stone-400">{{ l.t("empty_value") }}</div>{% else %}<div data-proposed class="whitespace-pre-line"{% if line.field.eq("language") %} data-language-code{% endif %}>{{ line.proposed }}</div>{% endif %}
+                                {% if line.clears %}<div data-proposed data-clears>{{ l.t("will_clear") }}</div>{% else if line.proposed.trim().is_empty() %}<div data-proposed class="font-normal text-stone-500 dark:text-stone-400">{{ l.t("empty_value") }}</div>{% else %}<div data-proposed class="whitespace-pre-line"{% if line.field.eq("language") %} data-language-code{% endif %}>{{ line.proposed }}</div>{% endif %}
                             {% endif %}
                             {% if let Some(e) = line.edit %}
                                 <div data-original class="mt-2 text-xs font-normal text-stone-600 dark:text-stone-400">

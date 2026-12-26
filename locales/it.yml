@@ -1732,6 +1732,7 @@ proposals:
   summary_title: "Posizione %{position}: %{title}"
   summary_tome: "Volume atteso in posizione %{position}: «%{title}» (%{isbn})"
   summary_field: "%{field}: %{value}"
+  will_clear: "sarà svuotato"
   edit_saved: "Riga della proposta n. %{id} modificata. I valori originali dell'assistente restano nella sua cronologia."
   edit_unchanged: "Nulla è cambiato: la riga aveva già questi valori."
   line_removed: "Riga rimossa dalla proposta n. %{id}. Non sarà applicata; i valori dell'assistente restano nella sua cronologia."
