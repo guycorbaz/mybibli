@@ -10,6 +10,7 @@ pub mod marc;
 pub mod musicbrainz;
 pub mod omdb;
 pub mod open_library;
+pub(crate) mod person_name;
 pub mod provider;
 pub mod rate_limiter;
 pub mod registry;

@@ -56,10 +56,20 @@ impl BnfProvider {
                 }
             }
             _ => {
-                // Fallback: try 200$f (statement of responsibility)
-                if let Some(author_statement) = Self::extract_subfield(xml, "200", "f") {
-                    let name = author_statement.trim().to_string();
-                    if !name.is_empty() {
+                // Fallback: 200$f (statement of responsibility), only when it is
+                // plainly one name, and not the publisher or a corporate body
+                // ("Larousse") — story 23-1.
+                if let Some(name) = Self::extract_subfield(xml, "200", "f")
+                    .and_then(|s| super::person_name::sole_name_of_statement(&s))
+                {
+                    let same = |other: Option<String>| {
+                        other.is_some_and(|o| o.trim().to_lowercase() == name.to_lowercase())
+                    };
+                    if !same(Self::extract_subfield(xml, "210", "c"))
+                        && !["710", "711", "712"]
+                            .iter()
+                            .any(|tag| same(Self::extract_subfield(xml, tag, "a")))
+                    {
                         authors.push(name);
                     }
                 }
@@ -259,6 +269,24 @@ mod tests {
     }
 
     #[test]
+    fn a_statement_naming_the_publisher_or_a_sentence_credits_nobody() {
+        for (statement, publisher) in [("Larousse", "Larousse"), ("dessins de Seron", "Dupuis")] {
+            let xml = format!(
+                r#"<record>
+          <datafield tag="200" ind1="1" ind2=" ">
+            <subfield code="a">Test Title</subfield>
+            <subfield code="f">{statement}</subfield>
+          </datafield>
+          <datafield tag="210" ind1=" " ind2=" "><subfield code="c">{publisher}</subfield></datafield>
+        </record>"#
+            );
+            let meta = BnfProvider::parse_sru_response(&xml).unwrap();
+            assert!(meta.authors.is_empty(), "{statement}: {:?}", meta.authors);
+            assert_eq!(meta.statement_of_responsibility.as_deref(), Some(statement));
+        }
+    }
+
+    #[test]
     fn test_bnf_provider_supports_media_types() {
         let provider = BnfProvider::new(reqwest::Client::new());
         assert!(provider.supports_media_type(&MediaType::Book));
@@ -390,8 +418,9 @@ mod tests {
             Some("Traduction de : Foundation")
         );
         assert_eq!(meta.original_title.as_deref(), Some("Foundation"));
-        // 200$f still feeds the author fallback (no 700 field present).
-        assert_eq!(meta.authors, vec!["Isaac Asimov ; traduit de l'anglais"]);
+        // 200$f still feeds the author fallback (no 700 field present), with
+        // the name of its first part only (story 23-1).
+        assert_eq!(meta.authors, vec!["Isaac Asimov"]);
     }
 
     #[test]
