@@ -52,9 +52,8 @@ test.describe("BnF record without an author entry (story 23-1)", () => {
     await scanAndOpenTitle(page, SENTENCE_ISBN, "Les dunes de papier");
     // The statement itself stays on the page; no contributor is made of it.
     await expect(page.locator("main")).toContainText("dessins de Mirko Tavel");
-    // The credit would be written right after the title: the first scan's
-    // credit, made the same way, is awaited above; here the search is asked
-    // again for a moment before an empty answer is believed.
+    // A credit is written just after the title: look at the page more than
+    // once before its absence is believed.
     for (let i = 0; i < 3; i++) {
       await page.reload();
       await expect(page.locator('main a[href^="/contributor/"]')).toHaveCount(0);

@@ -13,11 +13,11 @@ const PARTICLES: &[&str] = &[
     "la", "le", "ten", "ter", "van", "von", "y", "zu",
 ];
 
-/// Capitalised words that open a statement without being a name: a group
-/// ("Collectif DAEM") or a role ("Dessins Hergé").
+/// Words that open a statement without being a name, compared in lower case:
+/// a group ("Collectif DAEM"), a role ("Dessins Hergé"), nobody ("Anonyme").
 const NOT_A_FIRST_NAME: &[&str] = &[
-    "Collectif", "Collective", "Dessins", "Illustrations", "Photographies", "Photos", "Scénario",
-    "Texte", "Textes",
+    "anonyme", "collectif", "collective", "dessin", "dessins", "illustration", "illustrations",
+    "photo", "photographie", "photographies", "photos", "scénario", "texte", "textes",
 ];
 
 /// More words than this is a sentence or a list, not one name.
@@ -41,7 +41,7 @@ pub fn sole_name_of_statement(statement: &str) -> Option<String> {
     if words.len() > MAX_NAME_WORDS || !(is_name_word(start) || is_leading_particle(start)) {
         return None;
     }
-    if NOT_A_FIRST_NAME.contains(start) {
+    if NOT_A_FIRST_NAME.contains(&start.to_lowercase().as_str()) {
         return None;
     }
     // "Jean de" is a name cut short, not a name.
@@ -113,7 +113,8 @@ mod tests {
         }
     }
 
-    /// Statements read in real BnF records without a 700 (2026-12-26).
+    /// Most were read in real BnF records without a 700 (2026-12-26), the
+    /// others are the shapes next to them.
     #[test]
     fn a_statement_that_is_not_one_name_gives_no_author() {
         for raw in [
@@ -139,7 +140,10 @@ mod tests {
             "2 auteurs",
             "Collectif",
             "Collectif Georgette Sand",
+            "COLLECTIF",
+            "Anonyme",
             "Dessins Hergé",
+            "Photo Jean Dupont",
             "Texte Zep Dessins Tebo",
             " ; traduit de l'anglais",
             "",
