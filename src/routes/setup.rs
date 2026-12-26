@@ -556,16 +556,16 @@ async fn step2_values(state: &AppState) -> Result<StepFormValues, AppError> {
     Ok(values)
 }
 
-/// Version of a `settings` row nobody has saved since the migration seeded it.
-const SEEDED_SETTING_VERSION: i32 = 1;
+/// What the migration seeds in `default_language`: value and row version.
+const SEEDED_DEFAULT_LANGUAGE: (&str, i32) = ("fr", 1);
 
-/// The language Step 3 pre-selects (#815): the stored one once somebody saved
-/// it, the reader's own while the row is still the seeded `fr`. That seed is
+/// The language Step 3 pre-selects (#815): the stored one once somebody chose
+/// it, the reader's own while the row is still the seeded one. That seed is
 /// nobody's choice, and since #810 it is also the language of new titles.
 fn preselected_language(stored: Option<(String, i32)>, reader: &'static str) -> String {
     match stored {
         Some((value, version))
-            if version > SEEDED_SETTING_VERSION
+            if (value.as_str(), version) != SEEDED_DEFAULT_LANGUAGE
                 && validate_default_language(&value, reader).is_ok() =>
         {
             value
@@ -1165,6 +1165,8 @@ mod tests {
             assert_eq!(preselected_language(None, reader), reader);
             assert_eq!(preselected_language(stored("fr", 2), reader), "fr");
             assert_eq!(preselected_language(stored("it", 2), reader), "it");
+            // Set by hand in SQL, without a version bump.
+            assert_eq!(preselected_language(stored("it", 1), reader), "it");
             assert_eq!(preselected_language(stored("", 2), reader), reader);
         }
     }
