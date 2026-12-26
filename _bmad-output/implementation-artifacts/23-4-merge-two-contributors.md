@@ -1,6 +1,6 @@
 # Story 23.4: Merge two contributors (#591)
 
-Status: in-progress
+Status: done
 
 ## Story
 
@@ -42,6 +42,10 @@ Locks: the two contributors, by primary key, in id order; then each credit by pr
 - Credits: moved; one the kept contributor has already in the same role is not doubled (the duplicate's goes to the Trash with it); one the kept contributor had in the Trash is made live again.
 - `ContributorModel::update` bumps the version, so a merge sees a rename.
 - The contributor's name in the confirmation is the one chosen, not always the kept record's.
+
+### Local gates — 2026-12-27
+
+Clippy 0. Rust: 2168 unit and 1194 integration tests passed. Browser suite: 564 passed, 2 skipped.
 
 ## Senior Developer Review (AI)
 
