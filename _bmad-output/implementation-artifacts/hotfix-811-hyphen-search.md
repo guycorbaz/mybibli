@@ -1,0 +1,28 @@
+# Story hotfix-811: a hyphenated word finds its titles and authors
+
+Status: in-progress
+
+GitHub issue: #811 (closes), P2. Outside any epic; ships in v1.31.2.
+
+## Story
+
+As a reader, I want to type a hyphenated name as it is written and find its title or author.
+
+## Behaviour
+
+- A hyphenated word asks for all its parts, in any order: "Saint-Germain" finds "Paris Saint-Germain", not "Saint Louis". Words separated by spaces keep their meaning (any of them).
+- Parts the index does not hold (one or two letters, stopwords) are not required: "X-Men" searches "Men…". The last word stays a prefix, for as-you-type.
+- An author is matched with the hyphen, as names are stored.
+- Shared by the web search, API v1 and MCP `search_titles` (`TitleModel::active_search`).
+
+## Statement -> proof (manual, chapter 3)
+
+| Statement | Proof |
+|---|---|
+| a hyphenated word finds the titles that hold all its parts | `title_search_terms::boolean_query`; `tests/search_hyphen.rs`; E2E #811 in `home-search.spec.ts` |
+
+Limit: a part of one or two letters is not checked ("X-Men" also finds a title with "Men").
+
+## Checklist (Rule #25)
+
+No secret; no clock; (c) read-only, no threshold; (d) no new control; (e) nothing new shown.
