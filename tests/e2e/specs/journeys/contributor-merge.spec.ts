@@ -6,35 +6,15 @@
  *
  * Spec ID "CZ". The contributors' names are unique per run.
  */
-import { test, expect, request as playwrightRequest, type Page } from "@playwright/test";
+import { test, expect, request as playwrightRequest } from "@playwright/test";
 import { checkAccessibility } from "../../helpers/accessibility";
 import { loginAs } from "../../helpers/auth";
-import { selectFirstRealOption } from "../../helpers/catalog";
 import { expectHtmxProcessed } from "../../helpers/htmx";
 import { specIsbn } from "../../helpers/isbn";
 import { mcpCallTool } from "../../helpers/mcp";
+import { creditOnNewTitle } from "../../helpers/merge";
 import { confirmModal } from "../../helpers/modal";
 import { newProposeKey, revokeProposeKey } from "../../helpers/proposals";
-
-/** Scan a title, credit `name` on it by hand, return the title's address. */
-async function creditOnNewTitle(page: Page, isbn: string, name: string): Promise<string> {
-  await page.goto("/catalog");
-  await page.locator("#scan-field").fill(isbn);
-  await page.locator("#scan-field").press("Enter");
-  await page.waitForSelector(".feedback-skeleton, .feedback-entry");
-  await page.goto(`/scan?code=${isbn}`);
-  await page.waitForURL(/\/title\/\d+/);
-  const href = new URL(page.url()).pathname;
-  await page.locator(`button[hx-get="${href}/contributor-form"]`).click();
-  const form = page.locator("#contributor-form-slot form");
-  await expectHtmxProcessed(form);
-  await form.locator("#contributor-name-input").fill(name);
-  await selectFirstRealOption(form.locator("#contributor-role-select"));
-  const added = page.waitForResponse("**/catalog/contributors/add");
-  await form.locator('button[type="submit"]').click();
-  expect((await added).ok()).toBe(true);
-  return href;
-}
 
 test("an administrator merges a duplicate contributor", async ({ page }) => {
   await loginAs(page, "admin");

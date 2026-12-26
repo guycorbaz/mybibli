@@ -87,6 +87,7 @@ export const VCODE_BLOCKS = {
   E2: 39, // epic21-smoke.spec.ts
   RL: 40, // reader-language.spec.ts
   TM: 41, // title-merge.spec.ts
+  EK: 42, // epic23-smoke.spec.ts
   HC: HIGHEST_LABEL_CODES_BLOCK, // highest-label-codes.spec.ts
 } as const;
 

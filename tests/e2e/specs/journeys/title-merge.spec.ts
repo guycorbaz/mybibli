@@ -10,49 +10,16 @@
  *
  * Spec ID "TM". Asserts only on its own titles (Rule #23).
  */
-import { test, expect, request as playwrightRequest, type Page } from "@playwright/test";
+import { test, expect, request as playwrightRequest } from "@playwright/test";
 import { checkAccessibility } from "../../helpers/accessibility";
 import { loginAs } from "../../helpers/auth";
 import { expectHtmxProcessed } from "../../helpers/htmx";
 import { specIsbn } from "../../helpers/isbn";
-import { scanTitleAndVolume } from "../../helpers/loans";
+import { clearIsbn, newTitle, openMergePage } from "../../helpers/merge";
 import { mcpCallTool } from "../../helpers/mcp";
 import { confirmModal } from "../../helpers/modal";
 import { newProposeKey, revokeProposeKey } from "../../helpers/proposals";
 import { specVcode } from "../../helpers/vcode";
-
-/** Scan a title with one volume; its number. */
-async function newTitle(page: Page, isbn: string, vcode: string): Promise<string> {
-  await scanTitleAndVolume(page, isbn, vcode);
-  await page.goto(`/scan?code=${isbn}`);
-  await page.waitForURL(/\/title\/\d+/);
-  const id = page.url().match(/\/title\/(\d+)/)![1]!;
-  // Its metadata arrived: a fetch ending later would change the record.
-  await expect(async () => {
-    await page.goto(`/title/${id}`);
-    await expect(page.locator("#title-metadata h1")).toContainText("Test Title", { timeout: 500 });
-  }).toPass({ timeout: 15000 });
-  return id;
-}
-
-/** Empty a title's ISBN by hand. */
-async function clearIsbn(page: Page, id: string): Promise<void> {
-  await page.goto(`/title/${id}`);
-  await page.locator(`button[hx-get="/title/${id}/edit"]`).click();
-  await expectHtmxProcessed(page.locator("#edit-title-submit"));
-  await page.locator("#edit-isbn").fill("");
-  await page.locator("#edit-title-submit").click();
-  await expect(page.locator("#edit-title-submit")).toHaveCount(0);
-}
-
-async function openMergePage(page: Page, kept: string, duplicate: string): Promise<void> {
-  await page.goto(`/title/${kept}`);
-  await page.locator("#title-merge").click();
-  await page.locator("#merge-duplicate").fill(`#${duplicate}`);
-  await page.locator("#merge-duplicate-listbox").getByRole("option", { name: new RegExp(`#${duplicate}$`) }).click();
-  await page.locator("#merge-continue").click();
-  await expect(page.locator("#merge-form")).toBeVisible();
-}
 
 test("an administrator compares two titles, then merges them", async ({ page }) => {
   await loginAs(page, "admin");
