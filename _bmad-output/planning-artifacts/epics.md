@@ -4616,3 +4616,345 @@ The last row names the button by its label in each locale (`series.assign`: “A
 | `feedback.lcode_not_found` | No location has the label %{label}. Check the label, or create the location under Locations first. | Aucun emplacement ne porte l’étiquette %{label}. Vérifiez l’étiquette, ou créez d’abord l’emplacement sous Emplacements. | Kein Standort trägt das Etikett %{label}. Prüfen Sie das Etikett oder legen Sie den Standort zuerst unter Standorte an. | Nessuna ubicazione ha l’etichetta %{label}. Controlla l’etichetta, oppure crea prima l’ubicazione in Ubicazioni. |
 
 DE and IT use the words of the existing locale files: “Standort(e)”, “Exemplar(e)”; “Ubicazione / Ubicazioni”, “esemplare(i)”.
+
+### Epic 23: A tidy catalogue, in your language
+
+After v1.31.2 no P1 or P2 issue is open. The project lead asked on 2026-12-26 for the remaining language issues together with new features: merging duplicates (#591) and an agent that corrects more (#589). Three P3 issues about lost or unclear error messages complete the epic.
+
+**FRs:** none new
+**NFRs:** none new
+**UX-DRs:** none new
+**Issues:** #591, #589, #818, #800, #819, #796, #802, #805
+
+**Release.** v1.32.0 at the close of the epic, after its retrospective.
+
+**Scope (project lead, 2026-12-26).**
+- In: the issues above, and the BnF responsibility statement stored as an author name (found while planning).
+- Out: #492 (waiting for FrnchFrgg's answer), #655 (shelving rules to set first), #749 (depends on the database engine question), the sqlx 0.9 upgrade (after this epic).
+
+**What the issues did not say.**
+- #591: the duplicates it lists date from 2026-11-03; the list is read again before the agent story (23.11).
+- #591: a merged contributor's name comes back with the next scan, since sources keep sending it. See D4.
+- #591: `metadata/bnf.rs` falls back on 200 $f (the statement of responsibility) when a record has no 700: "Isaac Asimov ; traduit de l'anglais" becomes a contributor's name. The origin of the trailing comma ("Seron,") is not established; `marc::trim_isbd_punctuation` already strips it where it is used. 23.1 finds it or says it could not.
+- #591: accepting a proposal is open to librarians today; a merge is for administrators. See D7.
+- #800: `AppError` carries no locale, and `error.version_mismatch` / `error.soft_deleted` insert a technical English name ("Ce volume_state…"), with a gender French, German and Italian cannot agree.
+- #800: the audit of 2026-12-26 finds 64 `t!()` calls without `locale =` in production code (plus three matches inside the audit's own code).
+- #819: scans find the default genre and the author role by an internal mark (`default_genre_id`, `is_primary`), never by name: renaming the seeded rows breaks nothing.
+- #589: `metadata_proposals.rs` (1 565 lines) and `proposal_edit.rs` (1 818) are close to the 2 000-line limit (Rule #12): the new lines go in new modules.
+
+**Decisions approved (project lead, 2026-12-26).**
+- D1 (#591): a merge is **final**, no undo. The absorbed record goes to the Trash, empty. **The manual recommends a backup before merging**, and the confirmation says so.
+- D2 (#591, changed the same day at the project lead's suggestion): the two records are shown side by side and, for each field that differs, the administrator **chooses which value is kept**. Preselected: the kept record's value, or the duplicate's when the kept one is empty — confirming without touching anything loses no value the kept record had.
+- D3 (#591): merging is for **administrators**.
+- D4 (#591): the merged contributor's name is remembered and credited to the kept contributor (checkbox, ticked by default).
+- D5 (#591): two titles with **different ISBNs** are never merged: they are different editions. Equal ISBNs, or one missing, are accepted.
+- D6 (#591): the agent may propose merges, in the last feature story.
+- D7 (#591): librarians see a merge proposal; only an administrator accepts or rejects it.
+- D8: the BnF responsibility statement is no longer taken as it is for an author name.
+- D9 (#589): three stories — fields, clearing, contributors.
+- D10 (#819): the setup wizard names the starting data in the chosen language, on a new database only, for unused rows that still have their original name. An existing library does not change.
+
+**Decisions approved with this plan (project lead, 2026-12-26).** (Rule #25 checklist: (a) no file holds a secret; (b) no new time rule; (c) no threshold; the remembered names touch only future credits; (d) accessible names start with the visible label; (e) the merge pages and searches answer administrators only.)
+- D11 (#591, titles): what follows the kept title: every volume with its loans, labels and location; the absorbed title's labels; its series places **in series the kept title is not in**; expected tomes it settled. Contributors and the cover are choices of D2 like any field; contributors are chosen as a whole list (one title's, the other's, or both).
+- D12 (#591, titles): also refused: two different ISSNs or UPCs, and two media types that are not both printed (a book and its film may share a name). A book and a comic may be merged: many comics are filed as books.
+- D13 (#591): pending proposals on the absorbed record become outdated; those on the kept record follow the usual rules.
+- D14 (#591, contributors): a remembered name serves **sources and the agent** only. Typed by hand, it creates a contributor as today: this is the way out for a namesake. The kept contributor's page lists the remembered names, and an administrator can remove one.
+- D15 (#589): new proposable fields: media type, genre (one of the library's), language, ISBN, page count. The agent may clear subtitle, description, publisher, publication year, Dewey code and page count — never title, media type, genre, language or ISBN.
+- D16 (#589): the agent may propose to remove a contributor from a title or to change the role. The contributor's own record stays.
+- D17 (#800, #818): one neutral text replaces the two messages that inserted a technical name (copy below). The locale reaches `AppError` through the request, not through each call. `APP_LANGUAGE` stops being read: the default language of Admin → System serves everywhere; the variable is ignored, never refused.
+- D18 (#796): when the session has expired, a search field says so under itself, with a link to log in again and come back to the page.
+- D19: the copy below, in the four locales.
+- D20 (#591, follows from D2): a value chosen on the merge page is a decision by hand: the field is marked hand-edited and no later download overwrites it. For contributors, the name and the biography are chosen; the name not chosen is the one remembered (D4). A field equal on both sides is shown without a choice.
+
+**Sequencing.** 23.1 → 23.2 → 23.3 (languages and sources first: later stories add texts under the new audit). Then two lines: 23.4 → 23.5 → 23.6 (merges) and 23.7 → 23.8 → 23.9 (agent). 23.10 (error messages) on its own after 23.2. 23.11 (merge proposals) after both lines. Then 23.12 (smoke) → 23.13 (documentation) → retrospective → release v1.32.0.
+
+**Couplings (Rule #24).**
+- **Migrations**: only 23.4 (`contributor_aliases`) and 23.11 (proposal kind).
+- **`ContributorModel::find_or_create_in`**: 23.4 changes it; 23.9 calls it. 23.9 rebases on 23.4.
+- **`error/mod.rs`, the `t!()` calls**: only 23.2; it touches many files, so it is merged before the two lines start.
+- **`static/js/autocomplete.js`**: 23.4 and 23.5 use it, 23.10 changes its failure path; whichever comes second re-runs the other's E2E.
+- **`static/js/modal.js`**: only 23.10.
+- **Setup wizard E2E**: only 23.3 (its own CI lane).
+- **Locale files**: each story its own blocks; `locale_parity::` after each rebase.
+- **`sprint-status.yaml`**: the `epic-23` block comes with this planning PR (Rule #16).
+
+**Stories:**
+
+#### Story 23.1: Sources give a clean author name (D8)
+
+As a librarian,
+I want a scan to credit a person, not a sentence,
+So that merged duplicates do not come back.
+
+**Acceptance Criteria:**
+
+**Given** a BnF record without a 700 field
+**When** its 200 $f is one plain name ("Author Name")
+**Then** the name is credited as today
+**And** of a statement with several parts, only the first is read, and only when it is one plain name: "Isaac Asimov ; traduit de l'anglais" gives "Isaac Asimov"; a list of names, brackets, or an opening such as "par" or "sous la direction de" gives no author (positive shape, Rule #20)
+**And** the source of "Seron," is looked for in every provider's sample; found, it is fixed with a test; not found, the story says so
+**And** contributors already stored are not rewritten: they are merged by hand (23.4)
+
+#### Story 23.2: Every text in the reader's language (closes #818, #800)
+
+As a reader,
+I want no message in another language than mine,
+So that I understand every page.
+
+**Acceptance Criteria:**
+
+**Given** the sites listed by #818 and #800 and the 64 `t!()` calls without `locale`
+**Then** each text is shown in the reader's language, in the four locales, existing keys reused where the word already exists
+**And** `AppError` answers in the request's language, including the internal error, and no technical name ("volume_state", "Item not found in trash") reaches the page
+**And** the audit refuses a `t!()` without `locale`, and a literal word in a template's text (short allow-list: mybibli, ISBN, ISSN, UPC, key names, language codes)
+**And** `wishlist_print.html` declares its language; the MCP server keeps its English messages
+**And** an E2E case in German reads a volume's page, a contributor refusal and an inline edit form
+
+#### Story 23.3: Starting data in the chosen language (closes #819)
+
+As someone installing mybibli,
+I want genres, conditions, roles and location types in my language,
+So that I do not rename them one by one.
+
+**Acceptance Criteria:**
+
+**Given** a new database whose wizard is being completed
+**When** the last step is confirmed
+**Then** each seeded row that still has its original name and is used by nothing takes its name in the chosen language (table below)
+**And** a row renamed, used, deleted, or whose new name is already taken is left alone, and the wizard still completes
+**And** an instance whose wizard is finished, or is skipped by `MYBIBLI_SKIP_SETUP`, never changes
+**And** the default genre and the author role still work after the renaming (a scan test in German)
+
+#### Story 23.4: Merge two contributors (#591)
+
+As an administrator,
+I want to merge "Seron," into "Pierre Seron",
+So that one person has one entry.
+
+**Acceptance Criteria:**
+
+**Given** the page of the contributor to keep, seen by an administrator
+**When** "Merge a duplicate" is chosen and the duplicate picked in the search field
+**Then** a page shows both records side by side with their numbers of titles, and a choice for the name and for the biography when they differ (D2, D20)
+**And** the confirmation (UX-DR8) says it is final and recommends a backup
+**And** on confirmation, in one transaction, the credits move (a credit the kept contributor already has in the same role is not doubled), the chosen name and biography are written, the duplicate goes to the Trash, the name not chosen is remembered when the box is ticked, and one `admin_audit` row is written
+**And** names remembered for the duplicate move to the kept contributor
+**And** a librarian sees neither the action nor the page (403)
+**And** both rows are locked by primary key in id order; the story lists the interleavings first (Rule #22): a scan crediting the duplicate, a rename, a deletion, two opposite merges
+
+#### Story 23.5: Merge two titles — comparison and rules (#591)
+
+As an administrator,
+I want to compare two records of the same book before merging,
+So that I keep the right one.
+
+**Acceptance Criteria:**
+
+**Given** a title's page, seen by an administrator
+**When** "Merge a duplicate" is chosen and the other title found by name, ISBN or #number
+**Then** a page shows both records side by side, field by field, with a choice (radio buttons, keyboard and screen reader) on each field that differs, preselected as D2 says, and lists the volumes, loans, series places and labels that will move
+**And** a refused pair (D5, D12) shows the reason and no merge button
+**And** nothing is written by this story: the button comes with 23.6, and both are released together
+
+#### Story 23.6: Merge two titles — the merge (closes the web part of #591)
+
+As an administrator,
+I want the merge to move everything that belongs to the duplicate,
+So that no volume or loan is lost.
+
+**Acceptance Criteria:**
+
+**Given** the comparison page of an accepted pair
+**When** the merge is confirmed
+**Then** the chosen values (D2, D20) and D11 apply in one transaction, the duplicate goes to the Trash without a volume, its retry-queue row is closed, its pending proposals become outdated, and one `admin_audit` row is written
+**And** an active loan stays active, on the same volume, for the same borrower
+**And** the refusal rules are checked again under the locks; a record changed since the page was shown is refused, nothing written
+**And** a posted choice naming an unknown field or side is refused; a chosen value is the one stored, read under the locks, never a value sent by the form; the cover file is copied after the commit, and a failed copy is reported
+**And** the interleavings are listed first, one test each (Rule #22): a volume added to the duplicate, a loan or return, a background fetch finishing, a proposal accepted, a title deletion, two opposite merges
+**And** the merge is run on a copy of realistic data before review, and its result read
+
+#### Story 23.7: The agent proposes more fields (#589 part 1)
+
+As a librarian,
+I want the agent to propose the media type, genre, language, ISBN and page count,
+So that I only have to approve.
+
+**Acceptance Criteria:**
+
+**Given** `propose_title_metadata`
+**Then** the five fields of D15 are accepted, checked by the rules of the edit form (one ISBN rule, `metadata::language`, a live genre by its exact name, stored by id)
+**And** an ISBN another title holds is refused at filing and at acceptance
+**And** staleness and rejection stay per field (story 12-2), and an accepted field is marked hand-edited
+**And** an accepted ISBN or media type carries the new identity into the title's other pending proposals
+**And** the review and line-edit screens show the genre's and the language's name
+
+#### Story 23.8: The agent proposes to clear a field (#589 part 2)
+
+As a librarian,
+I want the agent to propose emptying a wrong subtitle,
+So that wrong data can leave the catalogue.
+
+**Acceptance Criteria:**
+
+**Given** `propose_title_metadata` with a separate list of fields to clear (never an implicit `null`)
+**Then** only the clearable fields of D15 are accepted, a field already empty is refused, and a field cannot be both set and cleared
+**And** the review shows "will be emptied" with the value that goes
+**And** once accepted, the field is marked hand-edited: no source fills it again
+
+#### Story 23.9: The agent corrects contributors (#589 part 3, closes #589)
+
+As a librarian,
+I want the agent to propose removing a contributor or correcting a role,
+So that Uderzo is credited as illustrator.
+
+**Acceptance Criteria:**
+
+**Given** the title's credits as `get_title` gives them, with their ids
+**Then** the agent may propose to remove a credit or change its role, together with additions
+**And** a credit changed or removed since the filing outdates the proposal
+**And** a role the contributor already has on the title merges the two credits, never an error
+**And** after acceptance a new metadata download does not bring the removed credit back
+
+#### Story 23.10: No error without a word (closes #796, #802, #805)
+
+As a librarian,
+I want to be told when the session or the connection is lost,
+So that I do not retry blindly.
+
+**Acceptance Criteria:**
+
+**Given** an expired session
+**When** a search field (series, contributor, borrower) is used
+**Then** the message of D18 shows under the field, and its link comes back to the page after login, never to a JSON address
+**And** a request without any answer shows the "no connection" text instead of "Server error (0)"
+**And** an error answering a Confirm whose modal was closed meanwhile shows in the page's message list, once; the modal flag is reset when the request ends
+**And** each case has its E2E test
+
+#### Story 23.11: The agent proposes merges (closes #591)
+
+As an administrator,
+I want the agent to point out duplicates as merge proposals,
+So that I only check and confirm.
+
+**Acceptance Criteria:**
+
+**Given** two MCP propose tools, one for contributors and one for titles, naming the record to keep and the duplicate
+**Then** filing refuses the pairs the web refuses; one pending merge per pair, in either direction
+**And** the review shows the comparison of 23.4 / 23.5, where the administrator makes the choices before accepting (the agent names the pair only); a librarian sees it with the D7 line and no button; the server refuses a librarian's accept, reject or edit
+**And** acceptance runs the very code of 23.4 / 23.6; a record changed since the filing outdates the proposal
+**And** a rejection blocks the pair in both directions for the usual delay
+**And** the threat model and the registry tests know the two tools
+
+#### Story 23.12: Epic 23 smoke test (Foundation Rule #7)
+
+**Given** a blank browser with no injected cookie
+**When** the test runs
+**Then** it chains: `loginAs` → two titles created by the spec, the second with a volume → merged from the first one's page → the volume listed on the kept title → two contributors merged → the kept one's page lists the remembered name → the interface switched to German, the volume's page read in German
+**And** it asserts only on its own rows (Rule #23), green under `CI=true npx playwright test --workers=2`
+
+#### Story 23.13: Documentation
+
+**Given** the user manual (English and French)
+**Then** a section describes merging: who, what moves, what is refused, that it is final, and **the recommended backup before merging** (D1), with the way to make one
+**And** the assistant chapter lists the new proposals; the installation chapter describes the starting data and drops `APP_LANGUAGE`
+**And** `CLAUDE.md`, the threat model and the PDFs are updated; the release documents (Rule #19) come with the release
+
+**Approved copy (four locales, project lead, 2026-12-26; `merge.choose_values`, `merge.empty_value` and `merge.contributors_both` were added with D2's change and are to be confirmed before 23.4's review).** Key names are proposals. Words already present in the locale files (Label, Condition, Edition, Location, Edit, Save, Cancel, Dismiss, "Something went wrong on our end…") are reused as they are.
+
+*23.2 Language*
+
+| Key | EN | FR | DE | IT |
+|---|---|---|---|---|
+| `error.record_changed` | Someone else just changed this record. Reload the page to see the latest version, then try again. | Quelqu’un d’autre vient de modifier cette fiche. Rechargez la page pour voir la dernière version, puis réessayez. | Jemand anderes hat diesen Eintrag gerade geändert. Laden Sie die Seite neu, um die aktuelle Fassung zu sehen, und versuchen Sie es erneut. | Qualcun altro ha appena modificato questa scheda. Ricarica la pagina per vedere l’ultima versione, poi riprova. |
+| `error.record_deleted` | This record was just deleted. Reload the page to refresh the list. | Cette fiche vient d’être supprimée. Rechargez la page pour actualiser la liste. | Dieser Eintrag wurde soeben gelöscht. Laden Sie die Seite neu, um die Liste zu aktualisieren. | Questa scheda è stata appena eliminata. Ricarica la pagina per aggiornare l’elenco. |
+| `metadata.no_code` | This title has no ISBN, ISSN or UPC to search with. Add one to the title, then try again. | Ce titre n’a ni ISBN, ni ISSN, ni UPC pour lancer la recherche. Ajoutez-en un au titre, puis réessayez. | Dieser Titel hat keine ISBN, ISSN oder UPC für die Suche. Ergänzen Sie eine beim Titel und versuchen Sie es erneut. | Questo titolo non ha ISBN, ISSN o UPC con cui cercare. Aggiungine uno al titolo, poi riprova. |
+| `metadata.col_accept` | Accept? | Accepter ? | Übernehmen? | Accettare? |
+| `volume.back` | Back | Retour | Zurück | Indietro |
+| `volume.edition_placeholder` | paperback, hardcover, collector’s edition… | poche, relié, collector… | Taschenbuch, gebunden, Sammlerausgabe… | tascabile, rilegato, da collezione… |
+| `location.on_loan` | On loan | En prêt | Ausgeliehen | In prestito |
+| `location.shelved` | Shelved | En rayon | Im Regal | Sullo scaffale |
+| `nav.main_label` | Main navigation | Navigation principale | Hauptnavigation | Navigazione principale |
+| `nav.home_label` | mybibli — home | mybibli — accueil | mybibli — Startseite | mybibli — pagina iniziale |
+
+*23.4 Contributors*
+
+| Key | EN | FR | DE | IT |
+|---|---|---|---|---|
+| `merge.action` | Merge a duplicate | Fusionner un doublon | Dublette zusammenführen | Unisci un duplicato |
+| `merge.contributor_search` | Type part of the duplicate’s name | Tapez une partie du nom du doublon | Teil des Namens der Dublette eingeben | Digita una parte del nome del duplicato |
+| `merge.contributor_choose` | Choose a contributor from the list. | Choisissez un contributeur dans la liste. | Wählen Sie einen Mitwirkenden aus der Liste. | Scegli un collaboratore dall’elenco. |
+| `merge.kept` | Kept | Conservée | Bleibt erhalten | Conservata |
+| `merge.absorbed` | Duplicate, moved to the Trash | Doublon, mis à la corbeille | Dublette, kommt in den Papierkorb | Duplicato, spostato nel cestino |
+| `merge.choose_values` | For each field that differs, choose the value to keep. | Pour chaque champ différent, choisissez la valeur à garder. | Wählen Sie für jedes abweichende Feld den Wert, der erhalten bleibt. | Per ogni campo diverso, scegli il valore da conservare. |
+| `merge.empty_value` | (empty) | (vide) | (leer) | (vuoto) |
+| `merge.remember_name` | Remember “%{name}”: next time a source gives this name, credit “%{kept}” | Retenir « %{name} » : quand une source donnera ce nom, créditer « %{kept} » | „%{name}“ merken: Nennt eine Quelle diesen Namen, wird „%{kept}“ eingetragen | Ricorda «%{name}»: quando una fonte darà questo nome, accreditare «%{kept}» |
+| `merge.remember_help` | Untick it when another person may have the same name. | Décochez si une autre personne peut porter ce nom. | Deaktivieren, wenn eine andere Person so heißen könnte. | Deseleziona se un’altra persona può avere questo nome. |
+| `merge.modal_title` | Merge “%{name}” into “%{kept}”? | Fusionner « %{name} » dans « %{kept} » ? | „%{name}“ mit „%{kept}“ zusammenführen? | Unire «%{name}» a «%{kept}»? |
+| `merge.modal_body` | This cannot be undone. Make a backup first: Admin → Backups. | Cette action est définitive. Faites d’abord une sauvegarde : Admin → Sauvegardes. | Dies kann nicht rückgängig gemacht werden. Erstellen Sie zuerst eine Sicherung: Verwaltung → Sicherungen. | Questa azione è definitiva. Fai prima un backup: Amministrazione → Backup. |
+| `merge.confirm` | Merge | Fusionner | Zusammenführen | Unisci |
+| `merge.done` | “%{name}” was merged into “%{kept}”. | « %{name} » a été fusionné dans « %{kept} ». | „%{name}“ wurde mit „%{kept}“ zusammengeführt. | «%{name}» è stato unito a «%{kept}». |
+| `merge.changed` | Nothing was merged: one of the two records changed in the meantime. Reload the page, check them, then try again. | Rien n’a été fusionné : l’une des deux fiches a changé entre-temps. Rechargez la page, vérifiez-les, puis réessayez. | Es wurde nichts zusammengeführt: Einer der beiden Einträge hat sich inzwischen geändert. Laden Sie die Seite neu, prüfen Sie beide und versuchen Sie es erneut. | Non è stato unito nulla: una delle due schede è cambiata nel frattempo. Ricarica la pagina, controllale, poi riprova. |
+| `contributor.remembered_names` | Names also credited to this contributor | Noms aussi attribués à ce contributeur | Namen, die ebenfalls diesem Mitwirkenden zugeordnet werden | Nomi attribuiti anche a questo collaboratore |
+| `contributor.forget_name` | Forget “%{name}” | Oublier « %{name} » | „%{name}“ vergessen | Dimentica «%{name}» |
+
+*23.5 / 23.6 Titles*
+
+| Key | EN | FR | DE | IT |
+|---|---|---|---|---|
+| `merge.title_search` | Title, ISBN or #number of the duplicate | Titre, ISBN ou #numéro du doublon | Titel, ISBN oder #Nummer der Dublette | Titolo, ISBN o #numero del duplicato |
+| `merge.title_choose` | Choose a title from the list. | Choisissez un titre dans la liste. | Wählen Sie einen Titel aus der Liste. | Scegli un titolo dall’elenco. |
+| `merge.contributors_both` | Keep both lists | Garder les deux listes | Beide Listen behalten | Conserva entrambi gli elenchi |
+| `merge.will_move` | Moved to the kept title | Déplacé vers le titre conservé | Wird zum behaltenen Titel verschoben | Spostato al titolo conservato |
+| `merge.refused_code` | These titles cannot be merged: their %{code} differ, so they are different editions. | Ces titres ne peuvent pas être fusionnés : leurs %{code} diffèrent, ce sont donc des éditions différentes. | Diese Titel können nicht zusammengeführt werden: %{code} ist verschieden, es sind also verschiedene Ausgaben. | Questi titoli non possono essere uniti: %{code} è diverso, quindi sono edizioni diverse. |
+| `merge.refused_media` | These titles cannot be merged: one is “%{a}”, the other “%{b}”. If one is filed under the wrong media type, correct it first. | Ces titres ne peuvent pas être fusionnés : l’un est « %{a} », l’autre « %{b} ». Si l’un d’eux a un mauvais type de média, corrigez-le d’abord. | Diese Titel können nicht zusammengeführt werden: Einer ist „%{a}“, der andere „%{b}“. Ist ein Medientyp falsch, korrigieren Sie ihn zuerst. | Questi titoli non possono essere uniti: uno è «%{a}», l’altro «%{b}». Se uno ha il tipo di supporto sbagliato, correggilo prima. |
+| `merge.cover_failed` | The titles were merged, but the duplicate’s cover could not be copied. Add the cover on the title’s page. | Les titres ont été fusionnés, mais la couverture du doublon n’a pas pu être copiée. Ajoutez-la depuis la page du titre. | Die Titel wurden zusammengeführt, aber das Cover der Dublette konnte nicht kopiert werden. Fügen Sie es auf der Seite des Titels hinzu. | I titoli sono stati uniti, ma la copertina del duplicato non è stata copiata. Aggiungila dalla pagina del titolo. |
+
+*23.8 / 23.9 / 23.11 Proposals*
+
+| Key | EN | FR | DE | IT |
+|---|---|---|---|---|
+| `proposals.will_clear` | will be emptied | sera vidé | wird geleert | sarà svuotato |
+| `proposals.contributor_remove` | Remove %{name} (%{role}) | Retirer %{name} (%{role}) | %{name} (%{role}) entfernen | Rimuovi %{name} (%{role}) |
+| `proposals.contributor_role` | %{name}: %{old} → %{new} | %{name} : %{old} → %{new} | %{name}: %{old} → %{new} | %{name}: %{old} → %{new} |
+| `proposals.kind_merge` | Duplicate to merge | Doublon à fusionner | Dublette zum Zusammenführen | Duplicato da unire |
+| `proposals.merge_admin_only` | A merge is final: only an administrator can accept or reject this proposal. | Une fusion est définitive : seul un administrateur peut accepter ou refuser cette proposition. | Eine Zusammenführung ist endgültig: Nur ein Administrator kann diesen Vorschlag annehmen oder ablehnen. | Un’unione è definitiva: solo un amministratore può accettare o rifiutare questa proposta. |
+
+*23.10 Error messages*
+
+| Key | EN | FR | DE | IT |
+|---|---|---|---|---|
+| `error.no_answer` | mybibli did not answer. Check your connection, reload the page to see whether the change was saved, then try again. | mybibli n’a pas répondu. Vérifiez votre connexion, rechargez la page pour voir si la modification a été enregistrée, puis réessayez. | mybibli hat nicht geantwortet. Prüfen Sie Ihre Verbindung, laden Sie die Seite neu, um zu sehen, ob die Änderung gespeichert wurde, und versuchen Sie es erneut. | mybibli non ha risposto. Controlla la connessione, ricarica la pagina per vedere se la modifica è stata salvata, poi riprova. |
+| `error.search_session_expired` | Your session has expired, so the search cannot run. | Votre session a expiré : la recherche ne peut pas aboutir. | Ihre Sitzung ist abgelaufen, die Suche ist daher nicht möglich. | La tua sessione è scaduta: la ricerca non è possibile. |
+| `error.log_in_again` | Log in again | Se reconnecter | Erneut anmelden | Accedi di nuovo |
+
+*23.3 Starting data* (current name first; names already in the target language do not change)
+
+| Kind | Now | EN | FR | DE | IT |
+|---|---|---|---|---|---|
+| Genre | Roman | Novel | Roman | Roman | Romanzo |
+| Genre | BD | Comics | BD | Comic | Fumetti |
+| Genre | Science-Fiction | Science fiction | Science-Fiction | Science-Fiction | Fantascienza |
+| Genre | Policier | Crime | Policier | Krimi | Giallo |
+| Genre | Jeunesse | Children’s | Jeunesse | Kinder und Jugend | Ragazzi |
+| Genre | Musique | Music | Musique | Musik | Musica |
+| Genre | Film | Film | Film | Film | Film |
+| Genre | Documentaire | Non-fiction | Documentaire | Sachbuch | Saggistica |
+| Genre | Revue | Magazine | Revue | Zeitschrift | Rivista |
+| Genre | Rapport | Report | Rapport | Bericht | Rapporto |
+| Genre | Non classé | Uncategorized | Non classé | Nicht zugeordnet | Non classificato |
+| Condition | Neuf | New | Neuf | Neu | Nuovo |
+| Condition | Bon | Good | Bon | Gut | Buono |
+| Condition | Usé | Worn | Usé | Abgenutzt | Usurato |
+| Condition | Endommagé | Damaged | Endommagé | Beschädigt | Danneggiato |
+| Role | Auteur | Author | Auteur | Autor | Autore |
+| Role | Illustrateur | Illustrator | Illustrateur | Illustrator | Illustratore |
+| Role | Traducteur | Translator | Traducteur | Übersetzer | Traduttore |
+| Role | Réalisateur | Director | Réalisateur | Regisseur | Regista |
+| Role | Compositeur | Composer | Compositeur | Komponist | Compositore |
+| Role | Interprète | Performer | Interprète | Interpret | Interprete |
+| Role | Scénariste | Scriptwriter | Scénariste | Szenarist | Sceneggiatore |
+| Role | Coloriste | Colorist | Coloriste | Kolorist | Colorista |
+| Location type | Room | Room | Pièce | Raum | Stanza |
+| Location type | Furniture | Furniture | Meuble | Möbel | Mobile |
+| Location type | Shelf | Shelf | Étagère | Regalboden | Ripiano |
+| Location type | Box | Box | Boîte | Kiste | Scatola |
