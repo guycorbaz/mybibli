@@ -110,7 +110,7 @@ impl GoogleBooksProvider {
             language: info
                 .get("language")
                 .and_then(|v| v.as_str())
-                .map(String::from),
+                .and_then(super::language::language_code),
             page_count: info
                 .get("pageCount")
                 .and_then(|v| v.as_i64())

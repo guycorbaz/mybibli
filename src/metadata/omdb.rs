@@ -169,6 +169,13 @@ fn parse_omdb_detail(json: &serde_json::Value) -> Result<Option<MetadataResult>,
         .map(|s| vec![s.to_string()])
         .unwrap_or_default();
 
+    // "English, French": the first one is the film's main language (#817).
+    let language = json
+        .get("Language")
+        .and_then(|v| v.as_str())
+        .and_then(|names| names.split(',').next())
+        .and_then(super::language::language_code_of_name);
+
     Ok(Some(MetadataResult {
         title,
         description,
@@ -176,6 +183,7 @@ fn parse_omdb_detail(json: &serde_json::Value) -> Result<Option<MetadataResult>,
         publication_date,
         cover_url,
         page_count,
+        language,
         ..MetadataResult::default()
     }))
 }
@@ -244,6 +252,23 @@ mod tests {
         assert_eq!(result.authors, vec!["Christopher Nolan"]);
         assert_eq!(result.page_count, Some(148)); // Runtime in minutes
         assert!(result.cover_url.is_some());
+    }
+
+    /// #817 — OMDb names the film's languages; none was read.
+    #[test]
+    fn the_first_language_is_read() {
+        let language = |value: serde_json::Value| {
+            parse_omdb_detail(&serde_json::json!({ "Title": "T", "Language": value }))
+                .unwrap()
+                .unwrap()
+                .language
+        };
+        assert_eq!(language("French".into()).as_deref(), Some("fr"));
+        assert_eq!(language("German, English".into()).as_deref(), Some("de"));
+        for none in ["N/A", "None", "", "Klingon, English"] {
+            assert_eq!(language(none.into()), None, "{none}");
+        }
+        assert_eq!(language(serde_json::Value::Null), None);
     }
 
     #[test]

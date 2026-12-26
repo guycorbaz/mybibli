@@ -108,10 +108,11 @@ impl MetadataCacheModel {
                 .get("cover_url")
                 .and_then(|v| v.as_str())
                 .map(String::from),
+            // #812: a record cached before v1.31.2 holds the source's own code.
             language: obj
                 .get("language")
                 .and_then(|v| v.as_str())
-                .map(String::from),
+                .and_then(crate::metadata::language::language_code),
             page_count: obj
                 .get("page_count")
                 .and_then(|v| v.as_i64())
@@ -214,6 +215,14 @@ mod tests {
         assert_eq!(meta.title.as_deref(), Some("L'Ecume des jours"));
         assert_eq!(meta.authors, vec!["Boris Vian"]);
         assert_eq!(meta.publisher.as_deref(), Some("Gallimard"));
+    }
+
+    /// #812 — a record cached with the BnF's own code gives the stored one.
+    #[test]
+    fn a_cached_language_code_is_mapped() {
+        let json = serde_json::json!({ "title": "T", "language": "fre" });
+        let cached = MetadataCacheModel::parse_cached_response(&json).unwrap();
+        assert_eq!(cached.language.as_deref(), Some("fr"));
     }
 
     #[test]
