@@ -9,9 +9,9 @@ how? Link the issue if there is one.
 **2. The choice** — How does your change work, in a few sentences? Did you
 consider another way?
 
-**3. Files and libraries from elsewhere** — List every dependency, library, image
-or generated file you add: where it comes from, its version and its licence.
-Write "none" if there is none.
+**3. Code, files and libraries from elsewhere** — List every dependency, library,
+image or generated file you add, and any code copied from another project: where
+it comes from, its version and its licence. Write "none" if there is none.
 
 **4. Tests** — What did you test, on which device and browser? What did you not
 test?
