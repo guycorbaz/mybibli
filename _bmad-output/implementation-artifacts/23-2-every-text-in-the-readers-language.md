@@ -1,6 +1,6 @@
 # Story 23.2: Every text in the reader's language (closes #818, #800)
 
-Status: review
+Status: done
 
 ## Story
 
@@ -28,8 +28,8 @@ Epic 23, decisions D17 and D19 (copy approved 2026-12-26, `admin.trash.restore_c
 | Text | State |
 |---|---|
 | Copy of 23.2 in `epics.md`, `admin.trash.restore_conflict_contributor` | approved 2026-12-26 |
-| `admin.trash.restore_conflict_series` | **to approve** |
-| `cover_upload.error.too_large`, `cover_upload.error.invalid_image` (completed) | **to approve** |
+| `admin.trash.restore_conflict_series` | approved 2026-12-26 |
+| `cover_upload.error.too_large`, `cover_upload.error.invalid_image` (completed) | approved 2026-12-26 |
 
 ## Senior Developer Review (AI)
 
