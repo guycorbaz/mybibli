@@ -273,8 +273,9 @@ test.describe("Story 11-20 — side-by-side view for metadata and covers", () =>
       const titleId = await scanSettledTitle(page, agent, key.plaintext, "SB", 6);
       const read = async () =>
         (await mcpCallTool(agent, key.plaintext, "get_title", { id: titleId })).structuredContent;
+      // The author is stored just after the publisher the helper waits for.
+      await expect.poll(async () => (await read()).contributors.length, { timeout: 15000 }).toBe(1);
       const [credit] = (await read()).contributors;
-      expect(credit, "the source credits an author").toBeTruthy();
       // An unknown role is refused with the library's list: take another one.
       const refused = await mcpCallTool(agent, key.plaintext, "propose_title_metadata", {
         title_id: titleId,

@@ -491,9 +491,6 @@ async fn a_role_already_held_merges_the_credits(pool: DbPool) {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(credits(&pool, title).await, ["Uderzo/Illustrateur"]);
 
-    let artist_role: u64 = sqlx::query_scalar("SELECT role_id FROM title_contributors WHERE id = ?")
-        .bind(artist).fetch_one(&pool).await.unwrap();
-    assert!(artist_role > 0);
     exec(&pool, &format!("UPDATE title_contributors SET deleted_at = NULL WHERE id = {author}")).await;
     let id = file_credits(
         &f,
@@ -505,6 +502,17 @@ async fn a_role_already_held_merges_the_credits(pool: DbPool) {
     let (status, body) = accept(&f, &pool, id).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(credits(&pool, title).await, ["Uderzo/Auteur", "Uderzo/Illustrateur"]);
+
+    // Two people swap their roles.
+    let duo = seed_title(&pool, "Duo").await;
+    let goscinny = add_contributor(&pool, "Goscinny").await;
+    let drawn = credit(&pool, duo, goscinny, "Illustrateur").await;
+    let written = credit(&pool, duo, uderzo, "Auteur").await;
+    let swap = json!([{"credit_id": drawn, "role": "Auteur"}, {"credit_id": written, "role": "Illustrateur"}]);
+    let id = file_credits(&f, duo, json!({"publisher": "Dargaud"}), swap).await;
+    let (status, body) = accept(&f, &pool, id).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(credits(&pool, duo).await, ["Goscinny/Auteur", "Uderzo/Illustrateur"]);
 
     // Removing one line keeps the other; the last one stays.
     let id = file_credits(
@@ -559,6 +567,43 @@ async fn a_credit_changed_since_the_filing_outdates_the_proposal(pool: DbPool) {
         exec(&pool, &undo).await;
         assert_eq!(credits(&pool, title).await, ["Hergé/Auteur"]);
     }
+}
+
+/// The new role deleted since the filing; a stored line of another shape is
+/// refused (400) and stays pending; a rejection blocks the same correction.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_correction_goes_through_the_whole_lifecycle(pool: DbPool) {
+    let f = fx(&pool).await;
+    let title = seed_title(&pool, "T").await;
+    let person = add_contributor(&pool, "Hergé").await;
+    let c = credit(&pool, title, person, "Auteur").await;
+    let role_to = |role: &str| json!([{"credit_id": c, "role": role}]);
+
+    exec(&pool, "INSERT INTO contributor_roles (name) VALUES ('Lettreur')").await;
+    let id = file_credits(&f, title, json!({}), role_to("Lettreur")).await;
+    exec(&pool, "UPDATE contributor_roles SET deleted_at = NOW() WHERE name = 'Lettreur'").await;
+    let (_, body) = accept(&f, &pool, id).await;
+    assert_eq!(decision(&pool, id).await.0, "stale");
+    assert!(body.contains("Lettreur"), "{body}");
+
+    let id = file_credits(&f, title, json!({}), role_to("Illustrateur")).await;
+    exec(&pool, &format!("UPDATE proposal_items SET proposed_values = JSON_REMOVE(proposed_values, '$.new_role_id') WHERE proposal_id = {id}")).await;
+    let (status, _) = accept(&f, &pool, id).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(decision(&pool, id).await.0, "pending");
+    assert_eq!(credits(&pool, title).await, ["Hergé/Auteur"]);
+
+    let v = version_of(&pool, id).await;
+    let (status, _) = f.lib.post_form(&f.agent.app, &format!("/proposals/{id}/reject"), &format!("version={v}")).await;
+    assert_eq!(status, StatusCode::OK);
+    let again = f
+        .agent
+        .err("propose_title_metadata", json!({"title_id": title, "credits": role_to("Illustrateur"), "sources": ["https://example.org/n"]}))
+        .await;
+    assert!(again.contains("rejected"), "{again}");
+    let history = f.agent.ok("list_my_proposals", json!({"status": "rejected"})).await;
+    assert_eq!(history["items"][0]["subject"], json!({"title_id": title, "fields": ["contributors"]}), "{history}");
+    assert!(history["items"][0]["resubmittable_from"].is_string(), "{history}");
 }
 
 /// Rule #22: correcting one title's credits locks no other title's.

@@ -30,3 +30,9 @@ Order: proposal → title → contributors (shared, by id) → credits (by id).
 | I4 | Another title's credit of the same person is locked | No wait | `a_correction_does_not_lock_the_credits_of_another_title` |
 | I5 | The new role is already held, or two credits swap roles | One credit per role, no error | `a_role_already_held_merges_the_credits` |
 | I6 | A download runs after the acceptance, before or after the purge | The removed credit does not come back | `credits_are_corrected_and_stay_so` |
+
+## Senior Developer Review (AI)
+
+### Pass 1 — 2026-12-27
+
+One Medium, four Low, all fixed. Medium: a merge of titles (23.6) gave the kept title the corrected list without its mark, so a download could bring the removed credit back; a list chosen in a merge is now marked, and the duplicate's own mark follows. Low: a wait in the E2E test; tests for the rejection and history, a deleted role, a malformed line, and two people swapping roles. German and Italian lines checked.

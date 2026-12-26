@@ -105,7 +105,7 @@ async fn everything_of_the_duplicate_follows_the_kept_title(pool: DbPool) {
     let t = stored(&pool, kept).await;
     assert_eq!((t.title.as_str(), t.media_type.as_str(), t.publisher.as_deref()), ("Le <Phare>", "bd", Some("Dupuis")));
     assert_eq!(t.isbn.as_deref(), Some("9782070360246"));
-    assert_eq!(t.parsed_manually_edited_fields(), ["isbn", "media_type", "publisher", "title"]);
+    assert_eq!(t.parsed_manually_edited_fields(), ["contributors", "isbn", "media_type", "publisher", "title"]);
     assert_eq!(credited(&pool, kept).await, ["Kept Author", "Other Author"]);
 
     assert!(TitleModel::find_by_id(&pool, duplicate).await.unwrap().is_none(), "in the Trash");
@@ -156,7 +156,12 @@ async fn the_duplicates_values_and_contributors_may_be_chosen(pool: DbPool) {
     let t = stored(&pool, kept).await;
     assert_eq!((t.title.as_str(), t.publisher, t.isbn), ("Le phare", None, None));
     assert_eq!(credited(&pool, kept).await, ["Other Author"]);
-    assert_eq!(serde_json::from_str::<Vec<String>>(t.manually_edited_fields.as_deref().unwrap()).unwrap(), ["publisher", "title"]);
+    assert_eq!(serde_json::from_str::<Vec<String>>(t.manually_edited_fields.as_deref().unwrap()).unwrap(), ["contributors", "publisher", "title"]);
+    // The chosen list is the last word: a download adds no author (23-9).
+    let metadata = MetadataResult { title: Some("T".into()), authors: vec!["Downloaded".into()], ..Default::default() };
+    let before = credited(&pool, kept).await;
+    mybibli::tasks::metadata_fetch::update_title_from_metadata(&pool, kept, &metadata).await.unwrap();
+    assert_eq!(credited(&pool, kept).await, before);
 }
 
 /// The cover is a file: copied under the kept title's name, or reported (I11).
