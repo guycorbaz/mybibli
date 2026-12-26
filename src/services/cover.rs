@@ -539,9 +539,9 @@ impl CoverService {
     }
 
     /// Issue #335 — decode + resize + JPEG-encode + persist raw image bytes.
-    /// Factored out of [`Self::download_and_resize`] so the upload-manual
-    /// handler (`POST /title/:id/cover`) shares the EXACT same pipeline as
-    /// the provider-chain download: magic-byte format detection (the
+    /// The upload handler (`POST /title/:id/cover`) shares [`encode_cover`]
+    /// and writes the file itself, under the title's lock (story 23-6):
+    /// magic-byte format detection (the
     /// claimed `Content-Type` / extension is ignored — the actual decoder
     /// is the only authority), max width 400 px Lanczos3, JPEG 80, fixed
     /// `{title_id}.jpg` filename so re-uploads atomically replace the
