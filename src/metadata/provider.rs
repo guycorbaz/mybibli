@@ -80,7 +80,10 @@ impl MetadataResult {
         self.authors = self
             .authors
             .into_iter()
-            .filter_map(|a| normalize_empty(Some(a)))
+            .filter_map(|a| {
+                // Story 23-1: "Seron," is "Seron", whatever the source.
+                normalize_empty(Some(super::person_name::without_trailing_separator(&a).to_string()))
+            })
             .collect();
         self
     }
@@ -479,6 +482,8 @@ mod tests {
                 String::new(),
                 "  ".to_string(),
                 "  Trimmed  ".to_string(),
+                "Seron, ".to_string(),
+                ",".to_string(),
             ],
             publisher: Some(String::new()),
             publication_date: Some("\t".to_string()),
@@ -498,7 +503,7 @@ mod tests {
         assert!(result.description.is_none());
         assert_eq!(
             result.authors,
-            vec!["Real author".to_string(), "Trimmed".to_string()],
+            vec!["Real author".to_string(), "Trimmed".to_string(), "Seron".to_string()],
             "empty authors stripped, whitespace trimmed",
         );
         assert!(result.publisher.is_none());

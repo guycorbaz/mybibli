@@ -139,11 +139,45 @@ OPEN_LIBRARY_AUTHORS = {
 }
 
 
+# Story 23-1 — BnF records without a 700: the statement of responsibility
+# (200$f) is the only trace of an author. One starts with a plain name, the
+# other is a sentence. catalog-bnf-statement.spec.ts scans both.
+BNF_STATEMENT_ISBNS = {
+    "9780449000083": {
+        "title": "Les marées de verre",
+        "subtitle": "",
+        "language": "fre",
+        "publisher": "Statement Press",
+        "date": "2019",
+        "statement": "Nadia Volmer ; traduit de l'anglais par Luc Arden",
+    },
+    "9780449000090": {
+        "title": "Les dunes de papier",
+        "subtitle": "",
+        "language": "fre",
+        "publisher": "Statement Press",
+        "date": "2020",
+        "statement": "dessins de Mirko Tavel",
+    },
+}
+BNF_KNOWN_ISBNS.update(BNF_STATEMENT_ISBNS)
+
+
 def make_sru_response(isbn_data):
     """Generate a BnF SRU XML response for a known ISBN."""
     subtitle_field = ""
     if isbn_data["subtitle"]:
         subtitle_field = f'<mxc:subfield code="e">{isbn_data["subtitle"]}</mxc:subfield>'
+
+    # A record with a "statement" has no 700 author entry (story 23-1).
+    statement = isbn_data.get("statement")
+    author_field = ""
+    if statement is None:
+        statement = f'{isbn_data["author_forename"]} {isbn_data["author_surname"]}'
+        author_field = f"""<mxc:datafield tag="700" ind1=" " ind2=" ">
+            <mxc:subfield code="a">{isbn_data["author_surname"]}</mxc:subfield>
+            <mxc:subfield code="b">{isbn_data["author_forename"]}</mxc:subfield>
+          </mxc:datafield>"""
 
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <srw:searchRetrieveResponse xmlns:srw="http://www.loc.gov/zing/srw/">
@@ -158,16 +192,13 @@ def make_sru_response(isbn_data):
           <mxc:datafield tag="200" ind1="1" ind2=" ">
             <mxc:subfield code="a">{isbn_data["title"]}</mxc:subfield>
             {subtitle_field}
-            <mxc:subfield code="f">{isbn_data["author_forename"]} {isbn_data["author_surname"]}</mxc:subfield>
+            <mxc:subfield code="f">{statement}</mxc:subfield>
           </mxc:datafield>
           <mxc:datafield tag="210" ind1=" " ind2=" ">
             <mxc:subfield code="c">{isbn_data["publisher"]}</mxc:subfield>
             <mxc:subfield code="d">{isbn_data["date"]}</mxc:subfield>
           </mxc:datafield>
-          <mxc:datafield tag="700" ind1=" " ind2=" ">
-            <mxc:subfield code="a">{isbn_data["author_surname"]}</mxc:subfield>
-            <mxc:subfield code="b">{isbn_data["author_forename"]}</mxc:subfield>
-          </mxc:datafield>
+          {author_field}
         </mxc:record>
       </srw:recordData>
     </srw:record>
