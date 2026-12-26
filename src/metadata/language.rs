@@ -6,7 +6,7 @@
 
 /// Every ISO 639-1 language: its code, the other codes sources use for it (ISO
 /// 639-2 bibliographic then terminological, Mandarin and Cantonese under
-/// Chinese, TMDb's `cn`, MARC's former `scr` / `scc`), its English names.
+/// Chinese, TMDb's `cn`, former codes such as `iw` or MARC's `scr`), its English names.
 type Language = (&'static str, &'static [&'static str], &'static [&'static str]);
 const LANGUAGES: [Language; 183] = [
     ("aa", &["aar"], &["afar"]),
@@ -64,7 +64,7 @@ const LANGUAGES: [Language; 183] = [
     ("gu", &["guj"], &["gujarati"]),
     ("gv", &["glv"], &["manx"]),
     ("ha", &["hau"], &["hausa"]),
-    ("he", &["heb"], &["hebrew"]),
+    ("he", &["heb", "iw"], &["hebrew"]),
     ("hi", &["hin"], &["hindi"]),
     ("ho", &["hmo"], &["hiri motu"]),
     ("hr", &["hrv", "scr"], &["croatian"]),
@@ -73,7 +73,7 @@ const LANGUAGES: [Language; 183] = [
     ("hy", &["arm", "hye"], &["armenian"]),
     ("hz", &["her"], &["herero"]),
     ("ia", &["ina"], &["interlingua"]),
-    ("id", &["ind"], &["indonesian"]),
+    ("id", &["ind", "in"], &["indonesian"]),
     ("ie", &["ile"], &["interlingue", "occidental"]),
     ("ig", &["ibo"], &["igbo"]),
     ("ii", &["iii"], &["sichuan yi", "nuosu"]),
@@ -83,14 +83,14 @@ const LANGUAGES: [Language; 183] = [
     ("it", &["ita"], &["italian"]),
     ("iu", &["iku"], &["inuktitut"]),
     ("ja", &["jpn"], &["japanese"]),
-    ("jv", &["jav"], &["javanese"]),
+    ("jv", &["jav", "jw"], &["javanese"]),
     ("ka", &["geo", "kat"], &["georgian"]),
     ("kg", &["kon"], &["kongo"]),
     ("ki", &["kik"], &["kikuyu", "gikuyu"]),
     ("kj", &["kua"], &["kuanyama", "kwanyama"]),
     ("kk", &["kaz"], &["kazakh"]),
     ("kl", &["kal"], &["kalaallisut", "greenlandic"]),
-    ("km", &["khm"], &["central khmer"]),
+    ("km", &["khm"], &["central khmer", "khmer"]),
     ("kn", &["kan"], &["kannada"]),
     ("ko", &["kor"], &["korean"]),
     ("kr", &["kau"], &["kanuri"]),
@@ -142,7 +142,7 @@ const LANGUAGES: [Language; 183] = [
     ("qu", &["que"], &["quechua"]),
     ("rm", &["roh"], &["romansh"]),
     ("rn", &["run"], &["rundi"]),
-    ("ro", &["rum", "ron"], &["romanian", "moldavian", "moldovan"]),
+    ("ro", &["rum", "ron", "mo", "mol"], &["romanian", "moldavian", "moldovan"]),
     ("ru", &["rus"], &["russian"]),
     ("rw", &["kin"], &["kinyarwanda"]),
     ("sa", &["san"], &["sanskrit"]),
@@ -169,7 +169,7 @@ const LANGUAGES: [Language; 183] = [
     ("th", &["tha"], &["thai"]),
     ("ti", &["tir"], &["tigrinya"]),
     ("tk", &["tuk"], &["turkmen"]),
-    ("tl", &["tgl"], &["tagalog"]),
+    ("tl", &["tgl", "fil"], &["tagalog", "filipino"]),
     ("tn", &["tsn"], &["tswana"]),
     ("to", &["ton"], &["tonga"]),
     ("tr", &["tur"], &["turkish"]),
@@ -187,7 +187,7 @@ const LANGUAGES: [Language; 183] = [
     ("wa", &["wln"], &["walloon"]),
     ("wo", &["wol"], &["wolof"]),
     ("xh", &["xho"], &["xhosa"]),
-    ("yi", &["yid"], &["yiddish"]),
+    ("yi", &["yid", "ji"], &["yiddish"]),
     ("yo", &["yor"], &["yoruba"]),
     ("za", &["zha"], &["zhuang", "chuang"]),
     ("zh", &["chi", "zho", "cmn", "yue", "cn"], &["chinese", "mandarin", "cantonese"]),
@@ -211,10 +211,16 @@ pub(crate) fn language_code(value: &str) -> Option<String> {
     if !is_code || NO_LANGUAGE.contains(&code) {
         return None;
     }
-    let mapped = LANGUAGES
+    Some(listed_language_code(code).unwrap_or(code).to_string())
+}
+
+/// The two-letter code of a listed `code`; `None` when it is not listed.
+pub(crate) fn listed_language_code(code: &str) -> Option<&'static str> {
+    let lower = code.to_ascii_lowercase();
+    LANGUAGES
         .iter()
-        .find(|(short, long, _)| *short == code || long.contains(&code));
-    Some(mapped.map_or(code, |(short, _, _)| short).to_string())
+        .find(|(short, long, _)| *short == lower || long.contains(&lower.as_str()))
+        .map(|(short, _, _)| *short)
 }
 
 /// The code of a language given by its English name; `None` for a name that is
@@ -252,6 +258,7 @@ mod tests {
             ("slv", "sl"),
             ("cmn", "zh"),
             ("cn", "zh"),
+            ("iw", "he"),
             // Not mapped: kept visible.
             ("frm", "frm"),
             ("gsw", "gsw"),

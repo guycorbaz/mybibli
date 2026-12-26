@@ -20,6 +20,7 @@ pub mod default_genre;
 pub mod default_skills;
 pub mod description_repair;
 pub mod isbn_repair;
+pub mod language_repair;
 pub mod expected_tomes;
 pub mod instance_id;
 pub mod label_acceptance;

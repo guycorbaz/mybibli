@@ -64,6 +64,7 @@ test.describe("Media Type Scanning Journey", () => {
       await scanField.press("Enter");
       const button = page.getByRole("radio", { name: new RegExp(`\\b${type}\\b`) });
       await expect(button).toBeVisible({ timeout: 10000 });
+      await expectHtmxProcessed(button);
       await button.click();
       const id = await titleIdFromSkeleton(page);
       await expect(async () => {
