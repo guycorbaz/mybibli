@@ -376,6 +376,12 @@ merge:
   confirm: "Merge"
   done: "“%{name}” was merged into “%{kept}”."
   changed: "Nothing was merged: one of the two records changed in the meantime. Reload the page, check them, then try again."
+  title_search: "Title, ISBN or #number of the duplicate"
+  title_choose: "Choose a title from the list."
+  contributors_both: "Keep both lists"
+  will_move: "Moved to the kept title"
+  refused_code: "These titles cannot be merged: their %{code} differ, so they are different editions."
+  refused_media: "These titles cannot be merged: one is “%{a}”, the other “%{b}”. If one is filed under the wrong media type, correct it first."
 contributor_detail:
   titles: Titles
   biography: Biography

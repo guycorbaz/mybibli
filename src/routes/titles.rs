@@ -95,6 +95,8 @@ pub struct TitleDetailTemplate {
     pub label_dewey_code: String,
     /// Story 17-5 (#653) — "Title id" before the `#<id>` line.
     pub label_title_id: String,
+    /// Story 23-5 (#591) — the link to the merge page (administrators).
+    pub merge_label: String,
     // #389 — UNIMARC-zone metadata labels (palier 1). One label per zone;
     // collection_title + collection_number share the single "Collection" label.
     pub label_statement_of_responsibility: String,
@@ -247,6 +249,7 @@ pub async fn title_detail(
             label_similar_titles: rust_i18n::t!("title_detail.similar_titles", locale = loc).to_string(),
             label_dewey_code: rust_i18n::t!("metadata.field.dewey_code", locale = loc).to_string(),
             label_title_id: rust_i18n::t!("title_detail.title_id", locale = loc).to_string(),
+            merge_label: rust_i18n::t!("merge.action", locale = loc).to_string(),
             label_statement_of_responsibility: rust_i18n::t!(
                 "metadata.field.statement_of_responsibility",
                 locale = loc
@@ -1365,6 +1368,7 @@ mod tests {
             label_similar_titles: "Similar titles".to_string(),
             label_dewey_code: "Dewey code".to_string(),
             label_title_id: "Title ID".to_string(),
+            merge_label: "Merge a duplicate".to_string(),
             label_statement_of_responsibility: "Statement of responsibility".to_string(),
             label_edition_statement: "Edition".to_string(),
             label_collection: "Collection".to_string(),
@@ -1519,6 +1523,7 @@ mod tests {
             label_similar_titles: "Similar titles".to_string(),
             label_dewey_code: "Dewey code".to_string(),
             label_title_id: "Title ID".to_string(),
+            merge_label: "Merge a duplicate".to_string(),
             label_statement_of_responsibility: "Statement of responsibility".to_string(),
             label_edition_statement: "Edition".to_string(),
             label_collection: "Collection".to_string(),
@@ -1650,6 +1655,7 @@ mod tests {
             label_similar_titles: "Similar titles".to_string(),
             label_dewey_code: "Dewey code".to_string(),
             label_title_id: "Title ID".to_string(),
+            merge_label: "Merge a duplicate".to_string(),
             label_statement_of_responsibility: "Statement of responsibility".to_string(),
             label_edition_statement: "Edition".to_string(),
             label_collection: "Collection".to_string(),

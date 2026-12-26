@@ -1,0 +1,23 @@
+{# Stories 23-4 / 23-5 (#591) — pick the duplicate of a merge page: `base_url`
+   (the kept record), `search` (`routes::merge_view::MergeSearch`), `cancel_label`. #}
+<form method="GET" action="{{ base_url }}/merge" class="max-w-md">
+    <input type="hidden" id="merge-duplicate-id" name="duplicate" value="" autocomplete="off">
+    <div class="relative">
+        <label for="merge-duplicate" class="block text-sm font-medium text-stone-700 dark:text-stone-300">{{ search.label }}</label>
+        <input type="text" id="merge-duplicate" autocomplete="off" maxlength="255" aria-required="true" autofocus
+               {% if search.refused %}aria-invalid="true" aria-describedby="merge-duplicate-error"{% endif %}
+               data-autocomplete-url="{{ base_url }}/merge/search"
+               data-autocomplete-listbox="merge-duplicate-listbox"
+               data-autocomplete-hidden="merge-duplicate-id"
+               data-autocomplete-required-error="merge-duplicate-error"
+               class="mt-1 w-full rounded-md border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-700 text-stone-900 dark:text-stone-100 px-3 py-2">
+        <div id="merge-duplicate-listbox" role="listbox" aria-label="{{ search.label }}"
+             class="hidden absolute z-10 w-full mt-1 bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-600 rounded-md shadow-lg max-h-60 overflow-y-auto **:scroll-mt-0!"></div>
+        <p id="merge-duplicate-error" role="alert" class="{% if !search.refused %}hidden {% endif %}mt-1 text-sm text-red-600 dark:text-red-400">{{ search.choose }}</p>
+    </div>
+    <div class="mt-4 flex gap-3">
+        <button type="submit" id="merge-continue"
+                class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700">{{ search.continue_label }}</button>
+        <a href="{{ base_url }}" class="px-4 py-2 text-sm text-stone-600 dark:text-stone-400">{{ cancel_label }}</a>
+    </div>
+</form>

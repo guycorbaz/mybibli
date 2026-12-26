@@ -24,8 +24,9 @@ use crate::middleware::htmx::{HtmxResponse, HxRequest};
 use crate::middleware::locale::Locale;
 use crate::models::contributor::ContributorModel;
 use crate::models::contributor_merge::RememberedNameModel;
+use crate::routes::merge_view::{FieldView, MergeSearch};
 use crate::services::cover_consistency::Actor;
-use crate::services::contributor_merge::{self, Comparison, MergeOutcome, MergeRequest, Side, preselected};
+use crate::services::contributor_merge::{self, Comparison, MergeOutcome, MergeRequest, Side};
 use crate::utils::html_escape;
 
 /// Contributors listed under the search field.
@@ -33,18 +34,6 @@ const SEARCH_LIMIT: u32 = 10;
 
 fn t(key: &str, loc: &str) -> String {
     rust_i18n::t!(key, locale = loc).to_string()
-}
-
-/// One line of the comparison.
-pub struct FieldView {
-    /// The form's field: `name` or `biography`.
-    pub field: &'static str,
-    pub label: String,
-    pub kept: String,
-    pub duplicate: String,
-    /// The values differ: a choice is offered.
-    pub choice: bool,
-    pub duplicate_preselected: bool,
 }
 
 pub struct CompareView {
@@ -73,23 +62,11 @@ pub struct ContributorMergeTemplate {
     pub base: crate::utils::BaseContextFields,
     pub contributor: ContributorModel,
     pub heading: String,
-    pub search_label: String,
-    pub search_choose: String,
-    pub search_refused: bool,
-    pub continue_label: String,
+    /// The kept contributor's page.
+    pub base_url: String,
+    pub search: MergeSearch,
     pub cancel_label: String,
     pub compare: Option<CompareView>,
-}
-
-fn field(name: &'static str, label: String, kept: &str, duplicate: &str) -> FieldView {
-    FieldView {
-        field: name,
-        label,
-        kept: kept.to_string(),
-        duplicate: duplicate.to_string(),
-        choice: kept != duplicate,
-        duplicate_preselected: preselected(kept, duplicate) == Side::Duplicate,
-    }
 }
 
 fn remember_label(name: &str, kept: &str, loc: &str) -> String {
@@ -108,8 +85,8 @@ fn compare_view(c: &Comparison, loc: &str) -> CompareView {
         kept_titles: c.kept_titles,
         duplicate_titles: c.duplicate_titles,
         fields: vec![
-            field("name", t("contributor.form.name", loc), &kept.name, &duplicate.name),
-            field(
+            FieldView::text("name", t("contributor.form.name", loc), &kept.name, &duplicate.name),
+            FieldView::text(
                 "biography",
                 t("contributor.form.biography", loc),
                 kept.biography.as_deref().unwrap_or_default(),
@@ -156,10 +133,13 @@ pub async fn merge_page(
         base: crate::utils::base_context(&session, loc, "contributor", &uri, state.page_settings()),
         contributor,
         heading: t("merge.action", loc),
-        search_label: t("merge.contributor_search", loc),
-        search_choose: t("merge.contributor_choose", loc),
-        search_refused: query.duplicate.is_some() && compare.is_none(),
-        continue_label: t("pagination.next", loc),
+        base_url: format!("/contributor/{id}"),
+        search: MergeSearch {
+            label: t("merge.contributor_search", loc),
+            choose: t("merge.contributor_choose", loc),
+            refused: query.duplicate.is_some() && compare.is_none(),
+            continue_label: t("pagination.next", loc),
+        },
         cancel_label: t("common.cancel", loc),
         compare: compare.as_ref().map(|c| compare_view(c, loc)),
     };
