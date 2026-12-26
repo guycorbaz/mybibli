@@ -297,6 +297,8 @@ validation:
   negative_number: "Les champs numériques doivent être positifs ou nuls."
   invalid_date_format: "Format de date invalide. Utilisez AAAA, AAAA-MM ou AAAA-MM-JJ."
 contributor:
+  remembered_names: "Noms aussi attribués à ce contributeur"
+  forget_name: "Oublier « %{name} »"
   remove_aria: "Retirer %{name} comme %{role}"
   added: "%{name} ajouté(e) en tant que %{role} pour %{title}."
   duplicate: "%{name} est déjà %{role} sur ce titre."
@@ -361,6 +363,21 @@ title_detail:
   action_edit: Modifier
   action_delete: Supprimer
   field_unset: "—"
+merge:
+  action: "Fusionner un doublon"
+  contributor_search: "Tapez une partie du nom du doublon"
+  contributor_choose: "Choisissez un contributeur dans la liste."
+  kept: "Conservée"
+  absorbed: "Doublon, mis à la corbeille"
+  choose_values: "Pour chaque champ différent, choisissez la valeur à garder."
+  empty_value: "(vide)"
+  remember_name: "Retenir « %{name} » : quand une source donnera ce nom, créditer « %{kept} »"
+  remember_help: "Décochez si une autre personne peut porter ce nom."
+  modal_title: "Fusionner « %{name} » dans « %{kept} » ?"
+  modal_body: "Cette action est définitive. Faites d’abord une sauvegarde : Admin → Sauvegardes."
+  confirm: "Fusionner"
+  done: "« %{name} » a été fusionné dans « %{kept} »."
+  changed: "Rien n’a été fusionné : l’une des deux fiches a changé entre-temps. Rechargez la page, vérifiez-les, puis réessayez."
 contributor_detail:
   titles: Titres
   biography: Biographie

@@ -295,6 +295,8 @@ validation:
   negative_number: "Numeric fields must be non-negative."
   invalid_date_format: "Invalid date format. Use YYYY, YYYY-MM, or YYYY-MM-DD."
 contributor:
+  remembered_names: "Names also credited to this contributor"
+  forget_name: "Forget “%{name}”"
   remove_aria: "Remove %{name} as %{role}"
   added: "%{name} added as %{role} to %{title}."
   duplicate: "%{name} is already %{role} on this title."
@@ -359,6 +361,21 @@ title_detail:
   action_edit: Edit
   action_delete: Delete
   field_unset: "—"
+merge:
+  action: "Merge a duplicate"
+  contributor_search: "Type part of the duplicate’s name"
+  contributor_choose: "Choose a contributor from the list."
+  kept: "Kept"
+  absorbed: "Duplicate, moved to the Trash"
+  choose_values: "For each field that differs, choose the value to keep."
+  empty_value: "(empty)"
+  remember_name: "Remember “%{name}”: next time a source gives this name, credit “%{kept}”"
+  remember_help: "Untick it when another person may have the same name."
+  modal_title: "Merge “%{name}” into “%{kept}”?"
+  modal_body: "This cannot be undone. Make a backup first: Admin → Backups."
+  confirm: "Merge"
+  done: "“%{name}” was merged into “%{kept}”."
+  changed: "Nothing was merged: one of the two records changed in the meantime. Reload the page, check them, then try again."
 contributor_detail:
   titles: Titles
   biography: Biography

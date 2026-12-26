@@ -5,6 +5,7 @@ use crate::models::contributor::{
     ContributorModel, ContributorRoleModel, ContributorSearchRow, ContributorUpdate,
     TitleContributorModel,
 };
+use crate::models::contributor_merge::RememberedNameModel;
 use crate::models::title::TitleModel;
 
 /// At most this many characters in a contributor name (the rule of
@@ -40,6 +41,13 @@ impl ContributorService {
         conn: &mut sqlx::MySqlConnection,
         name: &str,
     ) -> Result<ContributorModel, AppError> {
+        let trimmed = Self::checked_name(name)?;
+        // Story 19-3 (#541, D5): race-free through the live-name key.
+        ContributorModel::find_or_create_in(conn, trimmed).await
+    }
+
+    /// The name, trimmed, when it is one the column can hold.
+    fn checked_name(name: &str) -> Result<&str, AppError> {
         let trimmed = name.trim();
         if trimmed.is_empty() {
             return Err(AppError::BadRequest(
@@ -51,8 +59,27 @@ impl ContributorService {
                 rust_i18n::t!("contributor.error.name_too_long", locale = crate::i18n::current_locale()).to_string(),
             ));
         }
+        Ok(trimmed)
+    }
 
-        // Story 19-3 (#541, D5): race-free through the live-name key.
+    /// Story 23-4 (#591, D4 / D14) — the contributor a **source or the
+    /// agent** means by `name`: the live contributor of that name, else the
+    /// one it is remembered for since a merge, else a new one. Never for a
+    /// name typed by hand: that is how a namesake is created.
+    pub async fn resolve_source_name_in(
+        conn: &mut sqlx::MySqlConnection,
+        name: &str,
+    ) -> Result<ContributorModel, AppError> {
+        let trimmed = Self::checked_name(name)?;
+        if let Some(existing) = ContributorModel::find_by_name_exact_in(conn, trimmed).await?
+            && let Some(live) = ContributorModel::live_locked_in(conn, existing.id, Some(trimmed)).await?
+        {
+            return Ok(live);
+        }
+        if let Some(kept) = RememberedNameModel::resolve_in(conn, trimmed).await? {
+            tracing::debug!(name = %trimmed, kept = %kept.name, "Remembered name credited to the kept contributor");
+            return Ok(kept);
+        }
         ContributorModel::find_or_create_in(conn, trimmed).await
     }
 
@@ -86,11 +113,16 @@ impl ContributorService {
         }
 
         // Find or create contributor
-        let contributor = Self::find_or_create(pool, trimmed_name).await?;
+        // Story 23-4: with the credit, in one transaction. The share lock on
+        // the contributor lasts until the credit is there, so a merge or a
+        // deletion cannot leave the credit on a contributor in the Trash.
+        let mut tx = pool.begin().await?;
+        let contributor = Self::find_or_create_in(&mut tx, trimmed_name).await?;
 
         // Add junction — handle UNIQUE constraint
-        match TitleContributorModel::add_to_title(pool, title_id, contributor.id, role_id).await {
+        match TitleContributorModel::add_to_title_in(&mut tx, title_id, contributor.id, role_id).await {
             Ok(()) => {
+                tx.commit().await?;
                 // Get role name for feedback
                 let roles = ContributorRoleModel::find_all(pool).await?;
                 let role_name = roles

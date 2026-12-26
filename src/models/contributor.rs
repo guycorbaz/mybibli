@@ -127,7 +127,7 @@ impl ContributorModel {
 
     /// The live contributor `id` (still named `name` when given, column
     /// collation), share-locked by primary key (Rule #22).
-    async fn live_locked_in(
+    pub(crate) async fn live_locked_in(
         conn: &mut MySqlConnection,
         id: u64,
         name: Option<&str>,
@@ -252,19 +252,31 @@ impl ContributorModel {
         name: &str,
         biography: Option<&str>,
     ) -> Result<ContributorUpdate, AppError> {
+        let mut conn = pool.acquire().await?;
+        Self::update_in(&mut conn, id, name, biography).await
+    }
+
+    /// [`Self::update`] on the given connection (story 23-4). Bumps the
+    /// version: a merge page shown before the change is refused.
+    pub async fn update_in(
+        conn: &mut MySqlConnection,
+        id: u64,
+        name: &str,
+        biography: Option<&str>,
+    ) -> Result<ContributorUpdate, AppError> {
         tracing::info!(id = id, name = %name, "Updating contributor");
 
         let result = sqlx::query(
             "UPDATE contributors \
              SET legacy_duplicate_slot = IF(name = ?, legacy_duplicate_slot, 0), \
-                 name = ?, biography = ? \
+                 name = ?, biography = ?, version = version + 1 \
              WHERE id = ? AND deleted_at IS NULL",
         )
         .bind(name)
         .bind(name)
         .bind(biography)
         .bind(id)
-        .execute(pool)
+        .execute(&mut *conn)
         .await;
 
         match result {

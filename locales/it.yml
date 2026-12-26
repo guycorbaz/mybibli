@@ -291,6 +291,8 @@ validation:
   negative_number: "I campi numerici non possono essere negativi."
   invalid_date_format: "Formato data non valido. Usa AAAA, AAAA-MM o AAAA-MM-GG."
 contributor:
+  remembered_names: "Nomi attribuiti anche a questo collaboratore"
+  forget_name: "Dimentica «%{name}»"
   remove_aria: "Rimuovi %{name} come %{role}"
   added: "%{name} aggiunto come %{role} a %{title}."
   duplicate: "%{name} è già %{role} di questo titolo."
@@ -354,6 +356,21 @@ title_detail:
   action_edit: Modifica
   action_delete: Elimina
   field_unset: "—"
+merge:
+  action: "Unisci un duplicato"
+  contributor_search: "Digita una parte del nome del duplicato"
+  contributor_choose: "Scegli un collaboratore dall’elenco."
+  kept: "Conservata"
+  absorbed: "Duplicato, spostato nel cestino"
+  choose_values: "Per ogni campo diverso, scegli il valore da conservare."
+  empty_value: "(vuoto)"
+  remember_name: "Ricorda «%{name}»: quando una fonte darà questo nome, accreditare «%{kept}»"
+  remember_help: "Deseleziona se un’altra persona può avere questo nome."
+  modal_title: "Unire «%{name}» a «%{kept}»?"
+  modal_body: "Questa azione è definitiva. Fai prima un backup: Amministrazione → Backup."
+  confirm: "Unisci"
+  done: "«%{name}» è stato unito a «%{kept}»."
+  changed: "Non è stato unito nulla: una delle due schede è cambiata nel frattempo. Ricarica la pagina, controllale, poi riprova."
 contributor_detail:
   titles: Titoli
   biography: Biografia

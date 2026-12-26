@@ -451,7 +451,7 @@ async fn accept_in(
     if let (Some(list), Some(valid_list)) = (&stored.contributors, &valid.contributors) {
         // Paired before the decision (`paired_contributors`).
         for (c, v) in list.iter().zip(valid_list) {
-            let contributor = ContributorService::find_or_create_in(conn, &v.name).await?;
+            let contributor = ContributorService::resolve_source_name_in(conn, &v.name).await?;
             let role = live_roles
                 .iter()
                 .find(|(rid, _)| *rid == c.role_id)

@@ -19,6 +19,12 @@ pub struct ContributorDetailTemplate {
     pub titles: Vec<ContributorTitleRow>,
     pub label_titles: String,
     pub delete_label: String,
+    /// Story 23-4 (#591) — administrators only.
+    pub merge_label: String,
+    /// The names sources give for this contributor since a merge, with the
+    /// label of its "forget" button. Read for a librarian or above.
+    pub remembered_names: Vec<(String, String)>,
+    pub remembered_label: String,
 }
 
 pub async fn contributor_detail(
@@ -40,6 +46,18 @@ pub async fn contributor_detail(
         let html = contributor_detail_fragment(&contributor, &titles, loc);
         Ok(Html(html).into_response())
     } else {
+        let remembered_names = if session.role >= Role::Librarian {
+            crate::models::contributor_merge::RememberedNameModel::list(pool, id)
+                .await?
+                .into_iter()
+                .map(|name| {
+                    let forget = rust_i18n::t!("contributor.forget_name", locale = loc, name = name).to_string();
+                    (name, forget)
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         let base = crate::utils::base_context(&session, loc, "contributor", &uri, state.page_settings());
         let template = ContributorDetailTemplate {
             base,
@@ -47,6 +65,9 @@ pub async fn contributor_detail(
             titles,
             label_titles: rust_i18n::t!("contributor_detail.titles", locale = loc).to_string(),
             delete_label: rust_i18n::t!("contributor_detail.delete", locale = loc).to_string(),
+            merge_label: rust_i18n::t!("merge.action", locale = loc).to_string(),
+            remembered_names,
+            remembered_label: rust_i18n::t!("contributor.remembered_names", locale = loc).to_string(),
         };
         match template.render() {
             Ok(html) => Ok(Html(html).into_response()),

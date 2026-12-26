@@ -33,6 +33,7 @@ pub mod catalog_existing_label;
 pub mod catalog_isbn_banners;
 pub mod vcode_volume;
 pub mod title_volume_add;
+pub mod contributor_merge;
 pub mod contributors;
 pub mod home;
 pub mod home_added_since;
@@ -303,6 +304,23 @@ pub fn build_router_with_mcp(state: AppState, mcp_config: crate::mcp::McpConfig)
         .route(
             "/contributor/{id}/delete-modal",
             axum::routing::get(contributors::delete_modal),
+        )
+        // Story 23-4 (#591): merge a duplicate, administrators only.
+        .route(
+            "/contributor/{id}/merge",
+            axum::routing::get(contributor_merge::merge_page).post(contributor_merge::merge_submit),
+        )
+        .route(
+            "/contributor/{id}/merge/search",
+            axum::routing::get(contributor_merge::merge_search),
+        )
+        .route(
+            "/contributor/{id}/merge/modal",
+            axum::routing::get(contributor_merge::merge_modal),
+        )
+        .route(
+            "/contributor/{id}/remembered-names/forget",
+            axum::routing::post(contributor_merge::forget_name),
         )
         .route(
             "/volume/{id}",

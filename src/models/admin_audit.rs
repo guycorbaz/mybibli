@@ -21,6 +21,29 @@ pub struct AdminAuditEntry {
 pub struct AdminAuditModel;
 
 impl AdminAuditModel {
+    /// Write one row on the given connection (story 23-4: inside the
+    /// transaction it records); returns its id.
+    pub async fn insert_in(
+        conn: &mut sqlx::MySqlConnection,
+        user_id: u64,
+        action: &str,
+        entity_type: Option<&str>,
+        entity_id: Option<u64>,
+        details: Option<serde_json::Value>,
+    ) -> Result<u64, AppError> {
+        let result = sqlx::query(
+            "INSERT INTO admin_audit (user_id, action, entity_type, entity_id, details) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(user_id as i64)
+        .bind(action)
+        .bind(entity_type)
+        .bind(entity_id.map(|id| id as i64))
+        .bind(details)
+        .execute(&mut *conn)
+        .await?;
+        Ok(result.last_insert_id())
+    }
+
     /// Create an admin audit record (append-only).
     ///
     /// The returned `timestamp` is the actual DB-assigned value (read back via
@@ -47,19 +70,7 @@ impl AdminAuditModel {
         // for `LAST_INSERT_ID()`-like session state, and avoids a
         // gratuitous round-trip through pool acquisition for the SELECT.
         let mut conn = pool.acquire().await?;
-
-        let result = sqlx::query(
-            "INSERT INTO admin_audit (user_id, action, entity_type, entity_id, details) VALUES (?, ?, ?, ?, ?)"
-        )
-        .bind(user_id as i64)
-        .bind(action)
-        .bind(entity_type)
-        .bind(entity_id.map(|id| id as i64))
-        .bind(details.clone())
-        .execute(&mut *conn)
-        .await?;
-
-        let id = result.last_insert_id();
+        let id = Self::insert_in(&mut conn, user_id, action, entity_type, entity_id, details.clone()).await?;
 
         // Issue #80: read back the DB-assigned timestamp so the in-memory
         // struct matches the persisted row exactly — but DON'T propagate a

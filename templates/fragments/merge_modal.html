@@ -1,0 +1,19 @@
+{# Story 23-4 (#591) — merge confirmation (UX-DR8 macro, Pattern A in
+   #modal-slot). `inner_form_html` holds the choices as hidden fields, built
+   by the handler. The success replaces `#merge-panel` and closes the dialog;
+   a refusal (409) lands in its error region. #}
+{% import "components/modal.html" as modal %}
+{% call modal::modal(
+    "delete-forever",
+    title,
+    body_html,
+    confirm_label,
+    cancel_label,
+    action_url,
+    "POST",
+    csrf_token,
+    "#merge-panel",
+    "innerHTML",
+    0,
+    inner_form_html,
+) %}{% endcall %}
