@@ -141,6 +141,22 @@ test.describe("Story 7-3 — language toggle FR/EN", () => {
     await resetLibrarianPreferenceToFr(page);
   });
 
+  // #816 — German and Italian were kept in the browser's cookie only.
+  for (const lang of ["de", "it"] as const) {
+    test(`a user's choice of ${lang} comes back at the next login`, async ({ page }) => {
+      await loginAs(page, "librarian");
+      await page.locator("#lang-select").selectOption(lang);
+      await expect(page.locator("html")).toHaveAttribute("lang", lang);
+
+      await logout(page);
+      await loginAs(page, "librarian");
+      await page.goto("/catalog");
+      await expect(page.locator("html")).toHaveAttribute("lang", lang);
+
+      await resetLibrarianPreferenceToFr(page);
+    });
+  }
+
   test("toggle preserves current path and query string", async ({ page }) => {
     await page.context().clearCookies();
 

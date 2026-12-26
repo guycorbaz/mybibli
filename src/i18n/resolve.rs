@@ -48,22 +48,23 @@ pub fn resolve_locale(
     normalize_exact(Some(default)).unwrap_or("fr")
 }
 
-/// Accept ONLY exactly `"fr"`, `"en"`, `"de"`, or `"it"` (case-insensitive,
-/// trimmed). `"fr-CA"`, `"en_US"`, `"de-AT"`, etc. are rejected here — those
-/// go through `parse_accept_language` which handles prefixes + q-values.
+/// The interface languages, one per `locales/*.yml` file. The one list every
+/// check of a language code goes through (#816); `users.preferred_language`
+/// is an ENUM of the same codes.
+pub const SUPPORTED_LOCALES: [&str; 4] = ["fr", "en", "de", "it"];
+
+/// The supported locale `v` names exactly (case-insensitive, trimmed).
+/// `"fr-CA"`, `"en_US"`, `"de-AT"`, etc. are rejected here — those go through
+/// `parse_accept_language`, which handles prefixes + q-values.
+pub fn supported_locale(v: &str) -> Option<&'static str> {
+    let code = v.trim();
+    SUPPORTED_LOCALES
+        .into_iter()
+        .find(|locale| code.eq_ignore_ascii_case(locale))
+}
+
 fn normalize_exact(v: Option<&str>) -> Option<&'static str> {
-    let s = v?.trim();
-    if s.eq_ignore_ascii_case("fr") {
-        Some("fr")
-    } else if s.eq_ignore_ascii_case("en") {
-        Some("en")
-    } else if s.eq_ignore_ascii_case("de") {
-        Some("de")
-    } else if s.eq_ignore_ascii_case("it") {
-        Some("it")
-    } else {
-        None
-    }
+    v.and_then(supported_locale)
 }
 
 /// Parse an HTTP `Accept-Language` value and return the highest-ranked

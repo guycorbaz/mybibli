@@ -206,10 +206,10 @@ pub async fn login(
     // Story 7-3 AC 5, 15 — cookie-sync on login: if the user has a stored
     // preferred_language, emit a `lang` cookie alongside the session cookie so
     // the next request already renders in the user's language without another
-    // DB lookup. Reject anything that is not exactly `fr` / `en`.
+    // DB lookup. Any supported language (#816).
     let jar = jar.add(session_cookie);
-    let jar = match preferred_language.as_deref() {
-        Some(lang) if lang == "fr" || lang == "en" => {
+    let jar = match preferred_language.as_deref().and_then(crate::i18n::supported_locale) {
+        Some(lang) => {
             let lang_cookie = Cookie::build(("lang", lang.to_string()))
                 .path("/")
                 .same_site(SameSite::Lax)
@@ -219,7 +219,7 @@ pub async fn login(
                 .build();
             jar.add(lang_cookie)
         }
-        _ => jar,
+        None => jar,
     };
 
     Ok((jar, Redirect::to(&redirect_target).into_response()))
@@ -254,10 +254,8 @@ pub struct LanguageForm {
 
 /// `POST /language` — toggle UI language durably.
 ///
-/// - Validates `lang` ∈ `{fr, en, de, it}` — anything else falls through
-///   silently (no cookie write, 303 to `next`). DE + IT added in v1.7.0
-///   (CR #275 / #276); translation YAML files for those locales ship in
-///   subsequent v1.7.x patches.
+/// - Validates `lang` against `i18n::SUPPORTED_LOCALES` — anything else falls
+///   through silently (no cookie write, 303 to `next`).
 /// - Validates `next` via `is_safe_next`; falls back to `/` otherwise.
 /// - Writes `lang=` cookie (Path=/, SameSite=Lax, Max-Age=1y, not HttpOnly so
 ///   JS can read it if a future feature needs the active locale).
@@ -284,18 +282,9 @@ pub async fn change_language(
         "/".to_string()
     };
 
-    let requested: &str = match form.lang.as_str() {
-        "fr" => "fr",
-        "en" => "en",
-        "de" => "de",
-        "it" => "it",
+    let Some(requested) = crate::i18n::supported_locale(&form.lang) else {
         // Bogus value — 303 with no cookie write.
-        _ => {
-            return (
-                jar,
-                Redirect::to(&redirect_target).into_response(),
-            );
-        }
+        return (jar, Redirect::to(&redirect_target).into_response());
     };
 
     // Always write/refresh the cookie on a valid click — this heals a stale
@@ -754,6 +743,69 @@ mod language_tests {
         assert_eq!(res.status(), StatusCode::SEE_OTHER);
         let cookie = find_cookie(&res, "lang").expect("cookie set even on conflict path");
         assert!(cookie.contains("lang=en"));
+    }
+
+    /// #816 — each supported language chosen while signed in is stored, and
+    /// the next login from a blank browser brings it back.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn every_supported_language_is_stored_and_restored_at_login(pool: crate::db::DbPool) {
+        let username = "lang_every";
+        let token = "LANGEVERYSTORED0123456789ABCDEF0123456789AB";
+        let user_id = seed_user_and_session(&pool, username, token).await;
+        let state = crate::test_state(pool.clone());
+        let login_app = axum::Router::new()
+            .route("/login", axum::routing::post(login))
+            .layer(axum::middleware::from_fn_with_state(
+                state.clone(),
+                crate::middleware::locale::locale_resolve_middleware,
+            ))
+            .with_state(state);
+
+        // French last: the request locale of this session follows the stored
+        // choice, so each step is a real change.
+        for lang in ["de", "it", "en", "fr"] {
+            assert!(crate::i18n::SUPPORTED_LOCALES.contains(&lang));
+            let req = Request::post("/language")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .header("cookie", format!("session={token}"))
+                .body(Body::from(format!("lang={lang}&next=/catalog")))
+                .unwrap();
+            let res = build_app(pool.clone()).oneshot(req).await.unwrap();
+            assert_eq!(res.status(), StatusCode::SEE_OTHER);
+            let stored: Option<String> =
+                sqlx::query_scalar("SELECT preferred_language FROM users WHERE id = ?")
+                    .bind(user_id)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(stored.as_deref(), Some(lang), "{lang} is stored");
+
+            let req = Request::post("/login")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .body(Body::from(format!(
+                    "username={username}&password=librarian&next=/catalog"
+                )))
+                .unwrap();
+            let res = login_app.clone().oneshot(req).await.unwrap();
+            assert_eq!(res.status(), StatusCode::SEE_OTHER);
+            let cookie = find_cookie(&res, "lang").expect("login sets the lang cookie");
+            assert!(cookie.contains(&format!("lang={lang}")), "{cookie}");
+        }
+    }
+
+    /// The column accepts exactly the supported languages.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn preferred_language_column_lists_the_supported_locales(pool: crate::db::DbPool) {
+        let column: String = sqlx::query_scalar(
+            "SELECT CAST(COLUMN_TYPE AS CHAR) FROM information_schema.COLUMNS \
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' \
+             AND COLUMN_NAME = 'preferred_language'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let expected = crate::i18n::SUPPORTED_LOCALES.map(|l| format!("'{l}'")).join(",");
+        assert_eq!(column, format!("enum({expected})"));
     }
 
     #[sqlx::test(migrations = "./migrations")]

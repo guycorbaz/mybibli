@@ -257,7 +257,7 @@ pub fn validate_overdue_threshold(days: i32, loc: &'static str) -> Result<(), Ap
 /// or `"it"` — anything else (including the empty string) is `BadRequest`.
 /// CR #275 / #276 (v1.7.0) added DE + IT to the original FR/EN set.
 pub fn validate_default_language(value: &str, loc: &'static str) -> Result<(), AppError> {
-    if matches!(value, "fr" | "en" | "de" | "it") {
+    if crate::i18n::SUPPORTED_LOCALES.contains(&value) {
         Ok(())
     } else {
         Err(AppError::BadRequest(
