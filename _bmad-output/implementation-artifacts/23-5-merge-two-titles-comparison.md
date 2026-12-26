@@ -25,3 +25,9 @@ As in `epics.md`, story 23.5, and:
 
 - `services/title_merge.rs` (rules, comparison), `routes/title_merge.rs`; shared with the contributors' page: `routes/merge_view.rs`, `templates/components/merge_{search,columns,field_row}.html`.
 - No lock, no write: no interleavings here. 23.6 lists them and checks the rules again under its locks.
+
+## Senior Developer Review (AI)
+
+### Pass 1 — 2026-12-26
+
+No High, no Medium. Five Lows, all fixed: the detected tome number is shown; a title column missing from the comparison no longer compiles, and a test expects every field; each cover has its own title's name; the labels heading has no colon; the E2E spec waits for the metadata before editing.

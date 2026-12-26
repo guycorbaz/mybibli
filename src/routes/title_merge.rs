@@ -22,7 +22,7 @@ use crate::models::contributor::TitleContributorModel;
 use crate::models::title::TitleModel;
 use crate::models::volume_move::{self, MoveCandidate};
 use crate::routes::contributor_merge::{MergePageQuery, SearchQuery};
-use crate::routes::merge_view::{FieldView, MergeSearch};
+use crate::routes::merge_view::{FieldView, ImageAlts, MergeSearch};
 use crate::routes::volume_move::{bounded_query, candidate_display};
 use crate::services::title_id_search::parse_title_id;
 use crate::services::title_merge::{self, Comparison, MovingVolume, Record, Refusal};
@@ -83,7 +83,12 @@ fn people(list: &[TitleContributorModel]) -> String {
     list.iter().map(|c| format!("{} ({})", c.contributor_name, c.role_name)).collect::<Vec<_>>().join("\n")
 }
 
+/// The places in series, else the detected tome number (a hint: 23.6 leaves
+/// the kept title's as it is).
 fn places(record: &Record, loc: &str) -> String {
+    if let Some(n) = record.detected_tome {
+        return crate::services::tome::detected_label(n, loc);
+    }
     record
         .series
         .iter()
@@ -92,48 +97,70 @@ fn places(record: &Record, loc: &str) -> String {
         .join("\n")
 }
 
-/// The text fields in the order of the edit form: the form's name, the
-/// label's key, the value.
+/// The text fields, the main ones first: the form's name, the label's key, the
+/// value. The title is taken apart without `..`: a column added later does not
+/// compile until the comparison shows it.
 fn values(r: &Record, loc: &str) -> Vec<(&'static str, &'static str, String)> {
     let text = |v: &Option<String>| v.clone().unwrap_or_default();
-    let number = |v: Option<i32>| v.map(|n| n.to_string()).unwrap_or_default();
-    let m: &TitleModel = &r.title;
+    let number = |v: &Option<i32>| v.map(|n| n.to_string()).unwrap_or_default();
+    let TitleModel {
+        title,
+        original_title,
+        subtitle,
+        statement_of_responsibility,
+        description,
+        general_note,
+        language,
+        media_type,
+        publication_date,
+        publisher,
+        edition_statement,
+        collection_title,
+        collection_number,
+        isbn,
+        issn,
+        upc,
+        dewey_code,
+        page_count,
+        track_count,
+        total_duration,
+        age_rating,
+        issue_number,
+        // Shown apart: the cover is an image, the genre has a name.
+        cover_image_url: _,
+        genre_id: _,
+        // Not values of the book.
+        id: _,
+        manually_edited_fields: _,
+        version: _,
+    } = &r.title;
+    let published = publication_date.map(|d| crate::utils::format_date_localized(d, loc)).unwrap_or_default();
+    // One field: a number means nothing without its collection.
+    let collection = format!("{} {}", text(collection_title), text(collection_number)).trim().to_string();
+    let responsibility = text(statement_of_responsibility);
     vec![
-        ("title", "metadata.field.title", m.title.clone()),
-        ("subtitle", "metadata.field.subtitle", text(&m.subtitle)),
-        ("original_title", "metadata.field.original_title", text(&m.original_title)),
-        (
-            "statement_of_responsibility",
-            "metadata.field.statement_of_responsibility",
-            text(&m.statement_of_responsibility),
-        ),
-        ("media_type", "title.form.media_type", media_label(&m.media_type, loc)),
+        ("title", "metadata.field.title", title.clone()),
+        ("subtitle", "metadata.field.subtitle", text(subtitle)),
+        ("original_title", "metadata.field.original_title", text(original_title)),
+        ("statement_of_responsibility", "metadata.field.statement_of_responsibility", responsibility),
+        ("media_type", "title.form.media_type", media_label(media_type, loc)),
         ("genre", "metadata.field.genre", r.genre_name.clone()),
-        ("language", "metadata.field.language", m.language.clone()),
-        ("isbn", "metadata.field.isbn", text(&m.isbn)),
-        ("issn", "metadata.field.issn", text(&m.issn)),
-        ("upc", "metadata.field.upc", text(&m.upc)),
-        ("publisher", "metadata.field.publisher", text(&m.publisher)),
-        (
-            "publication_date",
-            "metadata.field.publication_date",
-            m.publication_date.map(|d| crate::utils::format_date_localized(d, loc)).unwrap_or_default(),
-        ),
-        ("edition_statement", "metadata.field.edition_statement", text(&m.edition_statement)),
-        // One field: a number means nothing without its collection.
-        (
-            "collection",
-            "metadata.field.collection",
-            format!("{} {}", text(&m.collection_title), text(&m.collection_number)).trim().to_string(),
-        ),
-        ("dewey_code", "metadata.field.dewey_code", text(&m.dewey_code)),
-        ("page_count", "metadata.field.page_count", number(m.page_count)),
-        ("track_count", "metadata.field.track_count", number(m.track_count)),
-        ("total_duration", "metadata.field.total_duration", number(m.total_duration)),
-        ("age_rating", "metadata.field.age_rating", text(&m.age_rating)),
-        ("issue_number", "metadata.field.issue_number", number(m.issue_number)),
-        ("description", "metadata.field.description", text(&m.description)),
-        ("general_note", "metadata.field.general_note", text(&m.general_note)),
+        ("language", "metadata.field.language", language.clone()),
+        ("isbn", "metadata.field.isbn", text(isbn)),
+        ("issn", "metadata.field.issn", text(issn)),
+        ("upc", "metadata.field.upc", text(upc)),
+        ("publisher", "metadata.field.publisher", text(publisher)),
+        ("publication_date", "metadata.field.publication_date", published),
+        ("edition_statement", "metadata.field.edition_statement", text(edition_statement)),
+        ("collection", "metadata.field.collection", collection),
+        ("dewey_code", "metadata.field.dewey_code", text(dewey_code)),
+        ("page_count", "metadata.field.page_count", number(page_count)),
+        ("track_count", "metadata.field.track_count", number(track_count)),
+        ("total_duration", "metadata.field.total_duration", number(total_duration)),
+        ("age_rating", "metadata.field.age_rating", text(age_rating)),
+        ("issue_number", "metadata.field.issue_number", number(issue_number)),
+        ("description", "metadata.field.description", text(description)),
+        ("general_note", "metadata.field.general_note", text(general_note)),
     ]
 }
 
@@ -157,7 +184,10 @@ fn field_views(c: &Comparison, loc: &str) -> Vec<FieldView> {
     let address = |r: &Record| r.title.cover_image_url.clone().unwrap_or_default();
     let mut cover =
         FieldView::text("cover", t("proposals.kind_cover", loc), &address(&c.kept), &address(&c.duplicate));
-    cover.image_alt = Some(crate::utils::cover_alt(loc, &c.kept.title.title));
+    cover.image_alts = Some(ImageAlts {
+        kept: crate::utils::cover_alt(loc, &c.kept.title.title),
+        duplicate: crate::utils::cover_alt(loc, &c.duplicate.title.title),
+    });
     fields.push(cover);
 
     // Shown only: the kept title's own places stay, others move (D11).
@@ -198,7 +228,7 @@ fn compare_view(c: &Comparison, loc: &str) -> CompareView {
                 heading: t("nav.series", loc),
                 lines: c.series.iter().map(|s| format!("{} · {}", s.series_name, s.tome_label(loc))).collect(),
             },
-            MovingGroup { id: "labels", heading: t("labels.heading", loc), lines: c.labels.clone() },
+            MovingGroup { id: "labels", heading: t("labels.page_heading", loc), lines: c.labels.clone() },
         ];
         moving.retain(|g| !g.lines.is_empty());
     }
@@ -272,4 +302,50 @@ pub async fn merge_search(
         None => volume_move::search_candidates(&state.pool, q, id).await?,
     };
     Ok(Json(found.iter().map(|c| serde_json::json!({"id": c.id, "name": option_name(c)})).collect()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two records that differ everywhere: every field is a line with a
+    /// choice, each cover has its own title's name, the hint is shown.
+    #[test]
+    fn every_field_that_differs_is_a_choice() {
+        let record = |n: i32| {
+            let s = format!("v{n}");
+            let title: TitleModel = serde_json::from_value(serde_json::json!({
+                "id": n, "version": 1, "genre_id": n, "title": s, "language": s,
+                "media_type": if n == 1 { "book" } else { "bd" }, "original_title": s, "subtitle": s,
+                "statement_of_responsibility": s, "description": s, "general_note": s, "publisher": s,
+                "publication_date": format!("200{n}-01-01"), "edition_statement": s, "collection_title": s,
+                "collection_number": s, "isbn": s, "issn": s, "upc": s, "cover_image_url": s,
+                "dewey_code": s, "page_count": n, "track_count": n, "total_duration": n, "age_rating": s,
+                "issue_number": n
+            }))
+            .unwrap();
+            Record { title, genre_name: s, contributors: vec![], series: vec![], detected_tome: Some(n) }
+        };
+        let c = Comparison {
+            kept: record(1),
+            duplicate: record(2),
+            refusal: None,
+            volumes: vec![],
+            series: vec![],
+            labels: vec![],
+        };
+        let fields = field_views(&c, "en");
+        // 22 text fields, the cover, the series.
+        assert_eq!(fields.len(), 24);
+        for f in &fields {
+            assert!(!f.kept.is_empty() && f.kept != f.duplicate, "{}", f.field);
+            assert_eq!(f.choice, f.field != "series", "{}", f.field);
+            assert!(!f.label.contains('.'), "{}", f.label);
+        }
+        let of = |name: &str| fields.iter().find(|f| f.field == name).unwrap();
+        assert_eq!(of("collection").kept, "v1 v1");
+        assert_eq!(of("series").duplicate, "Volume 2 (detected)");
+        let alts = of("cover").image_alts.as_ref().unwrap();
+        assert_eq!((alts.kept.as_str(), alts.duplicate.as_str()), ("Cover of v1", "Cover of v2"));
+    }
 }

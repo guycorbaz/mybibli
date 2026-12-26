@@ -41,8 +41,12 @@ test("an administrator compares two titles before a merge", async ({ page }) => 
   await expect(page.locator("#merge-refused")).toContainText(/different editions|éditions différentes/);
   await expect(page.locator("#merge-form input[type=radio]")).toHaveCount(0);
 
-  // Without its ISBN, the second record is a duplicate.
-  await page.goto(`/title/${duplicate}`);
+  // Without its ISBN, the second record is a duplicate. Its metadata first: a
+  // fetch ending while the form is open would refuse the save.
+  await expect(async () => {
+    await page.goto(`/title/${duplicate}`);
+    await expect(page.locator("#title-metadata h1")).toContainText("Test Title", { timeout: 500 });
+  }).toPass({ timeout: 15000 });
   await page.locator(`button[hx-get="/title/${duplicate}/edit"]`).click();
   await expectHtmxProcessed(page.locator("#edit-title-submit"));
   await page.locator("#edit-isbn").fill("");

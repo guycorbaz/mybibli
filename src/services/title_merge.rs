@@ -14,6 +14,7 @@ use crate::models::loan::LoanModel;
 use crate::models::media_type::MediaType;
 use crate::models::series::{TitleSeriesAssignment, TitleSeriesModel};
 use crate::models::title::TitleModel;
+use crate::models::title_tome::TitleTomeModel;
 use crate::models::volume::VolumeModel;
 
 /// Why two titles are never merged.
@@ -64,6 +65,8 @@ pub struct Record {
     pub genre_name: String,
     pub contributors: Vec<TitleContributorModel>,
     pub series: Vec<TitleSeriesAssignment>,
+    /// The tome number found in a source's title, while in no series: a hint.
+    pub detected_tome: Option<i32>,
 }
 
 impl Record {
@@ -71,10 +74,14 @@ impl Record {
         let Some(title) = TitleModel::find_by_id(pool, id).await? else {
             return Ok(None);
         };
+        let series = TitleSeriesModel::find_by_title(pool, id).await?;
+        let detected_tome =
+            if series.is_empty() { TitleTomeModel::detected_tome(pool, id).await? } else { None };
         Ok(Some(Record {
             genre_name: GenreModel::find_name_by_id(pool, title.genre_id).await?,
             contributors: TitleContributorModel::find_by_title(pool, id).await?,
-            series: TitleSeriesModel::find_by_title(pool, id).await?,
+            series,
+            detected_tome,
             title,
         }))
     }

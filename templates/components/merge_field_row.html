@@ -8,7 +8,7 @@
             <input type="radio" id="merge-{{ f.field }}-kept" name="{{ f.field }}" value="kept" class="mt-1"
                    aria-labelledby="merge-{{ f.field }}-kept-value merge-row-{{ f.field }} merge-col-kept"
                    {% if !f.duplicate_preselected %}checked{% endif %}>
-            <span id="merge-{{ f.field }}-kept-value" class="min-w-0 break-words whitespace-pre-line">{% if f.kept.is_empty() %}{{ c.empty_value }}{% else if let Some(alt) = f.image_alt %}<img src="{{ f.kept }}" alt="{{ alt }}" class="w-24 rounded-md" loading="lazy">{% else %}{{ f.kept }}{% endif %}</span>
+            <span id="merge-{{ f.field }}-kept-value" class="min-w-0 break-words whitespace-pre-line">{% if f.kept.is_empty() %}{{ c.empty_value }}{% else if let Some(alts) = f.image_alts %}<img src="{{ f.kept }}" alt="{{ alts.kept }}" class="w-24 rounded-md" loading="lazy">{% else %}{{ f.kept }}{% endif %}</span>
         </label>
     </td>
     <td class="py-3">
@@ -16,12 +16,12 @@
             <input type="radio" id="merge-{{ f.field }}-duplicate" name="{{ f.field }}" value="duplicate" class="mt-1"
                    aria-labelledby="merge-{{ f.field }}-duplicate-value merge-row-{{ f.field }} merge-col-duplicate"
                    {% if f.duplicate_preselected %}checked{% endif %}>
-            <span id="merge-{{ f.field }}-duplicate-value" class="min-w-0 break-words whitespace-pre-line">{% if f.duplicate.is_empty() %}{{ c.empty_value }}{% else if let Some(alt) = f.image_alt %}<img src="{{ f.duplicate }}" alt="{{ alt }}" class="w-24 rounded-md" loading="lazy">{% else %}{{ f.duplicate }}{% endif %}</span>
+            <span id="merge-{{ f.field }}-duplicate-value" class="min-w-0 break-words whitespace-pre-line">{% if f.duplicate.is_empty() %}{{ c.empty_value }}{% else if let Some(alts) = f.image_alts %}<img src="{{ f.duplicate }}" alt="{{ alts.duplicate }}" class="w-24 rounded-md" loading="lazy">{% else %}{{ f.duplicate }}{% endif %}</span>
         </label>
     </td>
     {% else %}
-    <td class="py-3 pr-4 break-words whitespace-pre-line">{% if f.kept.is_empty() %}{{ c.empty_value }}{% else if let Some(alt) = f.image_alt %}<img src="{{ f.kept }}" alt="{{ alt }}" class="w-24 rounded-md" loading="lazy">{% else %}{{ f.kept }}{% endif %}</td>
-    <td class="py-3 break-words whitespace-pre-line">{% if f.duplicate.is_empty() %}{{ c.empty_value }}{% else if let Some(alt) = f.image_alt %}<img src="{{ f.duplicate }}" alt="{{ alt }}" class="w-24 rounded-md" loading="lazy">{% else %}{{ f.duplicate }}{% endif %}</td>
+    <td class="py-3 pr-4 break-words whitespace-pre-line">{% if f.kept.is_empty() %}{{ c.empty_value }}{% else if let Some(alts) = f.image_alts %}<img src="{{ f.kept }}" alt="{{ alts.kept }}" class="w-24 rounded-md" loading="lazy">{% else %}{{ f.kept }}{% endif %}</td>
+    <td class="py-3 break-words whitespace-pre-line">{% if f.duplicate.is_empty() %}{{ c.empty_value }}{% else if let Some(alts) = f.image_alts %}<img src="{{ f.duplicate }}" alt="{{ alts.duplicate }}" class="w-24 rounded-md" loading="lazy">{% else %}{{ f.duplicate }}{% endif %}</td>
     {% endif %}
 </tr>
 {% if let Some(both) = f.both %}

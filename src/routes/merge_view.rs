@@ -12,6 +12,12 @@ pub struct MergeSearch {
     pub continue_label: String,
 }
 
+/// The alternative text of each side's image.
+pub struct ImageAlts {
+    pub kept: String,
+    pub duplicate: String,
+}
+
 /// One line of the comparison (`components/merge_field_row.html`).
 pub struct FieldView {
     /// The form's field, `name` for instance.
@@ -22,8 +28,8 @@ pub struct FieldView {
     /// The values differ: a choice is offered (D20).
     pub choice: bool,
     pub duplicate_preselected: bool,
-    /// The values are addresses of images with this alternative text.
-    pub image_alt: Option<String>,
+    /// The values are addresses of images: their alternative texts.
+    pub image_alts: Option<ImageAlts>,
     /// The label of a third choice, both values.
     pub both: Option<String>,
 }
@@ -37,7 +43,7 @@ impl FieldView {
             duplicate: duplicate.to_string(),
             choice: kept != duplicate,
             duplicate_preselected: preselected(kept, duplicate) == Side::Duplicate,
-            image_alt: None,
+            image_alts: None,
             both: None,
         }
     }
