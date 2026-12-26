@@ -1,6 +1,6 @@
 # Story hotfix-816: German and Italian are stored as a user's language
 
-Status: review
+Status: done
 
 GitHub issue: #816 (closes), P2. Outside any epic; ships in v1.31.2.
 

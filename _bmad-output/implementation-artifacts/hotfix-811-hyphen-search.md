@@ -1,6 +1,6 @@
 # Story hotfix-811: a hyphenated word finds its titles and authors
 
-Status: review
+Status: done
 
 GitHub issue: #811 (closes), P2. Outside any epic; ships in v1.31.2.
 

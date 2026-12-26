@@ -1,6 +1,6 @@
 # Story hotfix-815: the setup wizard pre-selects the reader's language
 
-Status: review
+Status: done
 
 GitHub issue: #815 (closes), P1. Outside any epic; ships in patch v1.31.2 with #816 and #811 (decided 2026-12-26).
 

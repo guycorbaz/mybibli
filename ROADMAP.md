@@ -33,7 +33,7 @@ mybibli follows [Semantic Versioning](https://semver.org/) 2.0.
 ## Now
 
 **Current stable: [`v1.31.2`](https://github.com/guycorbaz/mybibli/releases/tag/v1.31.2)**
-(2026-12-27) — a security fix of the setup wizard, and fixes of the search
+(2026-12-26) — a security fix of the setup wizard, and fixes of the search
 and of languages. **One automatic migration, no new variable.** The section below has the detail; every release before it has
 its own section further down, and this is the file that carries them — the
 README carries no version, and the website tells the same story for a
@@ -49,7 +49,7 @@ in the issue tracker.
 
 ## v1.31.2 — setup wizard security, search and languages *(shipped)*
 
-Shipped 2026-12-27. A patch on v1.31.1, outside any epic. **One automatic
+Shipped 2026-12-26. A patch on v1.31.1, outside any epic. **One automatic
 migration, no new variable** — back up, pull the image and recreate the
 container (`docker compose up -d`).
 

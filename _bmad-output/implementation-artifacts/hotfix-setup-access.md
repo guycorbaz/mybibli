@@ -1,6 +1,6 @@
 # Story hotfix-setup-access: an unfinished wizard answers only the administrator
 
-Status: review
+Status: done
 
 Security fix, P1. Private advisory GHSA-h9qw-987m-qwfq (draft until the release); no public issue (`SECURITY.md`). Ships in v1.31.2. **Not pushed before the release is ready.**
 

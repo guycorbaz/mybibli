@@ -1,6 +1,6 @@
 # Story hotfix-812: the language of a title, read from every source under one code
 
-Status: review
+Status: done
 
 GitHub issues: #812 (P3), #817 (P2), #820. Outside any epic; ships in v1.31.2. One story: the three share `metadata::language` and the same provider files.
 
