@@ -1,6 +1,6 @@
 # Story 23.2: Every text in the reader's language (closes #818, #800)
 
-Status: in-progress
+Status: review
 
 ## Story
 
@@ -48,3 +48,7 @@ No High, no Medium.
 
 - [Low] The maintenance answer's dismiss button in the reader's language; `invalid_image` says what to do; German wording of `too_large`; a stale comment; Rust tests of the upload answers (`tests/title_cover_upload.rs`).
 - Found outside the story and fixed here: an accepted upload answered 303, which the browser follows by itself, so the page kept the old cover until a reload → 200 + `HX-Redirect`.
+
+### Local gates — 2026-12-26
+
+clippy clean; Rust 2 157 + 1 169 passed; E2E 562 passed, 2 skipped, 0 flaky.
