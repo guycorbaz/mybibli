@@ -1563,7 +1563,44 @@ fn literal_word_next_to_interpolation_reads_the_shapes() {
 /// every language.
 const LITERAL_TEMPLATE_WORDS: &[&str] = &[
     "mybibli", "ISBN", "ISSN", "UPC", "FR", "EN", "DE", "IT", "OK", "Esc", "Ctrl", "Shift",
+    // A log level and a date notation, typed as they are.
+    "info", "YYYY", "MM", "DD",
 ];
+
+/// Blank what a `{% block …_class %}` or a `{% macro …_class() %}` holds:
+/// CSS classes, not text.
+fn strip_class_bodies(markup: &str) -> String {
+    let mut out = String::with_capacity(markup.len());
+    let mut rest = markup;
+    while let Some(start) = rest.find("_class") {
+        let opening = rest[..start].rfind("{%").map_or("", |s| &rest[s..start]);
+        let end_tag = if opening.contains("macro ") {
+            "endmacro"
+        } else if opening.contains("block ") {
+            "endblock"
+        } else {
+            ""
+        };
+        let body = rest[start..].find("%}").map(|e| start + e + 2);
+        let end = body.and_then(|b| rest[b..].find(end_tag).map(|e| b + e));
+        match (body, end) {
+            (Some(body), Some(end)) if !end_tag.is_empty() && !opening.contains("%}") => {
+                out.push_str(&rest[..body]);
+                // Stop before the `{%-` of the closing tag.
+                let close = rest[body..end].rfind("{%").map_or(end, |c| body + c);
+                out.extend(rest[body..close].chars().map(|c| if c == '\n' { '\n' } else { ' ' }));
+                rest = &rest[close..];
+            }
+            _ => {
+                let next = start + "_class".len();
+                out.push_str(&rest[..next]);
+                rest = &rest[next..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
 
 /// The text between tags, with its line: tags, Askama statements and
 /// interpolations, scripts and styles blanked.
@@ -1625,7 +1662,7 @@ fn no_literal_word_in_template_text() {
         let Ok(raw) = fs::read_to_string(path) else { return };
         let markup = strip_askama_comments(&strip_html_comments(&raw));
         let rel = path.strip_prefix(&root).unwrap_or(path).to_string_lossy().to_string();
-        for (line, word) in template_words(&markup) {
+        for (line, word) in template_words(&strip_class_bodies(&markup)) {
             violations.push(format!("  {rel}:{line}: `{word}`"));
         }
         for (line, value) in named_attribute_values(&markup) {
@@ -1647,5 +1684,11 @@ fn template_words_reads_the_shapes() {
     assert_eq!(words("<p>Label: {{ x }}</p>\n<b>✏️ Edit</b>"), ["Label", "Edit"]);
     assert_eq!(template_words("<p>\n {% if a > b %}\n Back</p>"), [(3, "Back".to_string())]);
     assert!(words(r#"<a href="/x" class="flex">&larr; {{ back }}</a> &times; 12"#).is_empty());
+    let classes = "{%- macro idle_class() -%}\nflex\n{%- endmacro -%}<p>Back</p>\n\
+                   {% block body_class %}flex{% endblock %}{% block content %}Edit{% endblock %}";
+    assert_eq!(
+        template_words(&strip_class_bodies(classes)),
+        [(3, "Back".to_string()), (4, "Edit".to_string())]
+    );
     assert!(words("<script>var x = 1;</script><kbd>Ctrl</kbd> ISBN: mybibli").is_empty());
 }
