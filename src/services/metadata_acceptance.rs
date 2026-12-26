@@ -727,7 +727,12 @@ mod tests {
             vec![row(
                 1,
                 7,
-                json!({"line":"field","field":"isbn","proposed":"x"}),
+                json!({"line":"field","field":"issn","proposed":"x"}),
+            )],
+            vec![row(
+                1,
+                7,
+                json!({"line":"field","field":"genre","current":"Roman","proposed":4}),
             )],
             vec![row(1, 7, ok.clone()), row(2, 7, ok.clone())],
             vec![

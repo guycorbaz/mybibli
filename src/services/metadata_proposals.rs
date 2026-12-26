@@ -1280,10 +1280,11 @@ mod tests {
         let msg = MetadataProposalError::Fields {
             errors,
             roles: vec![],
+            genres: vec![],
         }
         .to_string();
         assert!(msg.starts_with("7 fields were refused, nothing was filed:"));
-        assert!(msg.contains("`isbn` cannot be proposed; the fields an agent may propose are title, subtitle, description, publisher, publication_year, dewey_code, contributors"));
+        assert!(msg.contains("`issn` cannot be proposed; the fields an agent may propose are title, subtitle, description, publisher, publication_year, dewey_code, media_type, genre, language, isbn, page_count, contributors"));
     }
 
     #[test]
@@ -1469,6 +1470,7 @@ mod tests {
             publication_date: NaiveDate::from_ymd_opt(1987, 6, 15),
             dewey_code: None,
             contributors: vec![("Jean Dupont".into(), 1, "Auteur".into())],
+            ..CurrentValues::default()
         }
     }
 
@@ -1528,6 +1530,7 @@ mod tests {
                     role: "Illustrateur".into(),
                 },
             ]),
+            ..ProposedFields::default()
         };
         let (items, unchanged) = diff_against(&proposed, &current());
         assert_eq!(unchanged, ["subtitle", "publisher"]);
@@ -1581,7 +1584,8 @@ mod tests {
         assert_eq!(
             E::Fields {
                 errors: vec![],
-                roles: vec![]
+                roles: vec![],
+                genres: vec![]
             }
             .class(),
             RefusalClass::InvalidInput
