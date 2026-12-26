@@ -3,6 +3,7 @@ use futures::stream::StreamExt;
 
 use crate::models::media_type::MediaType;
 
+use super::language::normalize_language;
 use super::provider::{MetadataError, MetadataProvider, MetadataResult};
 
 /// Cap on how many author keys a single book lookup will resolve.
@@ -95,6 +96,22 @@ impl OpenLibraryProvider {
             .await
     }
 
+    /// The edition's first language (#810): `languages: [{"key":
+    /// "/languages/eng"}]`, many records having none. Positive shape: three
+    /// lowercase letters, except the codes that name no language
+    /// (undetermined, several, no linguistic content).
+    fn language_of(json: &serde_json::Value) -> Option<String> {
+        let code = json
+            .get("languages")?
+            .as_array()?
+            .first()?
+            .get("key")?
+            .as_str()?
+            .strip_prefix("/languages/")?;
+        let is_code = code.len() == 3 && code.bytes().all(|b| b.is_ascii_lowercase());
+        (is_code && !matches!(code, "und" | "mul" | "zxx")).then(|| normalize_language(code))
+    }
+
     /// Parse Open Library book JSON response into MetadataResult.
     /// Author keys are NOT resolved here (requires async HTTP calls).
     pub fn parse_response(json: &serde_json::Value) -> Option<ParsedBook> {
@@ -150,6 +167,7 @@ impl OpenLibraryProvider {
 
         Some(ParsedBook {
             title,
+            language: Self::language_of(json),
             subtitle: json
                 .get("subtitle")
                 .and_then(|v| v.as_str())
@@ -167,6 +185,7 @@ impl OpenLibraryProvider {
 /// Intermediate parsed result before author resolution.
 pub struct ParsedBook {
     pub title: Option<String>,
+    pub language: Option<String>,
     pub subtitle: Option<String>,
     pub description: Option<String>,
     pub author_keys: Vec<String>,
@@ -234,7 +253,7 @@ impl MetadataProvider for OpenLibraryProvider {
             publisher: parsed.publisher,
             publication_date: parsed.publication_date,
             cover_url: parsed.cover_url,
-            language: None, // Open Library book endpoint doesn't include language
+            language: parsed.language,
             page_count: parsed.page_count,
             ..MetadataResult::default()
         }))
@@ -307,6 +326,32 @@ mod tests {
             parsed.description.as_deref(),
             Some("A simple string description.")
         );
+    }
+
+    /// #810 — the record's language was ignored, so every title kept the
+    /// language it was created with.
+    #[test]
+    fn the_language_is_read_from_the_record() {
+        let language = |languages: serde_json::Value| {
+            OpenLibraryProvider::parse_response(
+                &serde_json::json!({ "title": "T", "languages": languages }),
+            )
+            .unwrap()
+            .language
+        };
+        assert_eq!(language(serde_json::json!([{ "key": "/languages/eng" }])).as_deref(), Some("en"));
+        assert_eq!(language(serde_json::json!([{ "key": "/languages/fre" }])).as_deref(), Some("fr"));
+        assert_eq!(language(serde_json::json!([{ "key": "/languages/dut" }])).as_deref(), Some("dut"));
+        for none in [
+            serde_json::json!([]),
+            serde_json::json!(null),
+            serde_json::json!([{ "key": "/languages/und" }]),
+            serde_json::json!([{ "key": "/languages/mul" }]),
+            serde_json::json!([{ "key": "/authors/OL1A" }]),
+            serde_json::json!(["eng"]),
+        ] {
+            assert_eq!(language(none.clone()), None, "{none}");
+        }
     }
 
     #[test]

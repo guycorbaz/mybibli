@@ -161,6 +161,17 @@ fn map_sort_to_column(sort: &str) -> &str {
     }
 }
 
+/// #810 — titles saved as French with nothing to confirm it: until v1.31.1
+/// `fr` was written whenever the source named no language. The language was
+/// never set by hand, the recorded source is one that answered no language
+/// (or none is recorded), and the ISBN is not from the French-language area
+/// (978-2, 979-10). A list to check by hand: nothing is rewritten from it.
+const FRENCH_TO_CHECK_SQL: &str = "(t.language = 'fr' \
+     AND COALESCE(JSON_CONTAINS(t.manually_edited_fields, '\"language\"'), 0) = 0 \
+     AND (t.metadata_source IS NULL OR t.metadata_source IN \
+          ('', 'open_library', 'comic_vine', 'omdb', 'musicbrainz', 'bdgest')) \
+     AND (t.isbn IS NULL OR (t.isbn NOT LIKE '9782%' AND t.isbn NOT LIKE '97910%')))";
+
 impl TitleModel {
     /// Full-text search across titles with pagination, sorting, and optional genre/state filters.
     #[allow(clippy::too_many_arguments)]
@@ -183,6 +194,8 @@ impl TitleModel {
         // identifier clause: titles WITHOUT an ISBN/ISSN/UPC can never be
         // auto-fetched, so they most need the manual-upload safety net.
         no_cover_only: bool,
+        // #810 — when `true`, restrict to [`FRENCH_TO_CHECK_SQL`].
+        french_to_check_only: bool,
         // Story 11-7 — exact media type (`book`, `bd`, …); bound, never
         // interpolated. Callers validate the value against `MediaType`.
         media_type: Option<&str>,
@@ -269,6 +282,10 @@ impl TitleModel {
             // CR #355 — title with no cover image (NULL or empty string).
             // No bind value: self-contained predicate on the titles table.
             conditions.push("(t.cover_image_url IS NULL OR t.cover_image_url = '')".to_string());
+        }
+
+        if french_to_check_only {
+            conditions.push(FRENCH_TO_CHECK_SQL.to_string());
         }
 
         if added_since.is_some() {

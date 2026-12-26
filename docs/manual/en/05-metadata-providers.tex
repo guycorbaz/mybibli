@@ -184,6 +184,27 @@ without cover} filter on the home page (Librarian and above), or
 follow the \emph{Review titles without a cover} link shown on the
 Admin page's Health tab after a bulk cover re-fetch.
 
+\section{The language of a title}\label{sec:title-language}
+\index{language!of a title}
+
+A new title takes the language its source gives. When the source gives
+none, it takes the \emph{Default language} set in Admin
+\texttt{→} System; the new title form is filled in with that language too.
+
+Up to version 1.31.0, a title whose source gave no language was saved as
+French (\texttt{fr}), whatever the default language. mybibli cannot tell
+these titles from real French ones, so it changes none of them. The
+\emph{French to check} filter on the home page (Librarian and above) lists
+them for you: open a title, press \emph{Edit metadata} and correct its
+language; it then leaves the list.
+
+The list holds the titles in French whose language was never changed by
+hand, whose source gave no language (Open Library, Comic Vine, OMDb,
+MusicBrainz, BDGest, or no recorded source), and whose ISBN is not from the
+French-language area (978-2 and 979-10). It can therefore hold real French
+titles: leave them as they are, they stay in the list. A foreign book with
+an ISBN in 978-2 or 979-10 is not listed.
+
 \section{API keys}
 
 Three providers require an API key:

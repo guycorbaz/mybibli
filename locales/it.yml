@@ -154,6 +154,7 @@ home:
     uncategorized: "Senza categoria"
     no_volumes: "Titoli senza esemplari"
     no_cover: "Titoli senza copertina"
+    french_to_check: "Francese da verificare"
   genre_filter_no_longer_exists: "Questo genere non esiste più — vengono mostrati tutti i titoli."
 catalog:
   title: Catalogo
@@ -1232,7 +1233,7 @@ admin:
     provider_key_not_set: "Non impostata"
     provider_key_clear_label: "Cancella questa chiave al salvataggio"
     default_language_label: "Lingua predefinita"
-    default_language_help: "Usata per i nuovi visitatori anonimi senza cookie e senza Accept-Language corrispondente."
+    default_language_help: "Usata per i nuovi visitatori anonimi senza cookie e senza Accept-Language corrispondente, e come lingua dei nuovi titoli quando né la fonte né il modulo ne indicano una."
     btn_save_loans: "Salva impostazioni prestiti"
     btn_save_providers: "Salva chiavi fornitori"
     btn_save_language: "Salva impostazioni lingua"

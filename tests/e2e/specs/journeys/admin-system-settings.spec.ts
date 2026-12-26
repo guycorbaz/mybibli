@@ -17,12 +17,45 @@
  *
  * Per-test unique slugs to avoid collisions across parallel/retried runs.
  */
-import { test, expect } from "@playwright/test";
+import { test, expect, Page } from "@playwright/test";
 import { loginAs, logout } from "../../helpers/auth";
+import { titleIdByName } from "../../helpers/catalog";
+import { expectHtmxProcessed } from "../../helpers/htmx";
 import { restoreUserLanguage } from "../../helpers/language";
 
 function uniqueSlug(prefix: string): string {
   return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+}
+
+async function saveDefaultLanguage(page: Page, language: "en" | "fr"): Promise<void> {
+  await page.goto("/admin?tab=system");
+  const form = page.locator("form#admin-system-language-form");
+  await form.locator(`input[name="default_language"][value="${language}"]`).check();
+  await form.locator('button[type="submit"]').click();
+  await expect(
+    page
+      .locator("#feedback-list")
+      .getByText(/Default language saved|Langue par défaut enregistrée/i),
+  ).toBeVisible({ timeout: 10000 });
+}
+
+/** Scans `isbn`, waits for its record, and returns the title's language. */
+async function languageOfScan(page: Page, isbn: string, name: string): Promise<string> {
+  await page.goto("/catalog");
+  await page.locator("#scan-field").fill(isbn);
+  await page.locator("#scan-field").press("Enter");
+  let id: string | null = null;
+  await expect
+    .poll(async () => (id = await titleIdByName(page, name)), { timeout: 20000 })
+    .not.toBeNull();
+  await openEditForm(page, id!);
+  return page.locator("#edit-language").inputValue();
+}
+
+async function openEditForm(page: Page, id: string): Promise<void> {
+  await page.goto(`/title/${id}`);
+  await page.getByRole("button", { name: /Edit metadata|Modifier les métadonnées/i }).click();
+  await expectHtmxProcessed(page.locator("#title-edit-form"));
 }
 
 test.describe("Story 8-5 — Admin System Settings", () => {
@@ -614,5 +647,72 @@ test.describe("Story 8-5 — Admin System Settings", () => {
       maxRedirects: 0,
     });
     expect(resp.status()).toBe(400);
+  });
+
+  // #810 — `fr` was written whatever the default language. In this file
+  // because it changes that instance-wide setting.
+  test("new titles take the source's language, else the default one (#810)", async ({ page }) => {
+    await loginAs(page, "admin");
+    await saveDefaultLanguage(page, "en");
+    try {
+      expect(
+        await languageOfScan(page, "9780449000076", "Language Not In The Record"),
+        "a record without a language: the default one",
+      ).toBe("en");
+
+      await page.goto("/catalog");
+      await page.locator("#new-title-btn").click();
+      await expect(page.locator("#language-field")).toHaveValue("en");
+    } finally {
+      await saveDefaultLanguage(page, "fr");
+    }
+    expect(
+      await languageOfScan(page, "9780449000069", "Language From The Record"),
+      "the record's language wins over the default one",
+    ).toBe("en");
+  });
+
+  test("a title saved as French is listed to check until its language is corrected (#810)", async ({
+    page,
+  }) => {
+    await loginAs(page, "admin");
+    const name = uniqueSlug("SY-French-to-check");
+    await page.goto("/catalog");
+    await page.locator("#new-title-btn").click();
+    const form = page.locator("#title-form-container form");
+    await expectHtmxProcessed(form);
+    await form.locator("#title-field").fill(name);
+    await form.locator("#media-type-field").selectOption("book");
+    await page.waitForSelector("#page-count-field", { timeout: 10000 });
+    await form.locator("#genre-field").selectOption({ index: 1 });
+    await expect(form.locator("#language-field")).toHaveValue("fr");
+    await form.locator('button[type="submit"]').click();
+    await expect(form).not.toBeVisible({ timeout: 10000 });
+    const id = await titleIdByName(page, name);
+    expect(id).not.toBeNull();
+
+    // The chip opens the list; the query narrows it to this title (Rule #23).
+    const chip = page.getByRole("link", { name: /French to check|Français à vérifier/i });
+    await page.goto(`/?q=${encodeURIComponent(name)}`);
+    await chip.click();
+    await page.waitForURL(/[?&]filter=french_to_check/);
+    const row = page.locator(`#browse-results a[href="/title/${id}"]`).first();
+    await expect(row).toBeVisible();
+
+    await openEditForm(page, id!);
+    await page.locator("#edit-language").fill("en");
+    await page.locator("#edit-title-submit").click();
+    await expect(page.locator("#title-edit-form")).toHaveCount(0, { timeout: 10000 });
+
+    await page.goto(`/?q=${encodeURIComponent(name)}&filter=french_to_check`);
+    await expect(
+      page.getByRole("status", { name: /French to check|Français à vérifier/i }),
+    ).toBeVisible();
+    await expect(row).toHaveCount(0);
+  });
+
+  test("the French to check filter is not offered to an anonymous visitor (#810)", async ({ page }) => {
+    await page.goto("/?filter=french_to_check");
+    await expect(page.getByText(/French to check|Français à vérifier/i)).toHaveCount(0);
   });
 });

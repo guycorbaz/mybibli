@@ -150,7 +150,7 @@ async fn browse_added_since_applies_the_rule_and_composes_with_the_genre(pool: D
     let f = fixture(&pool).await;
     let since = Some(days_ago(1));
     let mut ids = result_ids(
-        SearchService::search(&pool, "", None, None, &None, &None, 1, false, false, since)
+        SearchService::search(&pool, "", None, None, &None, &None, 1, false, false, false, since)
             .await
             .unwrap(),
     );
@@ -172,6 +172,7 @@ async fn browse_added_since_applies_the_rule_and_composes_with_the_genre(pool: D
             1,
             false,
             false,
+            false,
             since,
         )
         .await
@@ -180,7 +181,7 @@ async fn browse_added_since_applies_the_rule_and_composes_with_the_genre(pool: D
     assert_eq!(ids, [f.old_with_new_volume]);
     let ids = result_ids(
         SearchService::search(
-            &pool, "Nouveau", None, None, &None, &None, 1, false, false, since,
+            &pool, "Nouveau", None, None, &None, &None, 1, false, false, false, since,
         )
         .await
         .unwrap(),
@@ -199,6 +200,7 @@ async fn browse_added_since_applies_the_rule_and_composes_with_the_genre(pool: D
             1,
             false,
             false,
+            false,
             Some(days_ago(60)),
         )
         .await
@@ -213,7 +215,7 @@ async fn browse_sorts_by_latest_addition_newest_first_by_default(pool: DbPool) {
     let f = fixture(&pool).await;
     let all = Some(days_ago(1000));
     let sort = Some("date_added".to_string());
-    let outcome = SearchService::search(&pool, "", None, None, &sort, &None, 1, false, false, all)
+    let outcome = SearchService::search(&pool, "", None, None, &sort, &None, 1, false, false, false, all)
         .await
         .unwrap();
     let SearchOutcome::Results(list) = outcome else {
@@ -234,7 +236,7 @@ async fn browse_sorts_by_latest_addition_newest_first_by_default(pool: DbPool) {
     assert!(old.last_added_at.unwrap() >= days_ago(1), "{old:?}");
 
     let asc = Some("asc".to_string());
-    let outcome = SearchService::search(&pool, "", None, None, &sort, &asc, 1, false, false, all)
+    let outcome = SearchService::search(&pool, "", None, None, &sort, &asc, 1, false, false, false, all)
         .await
         .unwrap();
     let ids = result_ids(outcome);
@@ -397,6 +399,7 @@ async fn a_title_entered_at_half_past_midnight_in_zurich_is_added_that_day(pool:
                     &None,
                     &None,
                     1,
+                    false,
                     false,
                     false,
                     Some(since),

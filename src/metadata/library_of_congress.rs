@@ -610,7 +610,7 @@ impl LibraryOfCongressProvider {
                     && l.bytes().all(|b| b.is_ascii_alphabetic())
                     && !matches!(l.as_str(), "und" | "zxx" | "mul")
             })
-            .map(|l| normalize_language(&l));
+            .map(|l| crate::metadata::language::normalize_language(&l));
 
         let page_count = decoded(extract_subfield(record, "300", "a"))
             .and_then(|extent| page_count_from_extent(&extent));
@@ -632,21 +632,6 @@ impl LibraryOfCongressProvider {
             dewey_code,
             ..Self::zones_of(record)
         })
-    }
-}
-
-/// Map LoC's language value onto the 2-letter ISO 639-1 code that the rest of
-/// mybibli stores. Falls back to the raw value otherwise so downstream code can
-/// still see it; an unrecognized value is harmless since the title-save form
-/// lets the user override the language.
-fn normalize_language(loc_value: &str) -> String {
-    match loc_value {
-        "english" | "eng" | "en" => "en".to_string(),
-        "french" | "fre" | "fra" | "fr" => "fr".to_string(),
-        "spanish" | "spa" | "esp" | "es" => "es".to_string(),
-        "german" | "ger" | "deu" | "de" => "de".to_string(),
-        "italian" | "ita" | "it" => "it".to_string(),
-        other => other.to_string(),
     }
 }
 
@@ -1026,7 +1011,7 @@ mod tests {
             ("ita", "it"),
             ("jpn", "jpn"),
         ] {
-            assert_eq!(normalize_language(raw), expected, "{raw}");
+            assert_eq!(crate::metadata::language::normalize_language(raw), expected, "{raw}");
         }
     }
 

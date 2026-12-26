@@ -103,6 +103,16 @@ GOOGLE_BOOKS_KNOWN_ISBNS = {
 
 # --- Open Library known ISBNs (for ISBNs NOT in BnF or Google Books) ---
 OPEN_LIBRARY_KNOWN_ISBNS = {
+    # #810 — the record's language, and a record naming none.
+    "9780449000069": {
+        "title": "Language From The Record",
+        "publishers": ["Fallback Press"],
+        "languages": [{"key": "/languages/eng"}],
+    },
+    "9780449000076": {
+        "title": "Language Not In The Record",
+        "publishers": ["Fallback Press"],
+    },
     # #495 — the LoC mock answers this ISBN with a Cloudflare challenge; the
     # chain must move on and land here.
     "9780449000045": {
@@ -307,8 +317,10 @@ class MockMetadataHandler(http.server.BaseHTTPRequestHandler):
         # - 9780449000038 / 9780449000045: catalog-loc-sru.spec.ts (#495) — the
         #   chain must reach the Library of Congress as a primary source.
         # - 9780449000052: same spec, story 22-5 (#504) — the MARC mapping record.
+        # - 9780449000069 / 9780449000076: admin-system-settings.spec.ts (#810) —
+        #   Open Library answers, with and without a language.
         # - 9787268000010: html-description.spec.ts (#578) — Google Books serves it.
-        NO_METADATA_ISBNS = {"9780000000002", "9780000000019", "9780000000026", "9780000000033", "9780134685991", "9780201633610", "9780449000038", "9780449000045", "9780449000052", "9787268000010"}
+        NO_METADATA_ISBNS = {"9780000000002", "9780000000019", "9780000000026", "9780000000033", "9780134685991", "9780201633610", "9780449000038", "9780449000045", "9780449000052", "9780449000069", "9780449000076", "9787268000010"}
 
         if isbn and isbn in BNF_KNOWN_ISBNS:
             body = make_sru_response(BNF_KNOWN_ISBNS[isbn])

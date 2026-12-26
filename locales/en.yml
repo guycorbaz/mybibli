@@ -157,6 +157,7 @@ home:
     uncategorized: "Uncategorized"
     no_volumes: "Titles without volumes"
     no_cover: "Titles without cover"
+    french_to_check: "French to check"
   genre_filter_no_longer_exists: "This genre no longer exists — showing all titles."
 catalog:
   title: Catalog
@@ -1260,7 +1261,7 @@ admin:
     provider_key_not_set: "Not set"
     provider_key_clear_label: "Clear this key on save"
     default_language_label: "Default language"
-    default_language_help: "Used for new anonymous visitors with no cookie and no Accept-Language match."
+    default_language_help: "Used for new anonymous visitors with no cookie and no Accept-Language match, and as the language of new titles when neither the source nor the form gives one."
     btn_save_loans: "Save loans settings"
     btn_save_providers: "Save provider keys"
     btn_save_language: "Save language settings"

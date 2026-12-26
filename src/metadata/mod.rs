@@ -4,6 +4,7 @@ pub mod chain;
 pub mod comic_vine;
 pub mod google_books;
 pub mod k10plus;
+pub(crate) mod language;
 pub mod library_of_congress;
 pub mod marc;
 pub mod musicbrainz;
