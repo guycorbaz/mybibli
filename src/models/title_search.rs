@@ -7,7 +7,7 @@ use sqlx::Row;
 use crate::db::DbPool;
 use crate::error::AppError;
 use crate::models::title::TitleModel;
-use crate::models::{DEFAULT_PAGE_SIZE, PaginatedList};
+use crate::models::{DEFAULT_PAGE_SIZE, PaginatedList, title_search_terms};
 
 /// The main contributor of title `t`: an "Auteur" first, else the
 /// oldest live junction row (live contributor and role). Same choice as
@@ -209,21 +209,7 @@ impl TitleModel {
         let offset = (page.saturating_sub(1)) * DEFAULT_PAGE_SIZE;
         let trimmed = query.trim();
 
-        // Escape LIKE wildcards and strip FULLTEXT operators from user input for LIKE queries
-        let cleaned_for_like: String = trimmed
-            .chars()
-            .filter(|c| !matches!(c, '+' | '-' | '~' | '<' | '>' | '(' | ')' | '"' | '@' | '*'))
-            .collect();
-        let escaped_for_like = cleaned_for_like
-            .replace('\\', "\\\\")
-            .replace('%', "\\%")
-            .replace('_', "\\_");
-
-        // Strip FULLTEXT boolean mode operators from user input
-        let escaped_for_ft: String = trimmed
-            .chars()
-            .filter(|c| !matches!(c, '+' | '-' | '~' | '<' | '>' | '(' | ')' | '"' | '@' | '*'))
-            .collect();
+        let like_text = title_search_terms::like_text(trimmed);
 
         // Build WHERE clauses — use BindValue enum to handle mixed types
         let mut conditions = vec!["t.deleted_at IS NULL".to_string()];
@@ -232,9 +218,8 @@ impl TitleModel {
         let mut state_bind: Option<String> = None;
         let mut extra_join = String::new();
 
-        if !trimmed.is_empty() && (!escaped_for_ft.is_empty() || !escaped_for_like.is_empty()) {
-            if escaped_for_ft.len() >= 3 {
-                // Use FULLTEXT for 3+ chars (after stripping operators)
+        if !like_text.is_empty() {
+            if let Some(boolean_query) = title_search_terms::boolean_query(trimmed) {
                 conditions.push(
                     "(MATCH(t.title, t.subtitle, t.description) AGAINST(? IN BOOLEAN MODE) \
                      OR t.id IN (SELECT tc.title_id FROM title_contributors tc \
@@ -242,10 +227,10 @@ impl TitleModel {
                      WHERE c.name LIKE ? AND tc.deleted_at IS NULL AND c.deleted_at IS NULL))"
                         .to_string(),
                 );
-                string_binds.push(format!("{}*", escaped_for_ft));
-                string_binds.push(format!("%{}%", escaped_for_like));
-            } else if !escaped_for_like.is_empty() {
-                // LIKE fallback for < 3 chars
+                string_binds.push(boolean_query);
+                string_binds.push(format!("%{like_text}%"));
+            } else {
+                // LIKE fallback for words too short for the index
                 conditions.push(
                     "(t.title LIKE ? OR t.subtitle LIKE ? \
                      OR t.id IN (SELECT tc.title_id FROM title_contributors tc \
@@ -253,7 +238,7 @@ impl TitleModel {
                      WHERE c.name LIKE ? AND tc.deleted_at IS NULL AND c.deleted_at IS NULL))"
                         .to_string(),
                 );
-                let like_pattern = format!("%{}%", escaped_for_like);
+                let like_pattern = format!("%{like_text}%");
                 string_binds.push(like_pattern.clone());
                 string_binds.push(like_pattern.clone());
                 string_binds.push(like_pattern);

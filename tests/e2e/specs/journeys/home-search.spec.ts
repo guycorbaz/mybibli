@@ -1,6 +1,8 @@
 import { test, expect } from "@playwright/test";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn, specLcode } from "../../helpers/isbn";
+import { selectFirstRealOption, titleIdByName } from "../../helpers/catalog";
+import { expectHtmxProcessed } from "../../helpers/htmx";
 import { simulateScan, simulateTyping } from "../../helpers/scanner";
 import { scanTitleAndVolume } from "../../helpers/loans";
 import { createLocation } from "../../helpers/locations";
@@ -301,4 +303,43 @@ test.describe("Home page scanner detection — scan to navigate", () => {
       timeout: 5000,
     });
   });
+});
+
+// #811 — a hyphenated word was searched with its hyphen removed, as one word
+// no title holds.
+test("a hyphenated word finds the title that holds it, not its two halves", async ({ page }) => {
+  await loginAs(page, "librarian");
+  // Letters only: two words no other title holds.
+  const word = () =>
+    "q" + Array.from(crypto.getRandomValues(new Uint8Array(7)), (n) => "bcdfghkm"[n % 8]).join("");
+  const [first, second] = [word(), word()];
+  const names = [`Paris ${first}-${second}`, `Only ${first}`, `Only ${second}`];
+  const ids: string[] = [];
+  for (const name of names) {
+    await page.goto("/catalog");
+    await page.evaluate(() => {
+      htmx.ajax("GET", "/catalog/title/new", { target: "#title-form-container", swap: "innerHTML" });
+    });
+    const form = page.locator("#title-form-container form");
+    await expectHtmxProcessed(form);
+    await form.locator("#title-field").fill(name);
+    await form.locator("#media-type-field").selectOption("book");
+    await expect(form.locator("#page-count-field")).toBeVisible({ timeout: 10000 });
+    await form.locator("#page-count-field").fill("200");
+    await selectFirstRealOption(form.locator("#genre-field"));
+    await form.locator("#language-field").fill("fr");
+    await form.locator('button[type="submit"]').click();
+    await expect(
+      page.locator('.feedback-entry[data-feedback-variant="success"]').first(),
+    ).toContainText(name, { timeout: 10000 });
+    const id = await titleIdByName(page, name);
+    expect(id, name).not.toBeNull();
+    ids.push(id!);
+  }
+
+  await page.goto("/");
+  await simulateTyping(page, "#search-field", `${first}-${second}`);
+  const rows = page.locator("#browse-results table.browse-table tbody tr");
+  await expect(rows).toHaveCount(1, { timeout: 10000 });
+  await expect(rows.locator(`a[href="/title/${ids[0]}"]`).first()).toBeVisible();
 });
