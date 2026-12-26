@@ -30,7 +30,7 @@ pub struct LockedVolume {
 }
 
 /// The columns of a [`MoveCandidate`] from the live title aliased `t`.
-/// The primary contributor follows the title lists' rule (an "Auteur"
+/// The primary contributor follows the title lists' rule (a primary role (`is_primary`)
 /// first, else the oldest live credit).
 const CANDIDATE_COLUMNS: &str = "t.id, t.title, t.isbn, \
     (SELECT c.name FROM title_contributors tc \
@@ -38,7 +38,7 @@ const CANDIDATE_COLUMNS: &str = "t.id, t.title, t.isbn, \
        JOIN contributor_roles cr ON tc.role_id = cr.id \
       WHERE tc.title_id = t.id AND tc.deleted_at IS NULL \
         AND c.deleted_at IS NULL AND cr.deleted_at IS NULL \
-      ORDER BY CASE WHEN cr.name = 'Auteur' THEN 0 ELSE 1 END, tc.id ASC \
+      ORDER BY cr.is_primary DESC, tc.id ASC \
       LIMIT 1) AS primary_contributor";
 
 fn candidate_from_row(r: &sqlx::mysql::MySqlRow) -> Result<MoveCandidate, AppError> {

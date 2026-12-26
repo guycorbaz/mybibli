@@ -255,11 +255,22 @@ mod tests {
         assert_eq!(r.to_string(), "Auteur");
     }
 
+    /// Story 23-3 — a new library has its roles in the chosen language, and
+    /// any role can be renamed: no SQL compares a role's name with a word.
+    #[test]
+    fn no_query_finds_a_role_by_its_name() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let compared = regex::Regex::new(r"\b(cr|contributor_roles)\.name\s*(=|!=|<>|IN|LIKE)\s*\(?'").unwrap();
+        for (file, production) in crate::templates_audit::production_rust_sources(root) {
+            assert!(!compared.is_match(&production), "{file} finds a contributor role by its name");
+        }
+    }
+
     /// CR #19 — the migration `20260530000000_contributor_role_is_primary`
     /// adds an `is_primary` column and flips it to TRUE for the seeded
-    /// `Auteur` row. The 3 hardcoded `cr.name = 'Auteur'` SQL sites (in
-    /// `models/contributor.rs`, `middleware/pending_updates.rs`,
-    /// `tasks/metadata_fetch.rs`) now query `cr.is_primary` instead.
+    /// `Auteur` row. Every query that puts the author first reads
+    /// `cr.is_primary`, never the name (story 23-3: no list may depend on it,
+    /// `no_query_finds_a_role_by_its_name`).
     /// This regression locks the seed wiring so a future migration that
     /// loses the UPDATE silently breaks the author-first sort.
     #[sqlx::test(migrations = "./migrations")]

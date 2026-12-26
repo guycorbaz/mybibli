@@ -846,3 +846,205 @@ async fn only_step_1_is_open_before_the_first_administrator(pool: DbPool) {
     }
     assert_eq!(wizard_writes(&pool).await, before, "nothing was written");
 }
+
+// ─── Story 23-3 (#819): the starting data ─────────────────────────
+
+async fn names(pool: &DbPool, table: &str) -> Vec<String> {
+    sqlx::query_scalar(&format!("SELECT name FROM {table} WHERE deleted_at IS NULL"))
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+/// Complete the wizard on an instance whose default language is `language`.
+async fn complete_in(pool: &DbPool, language: &str) {
+    sqlx::query("UPDATE settings SET setting_value = ? WHERE setting_key = 'default_language'")
+        .bind(language)
+        .execute(pool)
+        .await
+        .unwrap();
+    let state = state_with_pool(pool.clone());
+    mybibli::services::admin_system::reload_settings_cache(&state).await.unwrap();
+    mybibli::services::setup::complete_setup(&state).await.unwrap();
+    let done: String =
+        sqlx::query_scalar("SELECT setting_value FROM settings WHERE setting_key = 'setup_completed_at'")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    assert!(!done.is_empty(), "the wizard completes");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn completing_in_german_names_the_starting_data_and_scans_still_work(pool: DbPool) {
+    complete_in(&pool, "de").await;
+    for (table, expected) in [
+        ("genres", ["Roman", "Krimi", "Nicht zugeordnet"]),
+        ("volume_states", ["Neu", "Gut", "Beschädigt"]),
+        ("contributor_roles", ["Autor", "Übersetzer", "Kolorist"]),
+        ("location_node_types", ["Raum", "Regalboden", "Kiste"]),
+    ] {
+        let found = names(&pool, table).await;
+        for name in expected {
+            assert!(found.iter().any(|n| n == name), "{table}: {name} not in {found:?}");
+        }
+    }
+    let loanable: bool = sqlx::query_scalar("SELECT is_loanable FROM volume_states WHERE name = 'Beschädigt'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(!loanable, "only the name changes");
+
+    // A scan files into the default genre; the author role keeps its mark.
+    let (title, _) = mybibli::services::title::TitleService::create_from_isbn(&pool, "9782070360246", None, "de")
+        .await
+        .unwrap();
+    let genre: String = sqlx::query_scalar("SELECT name FROM genres WHERE id = ?")
+        .bind(title.genre_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(genre, "Nicht zugeordnet");
+    let primary: String =
+        sqlx::query_scalar("SELECT name FROM contributor_roles WHERE is_primary AND deleted_at IS NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(primary, "Autor");
+
+    // The author is shown first, also when credited after the translator.
+    for (name, role) in [("Translator first", "Übersetzer"), ("Author last", "Autor")] {
+        sqlx::query(
+            "INSERT INTO title_contributors (title_id, contributor_id, role_id) \
+             VALUES (?, ?, (SELECT id FROM contributor_roles WHERE name = ?))",
+        )
+        .bind(title.id)
+        .bind(
+            sqlx::query("INSERT INTO contributors (name) VALUES (?)")
+                .bind(name)
+                .execute(&pool)
+                .await
+                .unwrap()
+                .last_insert_id(),
+        )
+        .bind(role)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let shown = mybibli::models::volume_move::find_candidate(&pool, title.id).await.unwrap().unwrap();
+    assert_eq!(shown.primary_contributor.as_deref(), Some("Author last"));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn completing_in_french_names_the_location_types_only(pool: DbPool) {
+    let before = names(&pool, "genres").await;
+    complete_in(&pool, "fr").await;
+    assert_eq!(names(&pool, "genres").await, before);
+    let mut types = names(&pool, "location_node_types").await;
+    types.sort();
+    assert_eq!(types, ["Boîte", "Meuble", "Pièce", "Étagère"]);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn completing_in_italian_names_the_starting_data(pool: DbPool) {
+    complete_in(&pool, "it").await;
+    for (table, name) in [
+        ("genres", "Non classificato"),
+        ("volume_states", "Danneggiato"),
+        ("contributor_roles", "Autore"),
+        ("location_node_types", "Ripiano"),
+    ] {
+        assert!(names(&pool, table).await.iter().any(|n| n == name), "{table}: {name}");
+    }
+}
+
+/// A row that cannot be renamed costs neither the others their name nor the
+/// administrator the end of the wizard.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_failing_rename_stops_neither_the_others_nor_the_wizard(pool: DbPool) {
+    // Text protocol: a trigger cannot be created by a prepared statement.
+    let mut conn = pool.acquire().await.unwrap();
+    sqlx::Executor::execute(
+        &mut *conn,
+        "CREATE TRIGGER no_rename BEFORE UPDATE ON genres FOR EACH ROW \
+         IF OLD.name = 'Policier' THEN SIGNAL SQLSTATE '45000'; END IF",
+    )
+    .await
+    .unwrap();
+    drop(conn);
+    complete_in(&pool, "de").await;
+    let genres = names(&pool, "genres").await;
+    assert!(genres.iter().any(|n| n == "Policier") && genres.iter().any(|n| n == "Nicht zugeordnet"), "{genres:?}");
+    assert!(names(&pool, "contributor_roles").await.iter().any(|n| n == "Autor"));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn two_completions_at_once_both_succeed(pool: DbPool) {
+    tokio::join!(complete_in(&pool, "de"), complete_in(&pool, "de"));
+    let genres = names(&pool, "genres").await;
+    assert_eq!(genres.len(), 11);
+    assert!(genres.iter().any(|n| n == "Krimi") && !genres.iter().any(|n| n == "Policier"), "{genres:?}");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_renamed_deleted_or_taken_name_is_left_alone(pool: DbPool) {
+    for sql in [
+        "UPDATE genres SET name = 'Polar' WHERE name = 'Policier'",
+        "UPDATE genres SET deleted_at = NOW() WHERE name = 'Revue'",
+        // The new names of "Musique" (live) and "Rapport" (in the Trash).
+        "INSERT INTO genres (name) VALUES ('Music')",
+        "INSERT INTO genres (name, deleted_at) VALUES ('Report', NOW())",
+    ] {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    }
+    complete_in(&pool, "en").await;
+    let found = names(&pool, "genres").await;
+    for name in ["Polar", "Musique", "Music", "Rapport", "Novel", "Uncategorized"] {
+        assert!(found.iter().any(|n| n == name), "{name} not in {found:?}");
+    }
+    for name in ["Crime", "Magazine", "Roman"] {
+        assert!(!found.iter().any(|n| n == name), "{name} in {found:?}");
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_library_in_use_or_a_finished_wizard_keeps_its_names(pool: DbPool) {
+    let before = names(&pool, "genres").await;
+    // Finished: a second completion changes nothing, whatever the language.
+    sqlx::query("UPDATE settings SET setting_value = '2026-04-29T12:00:00Z' WHERE setting_key = 'setup_completed_at'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    complete_in(&pool, "de").await;
+    assert_eq!(names(&pool, "genres").await, before);
+
+    // Not finished, but a title is there, in the Trash.
+    sqlx::query("UPDATE settings SET setting_value = '' WHERE setting_key = 'setup_completed_at'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (title, _) = mybibli::services::title::TitleService::create_from_isbn(&pool, "9782070360246", None, "en")
+        .await
+        .unwrap();
+    sqlx::query("UPDATE titles SET deleted_at = NOW() WHERE id = ?")
+        .bind(title.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    complete_in(&pool, "de").await;
+    assert_eq!(names(&pool, "genres").await, before);
+}
+
+/// Not finished, no title ever, but a location.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_library_with_a_location_keeps_its_names(pool: DbPool) {
+    let before = names(&pool, "genres").await;
+    for sql in [
+        "INSERT INTO storage_locations (name, node_type, label) VALUES ('Salon', 'Room', 'L9001')",
+        "UPDATE settings SET setting_value = '' WHERE setting_key = 'setup_completed_at'",
+    ] {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    }
+    complete_in(&pool, "de").await;
+    assert_eq!(names(&pool, "genres").await, before);
+}

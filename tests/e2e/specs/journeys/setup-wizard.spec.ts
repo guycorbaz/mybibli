@@ -121,6 +121,20 @@ test.describe("Story 8-8 — First-launch setup wizard", () => {
     const resp = await page.request.get("/setup");
     expect(resp.status()).toBe(404);
 
+    // Story 23-3 (#819): the starting data is in the chosen language, the
+    // default genre included.
+    await page.goto("/admin?tab=reference_data");
+    for (const [list, names] of [
+      ["#admin-ref-genres-list", ["Novel", "Comics", "Uncategorized"]],
+      ["#admin-ref-roles-list", ["Author", "Translator"]],
+      ["#admin-ref-node-types-list", ["Room", "Shelf"]],
+    ] as const) {
+      for (const name of names) {
+        await expect(page.locator(list).getByText(name, { exact: true })).toBeVisible();
+      }
+    }
+    await expect(page.locator("#admin-ref-genres-list").getByText("Roman", { exact: true })).toHaveCount(0);
+
     // Issue #480 — a fresh install must leave no seed artefact behind.
     // This lane is the only one where the gate actually runs (every
     // other spec pins MYBIBLI_SEED_DEV_USERS=1), so the two checks

@@ -493,14 +493,31 @@ async fn upsert_setting(
 /// does the optimistic-lock UPDATE) when we already know the version,
 /// avoiding the version-bump churn from a no-op DUPLICATE-KEY-UPDATE.
 /// Story 8-8 review P8.
+///
+/// Story 23-3 (#819): the first completion also names the starting data in
+/// the default language chosen at Step 3. A failure there is logged and does
+/// not keep the wizard open: the names can be changed by hand.
 pub async fn complete_setup(state: &AppState) -> Result<(), AppError> {
     let now = Utc::now();
     let value = now.to_rfc3339_opts(SecondsFormat::Secs, true);
 
-    if let Some((_current, version)) =
-        fetch_setting_value_and_version(&state.pool, KEY_SETUP_COMPLETED_AT).await?
-    {
-        save_setting(&state.pool, KEY_SETUP_COMPLETED_AT, &value, version).await?;
+    let stored = fetch_setting_value_and_version(&state.pool, KEY_SETUP_COMPLETED_AT).await?;
+    if stored.as_ref().is_none_or(|(completed, _)| completed.is_empty()) {
+        let language = state.default_language();
+        match crate::services::starting_data::name_in(&state.pool, &language).await {
+            Ok(renamed) => tracing::info!(renamed, language = %language, "Starting data named"),
+            Err(e) => tracing::warn!(error = %e, "Starting data could not be named"),
+        }
+    }
+
+    // Read again: another tab may have completed the wizard meanwhile. The
+    // last date written is kept, and this completion succeeds as well.
+    let stored = fetch_setting_value_and_version(&state.pool, KEY_SETUP_COMPLETED_AT).await?;
+    if let Some((_current, version)) = stored {
+        match save_setting(&state.pool, KEY_SETUP_COMPLETED_AT, &value, version).await {
+            Ok(_) | Err(AppError::VersionMismatch { .. }) => {}
+            Err(e) => return Err(e),
+        }
     } else {
         // Row missing — the migration normally seeds it, but a manual
         // DB intervention could remove it. Race-safe upsert via
