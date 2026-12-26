@@ -964,14 +964,17 @@ pub async fn review_detail(
     } else {
         Vec::new()
     };
-    let genre_line = lines.iter().find(|l| l.line == "field" && l.field == "genre");
+    let mut lines = lines;
+    let genre_line = lines.iter_mut().find(|l| l.line == "field" && l.field == "genre");
     let genres = match genre_line.filter(|_| can_edit) {
         Some(line) => {
             let mut genres = GenreModel::names(pool).await?;
-            if let Ok(id) = line.proposed_raw.parse::<u64>()
-                && !genres.iter().any(|(gid, _)| *gid == id)
-            {
-                genres.push((id, line.proposed.clone()));
+            if let Ok(id) = line.proposed_raw.parse::<u64>() {
+                // A genre renamed since the filing shows its name of today.
+                match genres.iter().find(|(gid, _)| *gid == id) {
+                    Some((_, name)) => line.proposed = name.clone(),
+                    None => genres.push((id, line.proposed.clone())),
+                }
             }
             genres
         }

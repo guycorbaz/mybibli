@@ -23,6 +23,7 @@ Acceptance criteria: `epics.md`, story 23.7. Decision: D15 of epic 23.
 | # | Situation | Expected | Test |
 |---|---|---|---|
 | I1 | The genre is deleted while the proposal is accepted | The acceptance waits, then the proposal is outdated | `an_acceptance_waits_for_the_delete_of_its_genre` |
+| I1b | The genre is deleted once the acceptance has locked it | The delete waits, then answers "in use" | `a_genre_delete_waits_for_the_acceptance` |
 | I2 | The genre, the field or the ISBN's holder changed since the filing | Outdated, nothing written | `a_change_since_the_filing_outdates_the_proposal` |
 | I3 | Another proposal on the title is pending when an ISBN or a media type is accepted | It stays acceptable | `the_five_fields_are_reviewed_and_written` |
 | I4 | Two titles receive the same ISBN at the same instant | Both keep it: no unique key, no lock on an absent row; accepted, as on the edit form | — |
@@ -36,3 +37,9 @@ Acceptance criteria: `epics.md`, story 23.7. Decision: D15 of epic 23.
 | `proposals.edit_error_unknown_genre` | choose a genre from the list | choisissez un genre dans la liste | wählen Sie ein Genre aus der Liste | scegli un genere dall’elenco |
 | `proposals.edit_error_language` | a two-letter language code (e.g. fr) | un code de langue à deux lettres (p. ex. fr) | ein Sprachcode aus zwei Buchstaben (z. B. fr) | un codice lingua di due lettere (ad es. fr) |
 | `proposals.edit_error_page_count` | a whole number between 1 and %{max} | un nombre entier entre 1 et %{max} | eine ganze Zahl zwischen 1 und %{max} | un numero intero tra 1 e %{max} |
+
+## Senior Developer Review (AI)
+
+### Pass 1 — 2026-12-27
+
+No High, no Medium. Five Low: an unchanged ISBN shared with another title no longer refuses the whole filing; the media type and ISBN changes get the edit form's audit rows; a genre renamed since the filing shows its name of today; a test for the genre deleted second, genre and ISBN in the browser journey. Accepted: a removed language line shows the code alone in the trail (plain text built on the server). German and Italian lines checked.

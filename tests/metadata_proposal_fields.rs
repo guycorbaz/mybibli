@@ -3,7 +3,7 @@
 
 use axum::http::StatusCode;
 use mybibli::db::DbPool;
-use mybibli::models::genre::GenreModel;
+use mybibli::models::genre::{GenreDeleteOutcome, GenreModel};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -80,6 +80,10 @@ async fn the_five_fields_are_reviewed_and_written(pool: DbPool) {
     assert!(page.contains(&format!("<option value=\"{polar}\" selected>")), "{page}");
     assert!(page.contains("<option value=\"bd\" selected>"), "{page}");
 
+    exec(&pool, &format!("UPDATE genres SET name = 'Thriller' WHERE id = {polar}")).await;
+    let (_, page) = f.lib.get(&f.agent.app, &format!("/proposals/{id}")).await;
+    assert!(page.contains("whitespace-pre-line\">Thriller</div>"), "{page}");
+
     let (status, body) = accept(&f, &pool, id).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
@@ -102,6 +106,17 @@ async fn the_five_fields_are_reviewed_and_written(pool: DbPool) {
             .unwrap();
     let marks: Vec<String> = serde_json::from_str(&marks.unwrap()).unwrap();
     assert_eq!(marks, ["language", "page_count"]);
+
+    let audits: Vec<(String, String)> = sqlx::query_as(
+        "SELECT action, CAST(details AS CHAR) FROM admin_audit WHERE entity_id = ? ORDER BY id",
+    )
+    .bind(title)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(audits.len(), 2, "{audits:?}");
+    assert!(audits[0].0 == "title_media_type_edit" && audits[0].1.contains("bd"), "{audits:?}");
+    assert!(audits[1].0 == "title_identifiers_edit" && audits[1].1.contains(ISBN), "{audits:?}");
 
     // The new identity reached the other proposals: both still apply.
     for p in [other, cover] {
@@ -144,6 +159,11 @@ async fn filing_refuses_a_held_isbn_and_an_unknown_genre(pool: DbPool) {
     // The title's own ISBN is no conflict: it is unchanged.
     let msg = refusal(&f, holder, json!({"isbn": ISBN})).await;
     assert!(msg.contains("Nothing would change"), "{msg}");
+    // Nor when another title already shares it: the rest is still filed.
+    exec(&pool, &format!("INSERT INTO titles (title, media_type, genre_id, isbn) SELECT 'Twin', 'book', genre_id, isbn FROM titles WHERE id = {holder}")).await;
+    let id = file_metadata(&f, holder, json!({"isbn": ISBN, "page_count": 48})).await;
+    assert_eq!(items(&pool, id).await.len(), 1);
+    exec(&pool, "DELETE FROM titles WHERE title = 'Twin'").await;
     // A holder in the Trash holds nothing.
     exec(&pool, &format!("UPDATE titles SET deleted_at = NOW() WHERE id = {holder}")).await;
     file_metadata(&f, title, json!({"isbn": ISBN})).await;
@@ -200,6 +220,37 @@ async fn an_acceptance_waits_for_the_delete_of_its_genre(pool: DbPool) {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(decision(&pool, id).await.0, "stale");
     assert!(GenreModel::find_by_id(&pool, polar).await.unwrap().is_none());
+}
+
+/// The reverse order: the acceptance holds the genre, the delete waits, then
+/// finds it in use.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_genre_delete_waits_for_the_acceptance(pool: DbPool) {
+    let f = fx(&pool).await;
+    let title = seed_title(&pool, "T").await;
+    let person = add_contributor(&pool, "Hergé").await;
+    let credited = credit(&pool, title, person, "Auteur").await;
+    let polar = genre(&pool, "Polar").await;
+    let id = file_metadata(
+        &f,
+        title,
+        json!({"genre": "Polar", "contributors": [{"name": "Jacobs", "role": "Auteur"}]}),
+    )
+    .await;
+    // The acceptance locks the genre, then waits for the title's credits.
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM title_contributors WHERE id = ? FOR UPDATE").bind(credited).fetch_one(&mut *held).await.unwrap();
+    let accepting = accept(&f, &pool, id);
+    tokio::pin!(accepting);
+    assert!(tokio::time::timeout(Duration::from_millis(400), &mut accepting).await.is_err(), "waits");
+    let version = GenreModel::find_by_id(&pool, polar).await.unwrap().unwrap().version;
+    let deleting = GenreModel::delete_if_unused(&pool, polar, version);
+    tokio::pin!(deleting);
+    assert!(tokio::time::timeout(Duration::from_millis(400), &mut deleting).await.is_err(), "waits");
+    held.commit().await.unwrap();
+    let ((_, body), deleted) = tokio::join!(accepting, deleting);
+    assert_eq!(decision(&pool, id).await.0, "accepted", "{body}");
+    assert_eq!(deleted.unwrap(), GenreDeleteOutcome::InUse(1));
 }
 
 #[sqlx::test(migrations = "./migrations")]

@@ -878,6 +878,7 @@ mod tests {
             fields: vec!["subtitle", "publication_year"],
             contributors_added: vec![("Hergé".into(), "Auteur".into())],
             contributors_present: vec![("Jacobs".into(), "Dessin".into())],
+            ..AppliedMetadata::default()
         };
         let nothing = AppliedMetadata {
             fields: vec![],

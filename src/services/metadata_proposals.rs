@@ -1016,7 +1016,11 @@ impl MetadataProposalService {
                 pinned: true,
             });
         }
-        if let Some(isbn) = &proposed.isbn {
+        // Like the edit form: an unchanged ISBN is not checked (two titles may
+        // share one since before the rule); it is dropped as unchanged below.
+        if let Some(isbn) = &proposed.isbn
+            && title.isbn.as_deref() != Some(isbn)
+        {
             check_isbn_free_in(&mut *pool.acquire().await.map_err(AppError::from)?, isbn, title.id).await?;
         }
         let current_contributors = if proposed.contributors.is_some() {

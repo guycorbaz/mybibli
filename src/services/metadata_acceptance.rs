@@ -44,6 +44,7 @@ use sqlx::MySqlConnection;
 use crate::db::DbPool;
 use crate::error::AppError;
 use crate::models::contributor::{ContributorRoleModel, TitleContributorModel};
+use crate::models::admin_audit::AdminAuditModel;
 use crate::models::genre::GenreModel;
 use crate::models::proposal::{ItemTrailRow, ProposalItemRow, ProposalKind, ProposalModel, ProposalTargetTable};
 use crate::models::title::{ProposedFieldWrites, TitleModel};
@@ -333,7 +334,7 @@ pub fn field_changed(scalar: &StoredScalar, title: &TitleModel) -> bool {
 }
 
 /// What a metadata acceptance applied.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AppliedMetadata {
     pub title_id: u64,
     pub title: String,
@@ -343,6 +344,10 @@ pub struct AppliedMetadata {
     pub contributors_added: Vec<(String, String)>,
     /// Proposed contributors the title already credited in that role.
     pub contributors_present: Vec<(String, String)>,
+    /// Story 23-7 — the media type and the ISBN before the acceptance, when
+    /// it wrote them, with the new value (for the audit log).
+    pub media_type_change: Option<(String, String)>,
+    pub isbn_change: Option<(Option<String>, String)>,
 }
 
 /// Accept metadata proposal `id` on behalf of `user_id`, in its own
@@ -357,13 +362,29 @@ pub async fn accept(
         Box::pin(accept_in(conn, id, user_id, version))
     })
     .await?;
-    // Story 23-7 — like the edit form: a new ISBN can fill an expected tome.
-    if let AcceptOutcome::Accepted(applied) = &outcome
-        && applied.fields.contains(&"isbn")
-    {
-        crate::services::expected_tomes::ExpectedTomeService::settle_for_title_id(pool, applied.title_id).await;
+    // Story 23-7 — like the edit form: the audit log, and a new ISBN can
+    // fill an expected tome.
+    if let AcceptOutcome::Accepted(applied) = &outcome {
+        if let Some((before, after)) = &applied.media_type_change {
+            let details = json!({"before": before, "after": after, "proposal_id": id});
+            audit(pool, user_id, "title_media_type_edit", "title", applied.title_id, details).await;
+        }
+        if let Some((old, new)) = &applied.isbn_change {
+            let details = json!({"old": {"isbn": old}, "new": {"isbn": new}, "proposal_id": id});
+            audit(pool, user_id, "title_identifiers_edit", "titles", applied.title_id, details).await;
+            crate::services::expected_tomes::ExpectedTomeService::settle_for_title_id(pool, applied.title_id).await;
+        }
     }
     Ok(outcome)
+}
+
+/// One audit row, best effort: the acceptance has already committed.
+async fn audit(pool: &DbPool, user_id: u64, action: &str, table: &str, title_id: u64, details: Value) {
+    if let Err(e) =
+        AdminAuditModel::create(pool, user_id, action, Some(table), Some(title_id), Some(details)).await
+    {
+        tracing::warn!(title_id, action, error = %e, "Audit of an accepted proposal not written");
+    }
 }
 
 async fn accept_in(
@@ -541,6 +562,8 @@ async fn accept_in(
         fields,
         contributors_added: Vec::new(),
         contributors_present: Vec::new(),
+        media_type_change: writes.media_type.map(|new| (title.media_type.clone(), new.to_string())),
+        isbn_change: writes.isbn.map(|new| (title.isbn.clone(), new.to_string())),
     };
     if let (Some(list), Some(valid_list)) = (&stored.contributors, &valid.contributors) {
         // Paired before the decision (`paired_contributors`).
