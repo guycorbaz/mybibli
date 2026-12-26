@@ -242,18 +242,10 @@ async fn step_1_rejects_short_password(pool: DbPool) {
 }
 
 /// CR #96 — AC13 concurrent first-launch race. Two browsers race
-/// through Step 1 with the SAME username; the in-tx COUNT-and-INSERT
-/// guard (defense-in-depth) AND the underlying `uq_users_username`
-/// constraint (the actual enforcement) together must produce exactly
-/// one admin row.
-///
-/// Different-username races (where both browsers happen to pick
-/// non-colliding names) are NOT covered here — under MariaDB
-/// REPEATABLE READ both COUNTs see the pre-INSERT snapshot, both
-/// INSERTs succeed on distinct usernames, and the COUNT guard is
-/// circumvented. That's a known scope limitation of the explicit
-/// guard; the underlying correctness comes from the UNIQUE
-/// constraint which only catches identical names.
+/// through Step 1 with the SAME username: the settings-row lock and the
+/// COUNT behind it, then the `uq_users_username` constraint, leave exactly
+/// one admin row. Different names:
+/// `two_browsers_never_create_two_administrators`.
 ///
 /// `#[sqlx::test]` provisions a multi-connection pool (default 10),
 /// so `tokio::spawn` × 2 against `router.clone()` exercises true

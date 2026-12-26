@@ -39,3 +39,5 @@ The first window cannot be forced from a test without a hook; the other three ea
 ## Senior Developer Review (AI)
 
 **Pass 1 (2026-12-26): 0 High, 1 Medium, 4 Low.** The hole is closed. Fixed: M1 (a stale gate cache and the new check could bounce between `/login` and `/setup` until a restart), L1 (steps 2, 3 and complete open to a visitor before the first administrator, older), L2 (two administrators from two simultaneous Step 1 posts, older), L3 (comments), L4 (manual chapters 1 and 7, threat model). The `CLAUDE.md` wizard paragraph is left to the project lead.
+
+**Pass 2 (2026-12-26): 0 High, 0 Medium, 3 Low.** Fixed: R1 (manual chapter 7 offered `MYBIBLI_RESET_ADMIN`, which refuses when no administrator is active), R2 (route matrix, threat model wording), R3 (comments). Text only; no further pass needed.

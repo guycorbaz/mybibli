@@ -548,7 +548,8 @@ mod tests {
     /// of them onto the same answer. We exercise the salient combinations:
     ///   - Pristine → Step 1.
     ///   - `setup_completed_at` set → wizard inactive (regardless of others).
-    ///   - Admin exists, completed unset → wizard inactive (upgrade path).
+    ///   - Admin exists, completed unset → Step 2, 3 or 4, for a signed-in
+    ///     administrator only (the route handlers check it).
     #[test]
     fn resolve_step_pristine_returns_admin() {
         assert_eq!(resolve_step(&empty_inputs()), Some(SetupStep::Admin));
@@ -567,10 +568,9 @@ mod tests {
     fn resolve_step_admin_exists_narrows_to_providers() {
         // Step 1 just committed: admin exists, no provider keys yet,
         // step_3_done is false. Resolver MUST narrow to Step 2 so the
-        // user can advance through the wizard. The pre-Epic-8 "admin
-        // already seeded → wizard inactive" path is handled by the gate
-        // middleware (boot-time predicate snapshot), not the route
-        // resolver — see story 8-8 review finding P1.
+        // user can advance through the wizard (story 8-8 review P1). An
+        // install older than the wizard resolves the same way; the route
+        // handlers let nobody but a signed-in administrator in.
         let inputs = SetupPredicateInputs {
             active_admin_count: 1,
             ..empty_inputs()

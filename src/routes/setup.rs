@@ -925,10 +925,8 @@ pub async fn step_1_submit(
             return Ok((jar, resp));
         }
         Err(AppError::Conflict(ref code)) if code == "admin_already_created" => {
-            // Another browser raced us. Drop a one-shot flash cookie
-            // (story 8-8 review P20) so the next GET /setup renders a
-            // localized banner explaining the silent step transition;
-            // refresh the gate cache and 303.
+            // Another browser raced us: refresh the gate cache and 303,
+            // which ends on the login page (see `COOKIE_FLASH_KEY`).
             let flash = Cookie::build((
                 COOKIE_FLASH_KEY.to_string(),
                 "setup.errors.admin_already_created_by_other_browser".to_string(),
