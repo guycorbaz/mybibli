@@ -1,6 +1,6 @@
 # Story hotfix-811: a hyphenated word finds its titles and authors
 
-Status: in-progress
+Status: review
 
 GitHub issue: #811 (closes), P2. Outside any epic; ships in v1.31.2.
 
@@ -26,3 +26,7 @@ Limit: a part of one or two letters is not checked ("X-Men" also finds a title w
 ## Checklist (Rule #25)
 
 No secret; no clock; (c) read-only, no threshold; (d) no new control; (e) nothing new shown.
+
+## Review
+
+**Pass 1 (2026-12-26): 0 High, 2 Medium, 4 Low, all fixed.** M1: `Vingt-cinq %` sent a lone `%*`, a syntax error to MariaDB (words of punctuation only are now left out; `%%%` alone failed before this story too). M2: `J.-K. Huysmans` lost its hyphen in the `LIKE`. Lows: manual limit, agent search and mixed query tested, `_` kept inside a word.

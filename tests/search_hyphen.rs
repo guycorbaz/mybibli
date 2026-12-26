@@ -2,7 +2,7 @@
 //! it is written, on the web search and through the agent's.
 
 use mybibli::db::DbPool;
-use mybibli::services::search::{SearchOutcome, SearchService};
+use mybibli::services::search::{CatalogSearch, SearchOutcome, SearchService};
 
 async fn title(pool: &DbPool, title: &str) -> u64 {
     sqlx::query(
@@ -68,6 +68,39 @@ async fn a_hyphenated_name_is_found_as_typed(pool: DbPool) {
     assert_eq!(found(&pool, "Exupéry").await, [prince]);
     assert!(found(&pool, "Saint-Malo").await.is_empty());
 
+    // Any of the words, or the whole hyphenated one.
+    assert_eq!(found(&pool, "Prince Saint-Germain").await, [paris, prince]);
+
+    // The agent's `search_titles` (`search_catalog`) reads the same way.
+    let agent = CatalogSearch {
+        query: "Saint-Germain".to_string(),
+        media_type: None,
+        genre_id: None,
+        page: 1,
+        no_cover_only: false,
+        added_since: None,
+    };
+    let list = SearchService::search_catalog(&pool, &agent).await.unwrap();
+    assert_eq!(list.items.iter().map(|r| r.id).collect::<Vec<_>>(), [paris]);
+
     // Without a hyphen, any of the words, as before.
     assert_eq!(found(&pool, "Saint Germain").await, [paris, louis, germain]);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn hyphenated_initials_are_found_as_typed(pool: DbPool) {
+    let rebours = title(&pool, "À rebours").await;
+    credit(&pool, rebours, "J.-K. Huysmans").await;
+    assert_eq!(found(&pool, "J.-K. Huysmans").await, [rebours]);
+    assert_eq!(found(&pool, "Huysmans").await, [rebours]);
+}
+
+/// A last word made of `%` was a syntax error to MariaDB: the search failed.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_lone_percent_sign_never_fails_the_search(pool: DbPool) {
+    let quarter = title(&pool, "Vingt-cinq pour cent").await;
+    assert_eq!(found(&pool, "Vingt-cinq %").await, [quarter]);
+    for query in ["%%%", "% %", "1914-1918 %"] {
+        assert!(found(&pool, query).await.is_empty(), "{query}");
+    }
 }

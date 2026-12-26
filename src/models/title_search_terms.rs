@@ -25,13 +25,14 @@ fn is_indexed(part: &str) -> bool {
 }
 
 /// `query` for a `LIKE`, wildcards escaped. A hyphen inside a word is kept, as
-/// names are stored with it; any other one is dropped, as the operators are.
+/// names are stored with it (`Saint-Exupéry`, `J.-K. Huysmans`); any other one
+/// is dropped, as the operators are.
 pub fn like_text(query: &str) -> String {
     let typed: Vec<char> = query.chars().filter(|c| !is_operator(*c)).collect();
     let inside_a_word = |i: usize| {
         i > 0
-            && typed[i - 1].is_alphanumeric()
-            && typed.get(i + 1).is_some_and(|c| c.is_alphanumeric())
+            && !typed[i - 1].is_whitespace()
+            && typed.get(i + 1).is_some_and(|c| !c.is_whitespace())
     };
     let kept: String = typed
         .iter()
@@ -48,7 +49,12 @@ pub fn like_text(query: &str) -> String {
 /// when it is too short for the index (a `LIKE` then answers).
 pub fn boolean_query(query: &str) -> Option<String> {
     let cleaned: String = query.chars().filter(|c| !is_operator(*c)).collect();
-    let words: Vec<&str> = cleaned.split_whitespace().collect();
+    // A word of punctuation only is not indexed, and a last `%` is a syntax
+    // error to the boolean parser.
+    let words: Vec<&str> = cleaned
+        .split_whitespace()
+        .filter(|word| word.contains(char::is_alphanumeric))
+        .collect();
     let mut long_enough = false;
     let mut terms: Vec<String> = Vec::new();
     for (i, word) in words.iter().enumerate() {
@@ -59,8 +65,8 @@ pub fn boolean_query(query: &str) -> Option<String> {
             continue;
         }
         let parts: Vec<&str> = word
-            .split(|c: char| !c.is_alphanumeric())
-            .filter(|part| !part.is_empty())
+            .split(|c: char| !c.is_alphanumeric() && c != '_')
+            .filter(|part| part.contains(char::is_alphanumeric))
             .collect();
         let mut group: Vec<String> = Vec::new();
         for (j, part) in parts.iter().enumerate() {
@@ -99,6 +105,8 @@ mod tests {
             ("Catch-the-wind", "(+Catch +wind*)"),
             ("Saint-Exupéry", "(+Saint +Exupéry*)"),
             ("-Germain-", "(+Germain*)"),
+            ("Vingt-cinq %", "(+Vingt +cinq*)"),
+            ("foo_bar-baz", "(+foo_bar +baz*)"),
         ] {
             assert_eq!(boolean_query(typed).as_deref(), Some(sent), "{typed}");
         }
@@ -114,7 +122,7 @@ mod tests {
         ] {
             assert_eq!(boolean_query(typed).as_deref(), Some(sent), "{typed}");
         }
-        for short in ["", "le", "C++", "-", " - ", "E-T", "X-M"] {
+        for short in ["", "le", "C++", "-", " - ", "E-T", "X-M", "%%%", "% %"] {
             assert_eq!(boolean_query(short), None, "{short}");
         }
     }
@@ -124,6 +132,7 @@ mod tests {
         for (typed, text) in [
             ("Saint-Exupéry", "Saint-Exupéry"),
             ("Jean-Paul Sartre", "Jean-Paul Sartre"),
+            ("J.-K. Huysmans", "J.-K. Huysmans"),
             ("-Sartre", "Sartre"),
             ("Sartre-", "Sartre"),
             ("-", ""),
