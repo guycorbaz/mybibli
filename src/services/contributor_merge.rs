@@ -17,9 +17,11 @@ use serde_json::json;
 
 use crate::db::DbPool;
 use crate::error::AppError;
+use crate::metadata::person_name::without_trailing_separator;
 use crate::models::admin_audit::AdminAuditModel;
 use crate::models::contributor::{ContributorModel, ContributorUpdate};
 use crate::models::contributor_merge::{ContributorMergeModel, MergeRow, RememberedNameModel};
+use crate::services::cover_consistency::Actor;
 
 /// Attempts of a merge on a deadlock.
 const MERGE_MAX_ATTEMPTS: usize = 3;
@@ -49,8 +51,8 @@ pub struct MergeRequest {
 pub struct Merged {
     /// The kept contributor's name after the merge.
     pub kept_name: String,
-    /// The duplicate's name, as it was.
-    pub absorbed_name: String,
+    /// The name that goes: the one not chosen.
+    pub gone_name: String,
     pub credits_moved: usize,
     /// Credits the kept contributor already had in the same role.
     pub credits_doubled: usize,
@@ -74,8 +76,18 @@ pub struct Comparison {
     pub duplicate: ContributorModel,
     pub kept_titles: i64,
     pub duplicate_titles: i64,
-    /// The two names are one for the library: nothing to remember.
-    pub same_name: bool,
+    /// The name to remember when the kept record's name stays, then when the
+    /// duplicate's does; `None` when it is the name that stays.
+    pub remembered: (Option<String>, Option<String>),
+}
+
+/// A name as the sources give it: they drop a trailing separator (story
+/// 23-1), so "Seron," is remembered, and looked up, as "Seron".
+pub fn source_form(name: &str) -> &str {
+    match without_trailing_separator(name.trim()) {
+        "" => name.trim(),
+        cleaned => cleaned,
+    }
 }
 
 /// The value preselected for a field (D2): the kept record's, or the
@@ -100,21 +112,26 @@ pub async fn compare(pool: &DbPool, kept: u64, duplicate: u64) -> Result<Option<
     ) else {
         return Ok(None);
     };
+    let (from_duplicate, from_kept) = (source_form(&d.name).to_string(), source_form(&k.name).to_string());
+    let remembered = (
+        (!ContributorMergeModel::is_named(pool, kept, &from_duplicate).await?).then_some(from_duplicate),
+        (!ContributorMergeModel::is_named(pool, duplicate, &from_kept).await?).then_some(from_kept),
+    );
     Ok(Some(Comparison {
         kept_titles: ContributorMergeModel::title_count(pool, kept).await?,
         duplicate_titles: ContributorMergeModel::title_count(pool, duplicate).await?,
-        same_name: ContributorMergeModel::same_name(pool, kept, duplicate).await?,
+        remembered,
         kept: k,
         duplicate: d,
     }))
 }
 
 /// Merge, retrying on a deadlock.
-pub async fn merge(pool: &DbPool, request: MergeRequest, user_id: u64) -> Result<MergeOutcome, AppError> {
+pub async fn merge(pool: &DbPool, request: MergeRequest, actor: &Actor) -> Result<MergeOutcome, AppError> {
     let mut attempt = 0;
     loop {
         attempt += 1;
-        match merge_once(pool, request, user_id).await {
+        match merge_once(pool, request, actor).await {
             Err(AppError::Database(e))
                 if attempt < MERGE_MAX_ATTEMPTS && crate::services::acceptance::is_deadlock(&e) =>
             {
@@ -125,7 +142,7 @@ pub async fn merge(pool: &DbPool, request: MergeRequest, user_id: u64) -> Result
     }
 }
 
-async fn merge_once(pool: &DbPool, request: MergeRequest, user_id: u64) -> Result<MergeOutcome, AppError> {
+async fn merge_once(pool: &DbPool, request: MergeRequest, actor: &Actor) -> Result<MergeOutcome, AppError> {
     let MergeRequest { kept_id, duplicate_id, .. } = request;
     if kept_id == duplicate_id {
         return Ok(MergeOutcome::Changed);
@@ -145,7 +162,16 @@ async fn merge_once(pool: &DbPool, request: MergeRequest, user_id: u64) -> Resul
 
     let (mut credits_moved, mut credits_doubled) = (0, 0);
     for credit in ContributorMergeModel::live_credits_in(&mut tx, duplicate_id).await? {
-        match ContributorMergeModel::credit_in(&mut tx, credit.title_id, kept_id, credit.role_id).await? {
+        // The purge and a removal by hand take no lock on the contributors:
+        // each credit is read again under its own lock.
+        if ContributorMergeModel::lock_credit_in(&mut tx, credit.id).await? != Some(true) {
+            continue;
+        }
+        let own = match ContributorMergeModel::credit_in(&mut tx, credit.title_id, kept_id, credit.role_id).await? {
+            Some(own) => ContributorMergeModel::lock_credit_in(&mut tx, own).await?.map(|_| own),
+            None => None,
+        };
+        match own {
             None => {
                 ContributorMergeModel::move_credit_in(&mut tx, credit.id, kept_id).await?;
                 credits_moved += 1;
@@ -179,16 +205,20 @@ async fn merge_once(pool: &DbPool, request: MergeRequest, user_id: u64) -> Resul
     }
 
     RememberedNameModel::move_all_in(&mut tx, duplicate_id, kept_id).await?;
-    let remembered = request.remember.then(|| other_name.clone());
-    if let Some(other_name) = &remembered {
-        RememberedNameModel::remember_in(&mut tx, other_name, kept_id).await?;
-    }
-    // Its own name needs no remembering (also when both names are one).
+    // Its own name needs no remembering.
     RememberedNameModel::forget_in(&mut tx, kept_id, name).await?;
+    let mut remembered = None;
+    if request.remember {
+        let given = source_form(other_name);
+        RememberedNameModel::remember_in(&mut tx, given, kept_id).await?;
+        if !RememberedNameModel::forget_in(&mut tx, kept_id, name).await? {
+            remembered = Some(given.to_string());
+        }
+    }
 
     AdminAuditModel::insert_in(
         &mut tx,
-        user_id,
+        actor.user_id,
         "contributor_merge",
         Some("contributors"),
         Some(kept_id),
@@ -202,12 +232,14 @@ async fn merge_once(pool: &DbPool, request: MergeRequest, user_id: u64) -> Resul
             "credits_moved": credits_moved,
             "credits_doubled": credits_doubled,
             "remembered_name": remembered,
+            "user_username": actor.username,
+            "user_role": actor.role,
         })),
     )
     .await?;
     let merged = Merged {
         kept_name: name.clone(),
-        absorbed_name: duplicate.name.clone(),
+        gone_name: other_name.clone(),
         credits_moved,
         credits_doubled,
         remembered,
@@ -220,6 +252,13 @@ async fn merge_once(pool: &DbPool, request: MergeRequest, user_id: u64) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_is_remembered_as_the_sources_give_it() {
+        assert_eq!(source_form(" Seron, "), "Seron");
+        assert_eq!(source_form("Pierre Seron"), "Pierre Seron");
+        assert_eq!(source_form(","), ",");
+    }
 
     #[test]
     fn an_empty_kept_value_yields_to_the_duplicates() {

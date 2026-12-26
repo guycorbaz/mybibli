@@ -24,6 +24,7 @@ use crate::middleware::htmx::{HtmxResponse, HxRequest};
 use crate::middleware::locale::Locale;
 use crate::models::contributor::ContributorModel;
 use crate::models::contributor_merge::RememberedNameModel;
+use crate::services::cover_consistency::Actor;
 use crate::services::contributor_merge::{self, Comparison, MergeOutcome, MergeRequest, Side, preselected};
 use crate::utils::html_escape;
 
@@ -58,9 +59,10 @@ pub struct CompareView {
     pub fields: Vec<FieldView>,
     pub choose_values: String,
     pub empty_value: String,
-    /// The remember box, by the name chosen: (the kept record's name is
-    /// chosen, the duplicate's is). Empty when both names are one.
-    pub remember: Option<(String, String)>,
+    /// The remember box when the kept record's name is chosen, and when the
+    /// duplicate's is; `None` when there is nothing to remember.
+    pub remember_kept: Option<String>,
+    pub remember_duplicate: Option<String>,
     pub remember_help: String,
     pub submit_label: String,
 }
@@ -116,12 +118,8 @@ fn compare_view(c: &Comparison, loc: &str) -> CompareView {
         ],
         choose_values: t("merge.choose_values", loc),
         empty_value: t("merge.empty_value", loc),
-        remember: (!c.same_name).then(|| {
-            (
-                remember_label(&duplicate.name, &kept.name, loc),
-                remember_label(&kept.name, &duplicate.name, loc),
-            )
-        }),
+        remember_kept: c.remembered.0.as_deref().map(|n| remember_label(n, &kept.name, loc)),
+        remember_duplicate: c.remembered.1.as_deref().map(|n| remember_label(n, &duplicate.name, loc)),
         remember_help: t("merge.remember_help", loc),
         submit_label: t("merge.confirm", loc),
     }
@@ -161,7 +159,7 @@ pub async fn merge_page(
         search_label: t("merge.contributor_search", loc),
         search_choose: t("merge.contributor_choose", loc),
         search_refused: query.duplicate.is_some() && compare.is_none(),
-        continue_label: t("merge.action", loc),
+        continue_label: t("pagination.next", loc),
         cancel_label: t("common.cancel", loc),
         compare: compare.as_ref().map(|c| compare_view(c, loc)),
     };
@@ -234,7 +232,9 @@ impl MergeForm {
             Side::Duplicate => "duplicate",
         };
         let r = self.request(0);
-        let mut html = String::new();
+        // `modal.js` keeps the dialog open until the answer: a running merge
+        // cannot be cancelled.
+        let mut html = String::from(r#"<span data-modal-lock-while-busy hidden></span>"#);
         for (name, value) in [
             ("duplicate", r.duplicate_id.to_string()),
             ("kept_version", r.kept_version.to_string()),
@@ -283,13 +283,13 @@ pub async fn merge_modal(
     let Some(c) = contributor_merge::compare(&state.pool, id, form.duplicate).await? else {
         return Err(changed(loc));
     };
-    // "Merge <the record that goes> into <the name that stays>".
-    let kept_name = match form.name.unwrap_or(Side::Kept) {
-        Side::Kept => &c.kept.name,
-        Side::Duplicate => &c.duplicate.name,
+    // "Merge <the name that goes> into <the name that stays>".
+    let (gone_name, kept_name) = match form.name.unwrap_or(Side::Kept) {
+        Side::Kept => (&c.duplicate.name, &c.kept.name),
+        Side::Duplicate => (&c.kept.name, &c.duplicate.name),
     };
     let template = MergeModalTemplate {
-        title: rust_i18n::t!("merge.modal_title", locale = loc, name = c.duplicate.name, kept = kept_name)
+        title: rust_i18n::t!("merge.modal_title", locale = loc, name = gone_name, kept = kept_name)
             .to_string(),
         body_html: format!("<p>{}</p>", html_escape(&t("merge.modal_body", loc))),
         confirm_label: t("merge.confirm", loc),
@@ -326,10 +326,12 @@ pub async fn merge_submit(
     let user_id = session
         .user_id
         .ok_or_else(|| AppError::Internal("contributor merge without a user".to_string()))?;
-    match contributor_merge::merge(&state.pool, form.request(id), user_id).await? {
+    let username = crate::models::user::UserModel::actor_username(&state.pool, user_id).await?;
+    let actor = Actor { user_id, username, role: session.role.to_string() };
+    match contributor_merge::merge(&state.pool, form.request(id), &actor).await? {
         MergeOutcome::Merged(m) => {
             let message =
-                rust_i18n::t!("merge.done", locale = loc, name = m.absorbed_name, kept = m.kept_name).to_string();
+                rust_i18n::t!("merge.done", locale = loc, name = m.gone_name, kept = m.kept_name).to_string();
             Ok(HtmxResponse {
                 main: done_panel(&format!("/contributor/{id}"), &m.kept_name, &message),
                 oob: vec![],
@@ -376,7 +378,7 @@ mod tests {
             duplicate: contributor(2, "Seron,", Some("Belgian author")),
             kept_titles: 4,
             duplicate_titles: 1,
-            same_name,
+            remembered: if same_name { (None, None) } else { (Some("Seron".into()), Some("Pierre Seron".into())) },
         }
     }
 
@@ -386,10 +388,11 @@ mod tests {
         assert!(view.fields.iter().all(|f| f.choice));
         assert!(!view.fields[0].duplicate_preselected);
         assert!(view.fields[1].duplicate_preselected);
-        let (kept_chosen, duplicate_chosen) = view.remember.unwrap();
-        assert!(kept_chosen.starts_with("Remember “Seron,”") && kept_chosen.ends_with("credit “Pierre <Seron>”"));
+        let (kept_chosen, duplicate_chosen) = (view.remember_kept.unwrap(), view.remember_duplicate.unwrap());
+        assert!(kept_chosen.starts_with("Remember “Seron”") && kept_chosen.ends_with("credit “Pierre <Seron>”"));
         assert!(duplicate_chosen.starts_with("Remember “Pierre <Seron>”"));
-        assert!(compare_view(&comparison(true), "en").remember.is_none(), "one name: nothing to remember");
+        let one_name = compare_view(&comparison(true), "en");
+        assert!(one_name.remember_kept.is_none() && one_name.remember_duplicate.is_none());
     }
 
     #[test]
@@ -408,6 +411,7 @@ mod tests {
             r#"name="duplicate_version" value="5""#,
             r#"name="name" value="kept""#,
             r#"name="biography" value="duplicate""#,
+            "data-modal-lock-while-busy",
             r#"name="remember" value="1""#,
         ] {
             assert!(html.contains(expected), "{expected} in {html}");

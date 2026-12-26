@@ -63,12 +63,12 @@
                 </tbody>
             </table>
 
-            {% if let Some((kept_chosen, duplicate_chosen)) = c.remember %}
-            <div class="mt-4">
+            {% if c.remember_kept.is_some() || c.remember_duplicate.is_some() %}
+            <div class="mt-4{% if c.remember_kept.is_none() %} hidden group-has-[#merge-name-duplicate:checked]:block{% endif %}{% if c.remember_duplicate.is_none() %} group-has-[#merge-name-duplicate:checked]:hidden{% endif %}">
                 <label class="flex items-start gap-2 text-stone-800 dark:text-stone-200">
                     <input type="checkbox" id="merge-remember" name="remember" value="1" checked aria-describedby="merge-remember-help" class="mt-1">
-                    <span class="group-has-[#merge-name-duplicate:checked]:hidden">{{ kept_chosen }}</span>
-                    <span class="hidden group-has-[#merge-name-duplicate:checked]:inline">{{ duplicate_chosen }}</span>
+                    <span class="min-w-0 break-words group-has-[#merge-name-duplicate:checked]:hidden">{% if let Some(text) = c.remember_kept %}{{ text }}{% endif %}</span>
+                    <span class="hidden min-w-0 break-words group-has-[#merge-name-duplicate:checked]:inline">{% if let Some(text) = c.remember_duplicate %}{{ text }}{% endif %}</span>
                 </label>
                 <p id="merge-remember-help" class="ml-6 text-sm text-stone-500 dark:text-stone-400">{{ c.remember_help }}</p>
             </div>

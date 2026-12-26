@@ -6,6 +6,7 @@
  * Spec ID "CZ". The contributors' names are unique per run.
  */
 import { test, expect, type Page } from "@playwright/test";
+import { checkAccessibility } from "../../helpers/accessibility";
 import { loginAs } from "../../helpers/auth";
 import { selectFirstRealOption } from "../../helpers/catalog";
 import { expectHtmxProcessed } from "../../helpers/htmx";
@@ -56,6 +57,8 @@ test("an administrator merges a duplicate contributor", async ({ page }) => {
   await expect(page.locator("#merge-titles-kept")).toHaveText("1");
   await expect(page.locator("#merge-titles-duplicate")).toHaveText("1");
 
+  await checkAccessibility(page);
+
   // The box names the name that goes, whichever is chosen.
   const remember = page.locator("label", { has: page.locator("#merge-remember") });
   await expect(page.locator("#merge-name-kept")).toBeChecked();
@@ -86,4 +89,32 @@ test("an administrator merges a duplicate contributor", async ({ page }) => {
   await page.locator("#remembered-names button").click();
   await expect(page.locator("#remembered-names")).toHaveCount(0);
   await expect(page.locator("h1")).toHaveText(keptName);
+});
+
+test("a merge confirmed after a change is refused in the dialog", async ({ page }) => {
+  await loginAs(page, "admin");
+  const run = Date.now();
+  await creditOnNewTitle(page, specIsbn("CZ", 3), `CZ Kept ${run}`);
+  const titleHref = await creditOnNewTitle(page, specIsbn("CZ", 4), `CZ Other ${run}`);
+  await page.goto(titleHref);
+  const other = page.locator('a[href^="/contributor/"]', { hasText: `CZ Other ${run}` }).first();
+  const otherId = (await other.getAttribute("href"))!.match(/\d+/)![0];
+  await page.goto(`/title/${titleHref.match(/\d+/)![0]}`);
+  const found = await page.request.get(`/contributor/${otherId}/merge/search?q=${encodeURIComponent(`CZ Kept ${run}`)}`);
+  const keptId = (await found.json())[0].id;
+
+  // Two pages of the same merge: the first is confirmed, then the second.
+  const second = await page.context().newPage();
+  for (const p of [page, second]) {
+    await p.goto(`/contributor/${keptId}/merge?duplicate=${otherId}`);
+    await p.locator("#merge-submit").click();
+    await expect(p.locator("#modal-slot dialog[open]")).toBeVisible();
+  }
+  await confirmModal(page);
+  await expect(page.locator("#merge-done-link")).toBeVisible();
+  await confirmModal(second);
+  await expect(second.locator("#modal-slot dialog[open] [data-modal-error]")).toContainText(
+    /Nothing was merged|Rien n[’']a été fusionné/,
+  );
+  await second.close();
 });

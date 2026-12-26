@@ -12,7 +12,9 @@ use mybibli::metadata::registry::ProviderRegistry;
 use mybibli::models::contributor_merge::RememberedNameModel;
 use mybibli::models::media_type::{CodeType, MediaType};
 use mybibli::services::contributor::ContributorService;
-use mybibli::services::contributor_merge::{MergeOutcome, MergeRequest, Side, merge};
+use mybibli::error::AppError;
+use mybibli::services::contributor_merge::{MergeOutcome, MergeRequest, Side};
+use mybibli::services::cover_consistency::Actor;
 
 use crate::common::state::state_with_pool;
 use crate::common::web::{Browser, body_string, seed_admin, seed_librarian};
@@ -78,6 +80,11 @@ async fn admin_id(pool: &DbPool) -> u64 {
     sqlx::query_scalar("SELECT MIN(id) FROM users WHERE role = 'admin'").fetch_one(pool).await.unwrap()
 }
 
+async fn merge(pool: &DbPool, request: MergeRequest, user_id: u64) -> Result<MergeOutcome, AppError> {
+    let actor = Actor { user_id, username: "the_admin".into(), role: "admin".into() };
+    mybibli::services::contributor_merge::merge(pool, request, &actor).await
+}
+
 fn request(kept: u64, duplicate: u64) -> MergeRequest {
     MergeRequest {
         kept_id: kept,
@@ -137,6 +144,13 @@ async fn credits_move_without_doubling_and_the_name_is_remembered(pool: DbPool) 
     .await
     .unwrap();
     assert_eq!(audit, (kept as i64, admin as i64));
+    let details: String = sqlx::query_scalar(
+        "SELECT CAST(details AS CHAR) FROM admin_audit WHERE action = 'contributor_merge'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(details.contains("the_admin"), "{details}");
 
     // A source gives the old name (any case): the kept contributor. A hand
     // entry of that name is a new contributor, which sources then find.
@@ -157,12 +171,26 @@ async fn the_duplicates_name_may_be_kept_and_its_remembered_names_follow(pool: D
     assert!(matches!(merge(&pool, request(full, first), admin).await.unwrap(), MergeOutcome::Merged(_)));
     let outcome = merge(&pool, MergeRequest { name: Side::Duplicate, ..request(kept, full) }, admin).await.unwrap();
     let MergeOutcome::Merged(merged) = outcome else { panic!("{outcome:?}") };
-    assert_eq!((merged.kept_name.as_str(), merged.absorbed_name.as_str()), ("Pierre Seron", "Pierre Seron"));
+    assert_eq!((merged.kept_name.as_str(), merged.gone_name.as_str()), ("Pierre Seron", "P. Seron"));
     assert_eq!(merged.remembered.as_deref(), Some("P. Seron"));
-    assert_eq!(RememberedNameModel::list(&pool, kept).await.unwrap(), ["P. Seron", "Seron,"]);
+    assert_eq!(RememberedNameModel::list(&pool, kept).await.unwrap(), ["P. Seron", "Seron"]);
     for name in ["Seron,", "P. Seron", "Pierre Seron"] {
         assert_eq!(resolve(&pool, name).await, kept, "{name}");
     }
+}
+
+/// "Seron," into "Seron": sources give the kept name itself.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_name_the_sources_no_longer_give_is_not_remembered(pool: DbPool) {
+    let kept = contributor(&pool, "Seron", None).await;
+    let duplicate = contributor(&pool, "Seron,", None).await;
+    let admin = admin_id(&pool).await;
+    let MergeOutcome::Merged(merged) = merge(&pool, request(kept, duplicate), admin).await.unwrap() else {
+        panic!("not merged")
+    };
+    assert_eq!(merged.remembered, None);
+    assert!(RememberedNameModel::list(&pool, kept).await.unwrap().is_empty());
+    assert_eq!(resolve(&pool, "Seron").await, kept);
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -219,6 +247,7 @@ async fn a_scan_naming_the_merged_contributor_credits_the_kept_one(pool: DbPool)
     let mut registry = ProviderRegistry::new();
     registry.register(Box::new(SeronSource));
     let state = state_with_pool(pool.clone());
+    sqlx::query("UPDATE titles SET isbn = title WHERE id = ?").bind(scanned).execute(&pool).await.unwrap();
     mybibli::tasks::metadata_fetch::fetch_metadata_chain(
         pool.clone(),
         scanned,
@@ -259,6 +288,71 @@ async fn a_rename_or_a_deletion_since_the_page_refuses_the_merge(pool: DbPool) {
         .await
         .unwrap();
     assert_eq!(audits, 0);
+}
+
+/// The kept contributor deleted while the merge moves credits to it: the
+/// deletion waits, then sees them and is refused.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_deletion_during_the_merge_sees_the_moved_credits(pool: DbPool) {
+    let kept = contributor(&pool, "Kept", None).await;
+    let duplicate = contributor(&pool, "Other", None).await;
+    let title = title(&pool, "Moved").await;
+    let author = role(&pool, "Auteur").await;
+    let credit = credit(&pool, title, duplicate, author, true).await;
+    let mut merging = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM contributors WHERE id = ? FOR UPDATE").bind(kept).execute(&mut *merging).await.unwrap();
+    let p = pool.clone();
+    let mut deleting = tokio::spawn(async move { ContributorService::delete_contributor(&p, kept).await });
+    assert!(tokio::time::timeout(Duration::from_millis(300), &mut deleting).await.is_err(), "the deletion waits");
+    sqlx::query("UPDATE title_contributors SET contributor_id = ? WHERE id = ?")
+        .bind(kept)
+        .bind(credit)
+        .execute(&mut *merging)
+        .await
+        .unwrap();
+    merging.commit().await.unwrap();
+    assert!(matches!(deleting.await.unwrap(), Err(AppError::Conflict(_))));
+    assert!(is_live(&pool, kept).await);
+}
+
+/// The purge deletes the kept contributor's old removed credit while the
+/// merge is about to make it live: the duplicate's credit is moved instead.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_credit_purged_during_the_merge_is_not_lost(pool: DbPool) {
+    let kept = contributor(&pool, "Kept", None).await;
+    let duplicate = contributor(&pool, "Other", None).await;
+    let title = title(&pool, "Shared").await;
+    let author = role(&pool, "Auteur").await;
+    let old = credit(&pool, title, kept, author, false).await;
+    credit(&pool, title, duplicate, author, true).await;
+    let admin = admin_id(&pool).await;
+    let mut purge = pool.begin().await.unwrap();
+    sqlx::query("DELETE FROM title_contributors WHERE id = ?").bind(old).execute(&mut *purge).await.unwrap();
+    let p = pool.clone();
+    let mut merging = tokio::spawn(async move { merge(&p, request(kept, duplicate), admin).await });
+    assert!(tokio::time::timeout(Duration::from_millis(300), &mut merging).await.is_err(), "the merge waits");
+    purge.commit().await.unwrap();
+    assert!(matches!(merging.await.unwrap().unwrap(), MergeOutcome::Merged(_)));
+    assert_eq!(credits(&pool, kept).await, [(title, author)]);
+}
+
+/// Several adds at once on titles whose credits are neighbours in the index.
+#[sqlx::test(migrations = "./migrations")]
+async fn adds_side_by_side_all_succeed(pool: DbPool) {
+    let author = role(&pool, "Auteur").await;
+    for round in 0..5 {
+        let mut adds = Vec::new();
+        for n in 0..4 {
+            let title = title(&pool, &format!("T{round}-{n}")).await;
+            let p = pool.clone();
+            adds.push(tokio::spawn(async move {
+                ContributorService::add_to_title(&p, title, &format!("Author {round}-{n}"), author).await
+            }));
+        }
+        for add in adds {
+            add.await.unwrap().unwrap();
+        }
+    }
 }
 
 /// A scan that found the duplicate just before the merge: the merge waits
@@ -324,11 +418,17 @@ async fn a_merge_does_not_lock_another_contributor(pool: DbPool) {
     let duplicate = contributor(&pool, "Other", None).await;
     let title = title(&pool, "Shared").await;
     let author = role(&pool, "Auteur").await;
-    credit(&pool, title, between, author, true).await;
+    let its_credit = credit(&pool, title, between, author, true).await;
     credit(&pool, title, duplicate, author, true).await;
     let admin = admin_id(&pool).await;
     let mut other = pool.begin().await.unwrap();
     sqlx::query("SELECT id FROM contributors WHERE id = ? FOR UPDATE").bind(between).execute(&mut *other).await.unwrap();
+    // Its credit on the shared title, being changed as well.
+    sqlx::query("UPDATE title_contributors SET version = version + 1 WHERE id = ?")
+        .bind(its_credit)
+        .execute(&mut *other)
+        .await
+        .unwrap();
     let outcome = tokio::time::timeout(Duration::from_secs(5), merge(&pool, request(kept, duplicate), admin))
         .await
         .expect("the merge does not wait for another contributor")
@@ -380,8 +480,11 @@ async fn only_an_administrator_sees_and_merges(pool: DbPool) {
     let modal = admin.send(&router, "GET", &format!("{page}/merge/modal?{body}"), "", true).await;
     assert_eq!(modal.status(), StatusCode::OK);
     let modal = body_string(modal).await;
-    assert!(modal.contains("Make a backup first") && modal.contains(r#"name="biography" value="duplicate""#));
+    assert!(modal.contains("Merge “Seron,” into “Pierre Seron”?") && modal.contains("Make a backup first") && modal.contains(r#"name="biography" value="duplicate""#));
 
+    let other_way = body.replace("name=kept", "name=duplicate");
+    let modal = admin.send(&router, "GET", &format!("{page}/merge/modal?{other_way}"), "", true).await;
+    assert!(body_string(modal).await.contains("Merge “Pierre Seron” into “Seron,”?"));
     let (status, done) = admin.post_form(&router, &format!("{page}/merge"), &body).await;
     assert_eq!(status, StatusCode::OK, "{done}");
     assert!(done.contains("merge-done-link"));
@@ -393,7 +496,7 @@ async fn only_an_administrator_sees_and_merges(pool: DbPool) {
     let (_, html) = librarian.get(&router, &page).await;
     assert!(html.contains("remembered-names") && !html.contains("remembered-names/forget"));
     let answer = admin
-        .send(&router, "POST", &format!("{page}/remembered-names/forget"), "name=Seron%2C", false)
+        .send(&router, "POST", &format!("{page}/remembered-names/forget"), "name=Seron", false)
         .await;
     assert_eq!(answer.status(), StatusCode::SEE_OTHER);
     assert!(RememberedNameModel::list(&pool, kept).await.unwrap().is_empty());

@@ -39,15 +39,14 @@ impl ContributorMergeModel {
         .await?)
     }
 
-    /// Whether two names are one for the library (the column's collation:
-    /// case, accents and trailing spaces ignored).
-    pub async fn same_name(pool: &DbPool, a: u64, b: u64) -> Result<bool, AppError> {
+    /// Whether `name` is the contributor's own for the library (the column's
+    /// collation: case, accents and trailing spaces ignored).
+    pub async fn is_named(pool: &DbPool, id: u64, name: &str) -> Result<bool, AppError> {
         let same: Option<bool> = sqlx::query_scalar(
-            "SELECT a.name = b.name FROM contributors a JOIN contributors b ON b.id = ? \
-             WHERE a.id = ? AND a.deleted_at IS NULL AND b.deleted_at IS NULL",
+            "SELECT name = ? FROM contributors WHERE id = ? AND deleted_at IS NULL",
         )
-        .bind(b)
-        .bind(a)
+        .bind(name)
+        .bind(id)
         .fetch_optional(pool)
         .await?;
         Ok(same.unwrap_or(false))
@@ -98,6 +97,18 @@ impl ContributorMergeModel {
         .await?)
     }
 
+    /// Lock one credit by primary key; whether it is live, `None` once it is
+    /// gone (purged).
+    pub async fn lock_credit_in(conn: &mut MySqlConnection, credit: u64) -> Result<Option<bool>, AppError> {
+        let live: Option<i64> = sqlx::query_scalar(
+            "SELECT CAST(deleted_at IS NULL AS SIGNED) FROM title_contributors WHERE id = ? FOR UPDATE",
+        )
+        .bind(credit)
+        .fetch_optional(&mut *conn)
+        .await?;
+        Ok(live.map(|l| l != 0))
+    }
+
     /// Give a live credit to `contributor_id`.
     pub async fn move_credit_in(conn: &mut MySqlConnection, credit: u64, contributor_id: u64) -> Result<(), AppError> {
         sqlx::query(
@@ -142,9 +153,12 @@ impl ContributorMergeModel {
 pub struct RememberedNameModel;
 
 impl RememberedNameModel {
+    /// Without a name that a live contributor has: that one is credited.
     pub async fn list(pool: &DbPool, contributor_id: u64) -> Result<Vec<String>, AppError> {
         Ok(sqlx::query_scalar(
-            "SELECT name FROM contributor_remembered_names WHERE contributor_id = ? ORDER BY name",
+            "SELECT r.name FROM contributor_remembered_names r \
+             LEFT JOIN contributors c ON c.name = r.name AND c.deleted_at IS NULL \
+             WHERE r.contributor_id = ? AND c.id IS NULL ORDER BY r.name",
         )
         .bind(contributor_id)
         .fetch_all(pool)

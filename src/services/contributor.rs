@@ -5,7 +5,7 @@ use crate::models::contributor::{
     ContributorModel, ContributorRoleModel, ContributorSearchRow, ContributorUpdate,
     TitleContributorModel,
 };
-use crate::models::contributor_merge::RememberedNameModel;
+use crate::models::contributor_merge::{ContributorMergeModel, RememberedNameModel};
 use crate::models::title::TitleModel;
 
 /// At most this many characters in a contributor name (the rule of
@@ -14,6 +14,9 @@ use crate::models::title::TitleModel;
 /// characters, as the `contributors.name VARCHAR(255)` column counts them
 /// (utf8mb4) — a name of 255 accented characters is no longer refused.
 pub const MAX_CONTRIBUTOR_NAME_CHARS: usize = 255;
+
+/// Attempts of a credit on a deadlock.
+const CREDIT_MAX_ATTEMPTS: usize = 3;
 
 pub struct ContributorService;
 
@@ -76,7 +79,7 @@ impl ContributorService {
         {
             return Ok(live);
         }
-        if let Some(kept) = RememberedNameModel::resolve_in(conn, trimmed).await? {
+        if let Some(kept) = RememberedNameModel::resolve_in(conn, crate::services::contributor_merge::source_form(trimmed)).await? {
             tracing::debug!(name = %trimmed, kept = %kept.name, "Remembered name credited to the kept contributor");
             return Ok(kept);
         }
@@ -116,13 +119,22 @@ impl ContributorService {
         // Story 23-4: with the credit, in one transaction. The share lock on
         // the contributor lasts until the credit is there, so a merge or a
         // deletion cannot leave the credit on a contributor in the Trash.
-        let mut tx = pool.begin().await?;
-        let contributor = Self::find_or_create_in(&mut tx, trimmed_name).await?;
+        // Two adds side by side in the credits' index can deadlock: retried.
+        let mut attempt = 0;
+        let credited = loop {
+            attempt += 1;
+            match Self::credit_once(pool, title_id, trimmed_name, role_id).await {
+                Err(AppError::Database(e))
+                    if attempt < CREDIT_MAX_ATTEMPTS && crate::services::acceptance::is_deadlock(&e) =>
+                {
+                    tracing::warn!(title_id, attempt, "Contributor credit deadlocked; retrying");
+                }
+                other => break other,
+            }
+        };
 
-        // Add junction — handle UNIQUE constraint
-        match TitleContributorModel::add_to_title_in(&mut tx, title_id, contributor.id, role_id).await {
-            Ok(()) => {
-                tx.commit().await?;
+        match credited {
+            Ok(contributor) => {
                 // Get role name for feedback
                 let roles = ContributorRoleModel::find_all(pool).await?;
                 let role_name = roles
@@ -202,20 +214,45 @@ impl ContributorService {
         }
     }
 
+    async fn credit_once(
+        pool: &DbPool,
+        title_id: u64,
+        name: &str,
+        role_id: u64,
+    ) -> Result<ContributorModel, AppError> {
+        let mut tx = pool.begin().await?;
+        let contributor = Self::find_or_create_in(&mut tx, name).await?;
+        TitleContributorModel::add_to_title_in(&mut tx, title_id, contributor.id, role_id).await?;
+        tx.commit().await?;
+        Ok(contributor)
+    }
+
+    /// Story 23-4: the contributor is locked by primary key before its
+    /// credits are counted, so none is written, or moved to it by a merge,
+    /// between the count and the deletion.
     pub async fn delete_contributor(pool: &DbPool, id: u64) -> Result<(), AppError> {
-        let count = ContributorModel::count_title_associations(pool, id).await?;
+        let mut tx = pool.begin().await?;
+        let Some(contributor) = ContributorMergeModel::lock_live_in(&mut tx, id).await? else {
+            return Err(AppError::NotFound(
+                rust_i18n::t!("error.not_found", locale = crate::i18n::current_locale()).to_string(),
+            ));
+        };
+        let count = ContributorModel::count_title_associations_in(&mut tx, id).await?;
         if count > 0 {
-            let contributor = ContributorModel::find_by_id(pool, id).await?;
-            let name = contributor
-                .map(|c| c.name)
-                .unwrap_or_else(|| "?".to_string());
             return Err(AppError::Conflict(
-                rust_i18n::t!("error.contributor.has_titles", locale = crate::i18n::current_locale(), name = &name, count = count)
-                    .to_string(),
+                rust_i18n::t!(
+                    "error.contributor.has_titles",
+                    locale = crate::i18n::current_locale(),
+                    name = contributor.name,
+                    count = count
+                )
+                .to_string(),
             ));
         }
-
-        ContributorModel::soft_delete(pool, id).await
+        ContributorMergeModel::trash_in(&mut tx, id).await?;
+        tx.commit().await?;
+        tracing::info!(id = id, "Contributor moved to the Trash");
+        Ok(())
     }
 }
 
