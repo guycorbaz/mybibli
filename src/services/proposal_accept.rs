@@ -870,7 +870,8 @@ mod tests {
     #[test]
     fn every_pending_proposal_can_be_accepted() {
         for kind in ProposalKind::ALL {
-            assert!(can_accept(kind, ProposalStatus::Pending), "{kind:?}");
+            // A merge is accepted from its comparison (story 23-11).
+            assert_eq!(can_accept(kind, ProposalStatus::Pending), kind != ProposalKind::Merge, "{kind:?}");
             for s in [
                 ProposalStatus::Accepted,
                 ProposalStatus::Rejected,
