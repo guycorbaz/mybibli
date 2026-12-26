@@ -4859,7 +4859,7 @@ So that I only check and confirm.
 **And** the assistant chapter lists the new proposals; the installation chapter describes the starting data and drops `APP_LANGUAGE`
 **And** `CLAUDE.md`, the threat model and the PDFs are updated; the release documents (Rule #19) come with the release
 
-**Approved copy (four locales, project lead, 2026-12-26; `merge.choose_values`, `merge.empty_value` and `merge.contributors_both` were added with D2's change and are to be confirmed before 23.4's review).** Key names are proposals. Words already present in the locale files (Label, Condition, Edition, Location, Edit, Save, Cancel, Dismiss, "Something went wrong on our end…") are reused as they are.
+**Approved copy (four locales, project lead, 2026-12-26, the three keys added with D2's change included).** Key names are proposals. Words already present in the locale files (Label, Condition, Edition, Location, Edit, Save, Cancel, Dismiss, "Something went wrong on our end…") are reused as they are.
 
 *23.2 Language*
 
