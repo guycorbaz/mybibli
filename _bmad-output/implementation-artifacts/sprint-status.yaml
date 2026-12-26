@@ -370,6 +370,7 @@ development_status:
   hotfix-810-default-title-language: done
   hotfix-815-wizard-default-language: review
   hotfix-setup-access: review
+  hotfix-816-user-language: review
 
   # ─── Epic 19: Fewer bugs, and built-in backup ──────────────────────
   # Planned 2026-11-18 by the project lead. Part A (bugs): #698, #685, #499, #554, #528, #674, #663, #541, #519, #689, #538, #708.
