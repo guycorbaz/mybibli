@@ -255,9 +255,9 @@
             });
             xhr.addEventListener("loadend", function () {
                 if (!gone || (xhr.status >= 200 && xhr.status < 400)) return;
-                // The CSRF refusal keeps its own address: csrf.js lets htmx
-                // swap it into #feedback-list.
-                if (serverFeedbackEntry(xhr) && /csrf-rejected/.test(xhr.getResponseHeader("HX-Trigger") || "")) return;
+                // The CSRF refusal too: htmx looks for its HX-Retarget from
+                // the Confirm's root, which is no longer the page, and gives
+                // up before csrf.js can let it in.
                 var entry = window.mybibliFeedback.entryOf(xhr.responseText);
                 if (entry) injectServerFeedback(entry);
                 else injectErrorFeedback(window.mybibliFeedback.genericErrorText(xhr.status));

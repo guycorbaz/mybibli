@@ -324,10 +324,10 @@
     document.body.addEventListener("htmx:beforeRequest", function (evt) {
         var detail = evt.detail || {};
         if (state && originatesFromConfirm(detail.elt)) {
-            var xhr = detail.xhr;
-            lastConfirmFromOurSlot = xhr;
-            xhr.addEventListener("loadend", function () {
-                if (lastConfirmFromOurSlot === xhr) lastConfirmFromOurSlot = null;
+            var request = { xhr: detail.xhr, elt: detail.elt };
+            lastConfirmFromOurSlot = request;
+            request.xhr.addEventListener("loadend", function () {
+                if (lastConfirmFromOurSlot === request) lastConfirmFromOurSlot = null;
             });
         }
     }, false);
@@ -390,8 +390,12 @@
     // Pattern B success would close a Pattern A modal that the user
     // never confirmed.
     document.body.addEventListener("modal-close", function () {
-        if (lastConfirmFromOurSlot && state) close();
+        // Only the answered request of the modal still open: the late
+        // success of a modal closed meanwhile never closes the next one.
+        var last = lastConfirmFromOurSlot;
+        if (!last || last.xhr.readyState !== 4) return;
         lastConfirmFromOurSlot = null;
+        if (state && state.dialog.contains(last.elt)) close();
     }, false);
 
     // polish-1 P8 (decision D1): when the server emits

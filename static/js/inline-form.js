@@ -415,10 +415,10 @@
         var slot = document.getElementById("admin-modal-slot");
         if (slot && detail.elt && slot.contains(detail.elt)) {
             // Forgotten when the request ends (story 23-10, #802), as modal.js.
-            var xhr = detail.xhr;
-            lastRequestFromAdminSlot = xhr;
-            xhr.addEventListener("loadend", function () {
-                if (lastRequestFromAdminSlot === xhr) lastRequestFromAdminSlot = null;
+            var request = { xhr: detail.xhr, elt: detail.elt };
+            lastRequestFromAdminSlot = request;
+            request.xhr.addEventListener("loadend", function () {
+                if (lastRequestFromAdminSlot === request) lastRequestFromAdminSlot = null;
             });
         }
     }, false);
@@ -430,10 +430,12 @@
     // (cross-slot guard — Pattern A's modal-close doesn't nuke an open
     // Pattern B modal and vice versa).
     document.body.addEventListener("modal-close", function () {
-        if (!lastRequestFromAdminSlot) return;
+        // As modal.js: only for the modal that asked, never the next one.
+        var last = lastRequestFromAdminSlot;
+        if (!last || last.xhr.readyState !== 4) return;
         lastRequestFromAdminSlot = null;
         var slot = document.getElementById("admin-modal-slot");
-        if (slot) slot.innerHTML = "";
+        if (slot && slot.contains(last.elt)) slot.innerHTML = "";
     }, false);
 
     // polish-1 P8 (decision D1): close any open ref-data modal when the

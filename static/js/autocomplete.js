@@ -115,6 +115,7 @@
         function showRequiredError(shown) {
             if (!requiredError) return;
             requiredError.classList.toggle("hidden", !shown);
+            window.mybibliSearch.describe(input, requiredError.id, shown);
             if (shown) {
                 // Re-written each time so its role="alert" is announced
                 // again on every refused submit.
@@ -123,10 +124,8 @@
                 requiredError.textContent = "";
                 setTimeout(function () { requiredError.textContent = text; }, 0);
                 input.setAttribute("aria-invalid", "true");
-                input.setAttribute("aria-describedby", requiredError.id);
             } else {
                 input.removeAttribute("aria-invalid");
-                input.removeAttribute("aria-describedby");
             }
         }
 

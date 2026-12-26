@@ -25,9 +25,19 @@
         return input.id + "-session-expired";
     }
 
+    // Add `id` to, or take it out of, the field's aria-describedby.
+    function describe(input, id, on) {
+        var ids = (input.getAttribute("aria-describedby") || "").split(/\s+/)
+            .filter(function (known) { return known && known !== id; });
+        if (on) ids.push(id);
+        if (ids.length) input.setAttribute("aria-describedby", ids.join(" "));
+        else input.removeAttribute("aria-describedby");
+    }
+
     function clear(input) {
         var shown = document.getElementById(messageId(input));
         if (shown) shown.remove();
+        describe(input, messageId(input), false);
     }
 
     function show(input, list) {
@@ -45,25 +55,31 @@
         list.insertAdjacentElement("afterend", line);
         // Filled once in the page, so the alert is announced.
         line.append((texts.search_session_expired || "") + " ", link);
+        describe(input, line.id, true);
     }
 
     // Resolves to the parsed answer, or to null when the session expired
-    // (the message is then shown); rejects on any other failure.
+    // (the message is then shown); rejects on any other failure. Only the
+    // field's newest search shows or removes the message: a late answer
+    // says nothing about the session of now.
+    var newest = new WeakMap();
     function json(url, input, list) {
+        var seq = (newest.get(input) || 0) + 1;
+        newest.set(input, seq);
         return fetch(url, {
             headers: { "Accept": "application/json" },
             credentials: "same-origin",
             redirect: "manual",
         }).then(function (r) {
             if (r.type === "opaqueredirect") {
-                show(input, list);
+                if (newest.get(input) === seq) show(input, list);
                 return null;
             }
             if (!r.ok) throw new Error("search " + r.status);
-            clear(input);
+            if (newest.get(input) === seq) clear(input);
             return r.json();
         });
     }
 
-    window.mybibliSearch = { json: json };
+    window.mybibliSearch = { json: json, describe: describe };
 })();

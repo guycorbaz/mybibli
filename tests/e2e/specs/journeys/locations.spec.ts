@@ -550,6 +550,85 @@ test.describe("Location Hierarchy CRUD (Story 2-1)", () => {
     await expect(dialog).toHaveCount(0);
   });
 
+  // Story 23-10 (#802) — the late success of a closed modal used to close
+  // the next one, with what was typed in it.
+  test("a late success never closes the modal opened meanwhile", async ({ page }) => {
+    await page.goto("/locations");
+    for (const [name, code] of [["LO-802-First", "L5720"], ["LO-802-Second", "L5721"]]) {
+      await page.goto("/locations");
+      await page.locator("#add-root-summary").click();
+      await page.locator("#new-name").fill(name!);
+      await page.locator("#new-lcode").fill(code!);
+      await page.locator("#add-root-submit").click();
+      await expect(rowOf(page, name!)).toBeVisible({ timeout: 5000 });
+    }
+    let received!: () => void;
+    let release!: () => void;
+    const asked = new Promise<void>((r) => (received = r));
+    const opened = new Promise<void>((r) => (release = r));
+    await page.route("**/locations/*", async (route) => {
+      if (route.request().method() !== "DELETE") return route.continue();
+      received();
+      await opened;
+      await route.fulfill({
+        status: 200,
+        contentType: "text/html",
+        headers: { "HX-Trigger-After-Swap": "modal-close", "HX-Reswap": "none" },
+        body: "",
+      });
+    });
+    const dialog = page.locator("#modal-slot dialog[open]");
+    await rowOf(page, "LO-802-First").locator("button[data-modal-trigger]").click();
+    await expect(dialog).toContainText("LO-802-First", { timeout: 5000 });
+    await confirmModal(page);
+    await asked;
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await rowOf(page, "LO-802-Second").locator("button[data-modal-trigger]").click();
+    await expect(dialog).toContainText("LO-802-Second", { timeout: 5000 });
+
+    // The event reached the page, and the second modal is still there.
+    const closeEvent = page.evaluate(
+      () => new Promise<void>((r) => document.body.addEventListener("modal-close", () => r(), { once: true })),
+    );
+    release();
+    await closeEvent;
+    await expect(dialog).toContainText("LO-802-Second");
+  });
+
+  // Story 23-10 (#802) — the real CSRF refusal of an expired session.
+  test("a session expired at the Confirm is said although the modal was closed", async ({ page }) => {
+    await page.goto("/locations");
+    await page.locator("#add-root-summary").click();
+    await page.locator("#new-name").fill("LO-802-Session");
+    await page.locator("#new-lcode").fill("L5722");
+    await page.locator("#add-root-submit").click();
+    const row = rowOf(page, "LO-802-Session");
+    await expect(row).toBeVisible({ timeout: 5000 });
+    let received!: () => void;
+    let release!: () => void;
+    const asked = new Promise<void>((r) => (received = r));
+    const closed = new Promise<void>((r) => (release = r));
+    await page.route("**/locations/*", async (route) => {
+      if (route.request().method() !== "DELETE") return route.continue();
+      received();
+      await closed;
+      await route.continue();
+    });
+    await row.locator("button[data-modal-trigger]").click();
+    const dialog = page.locator("#modal-slot dialog[open]");
+    await expect(dialog).toBeVisible({ timeout: 5000 });
+    await page.context().clearCookies();
+    await confirmModal(page);
+    await asked;
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    release();
+    const entries = page.locator("#feedback-list .feedback-entry");
+    await expect(entries).toContainText([/Session expired|Session expirée/], { timeout: 5000 });
+    await expect(entries).toHaveCount(1);
+  });
+
   // AC9: Node type dropdown has options
   test("node type dropdown shows configured types", async ({ page }) => {
     await page.goto("/locations");

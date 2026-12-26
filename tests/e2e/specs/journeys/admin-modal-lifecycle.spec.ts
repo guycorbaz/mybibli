@@ -304,6 +304,58 @@ test.describe("polish-1 — admin ref-data modal lifecycle (Pattern B, #admin-mo
     });
   });
 
+  // Story 23-10 (#802) — as in #modal-slot (locations.spec.ts).
+  test("a refusal answering after the ref-data modal was closed shows in the page", async ({ page }) => {
+    const genreName = `ML-genre-late-${Date.now()}`;
+    await page.goto("/admin?tab=reference_data");
+    await page.locator('[data-action="inline-form-add-toggle"][data-slot="admin-ref-genres-add"]').click();
+    await page.locator('#admin-ref-genres-add input[name="name"]').fill(genreName);
+    await page
+      .locator("#admin-ref-genres-add")
+      .getByRole("button", { name: /Save|Enregistrer/i })
+      .click();
+    const genreRow = page.locator("#admin-ref-genres-list li").filter({ hasText: genreName });
+    await expect(genreRow).toBeVisible({ timeout: 5000 });
+    const openDelete = () =>
+      genreRow
+        .getByRole("button", { name: new RegExp(`Delete.*${genreName}|Supprimer.*${genreName}`, "i") })
+        .click();
+    await openDelete();
+    const modal = page.locator("#admin-modal-slot dialog[open]");
+    await expect(modal).toBeVisible({ timeout: 5000 });
+
+    let received!: () => void;
+    let release!: () => void;
+    const asked = new Promise<void>((r) => (received = r));
+    const closed = new Promise<void>((r) => (release = r));
+    await page.route("**/admin/reference-data/genres/*/delete", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      received();
+      await closed;
+      await route.fulfill({
+        status: 409,
+        contentType: "text/html",
+        body: '<div class="feedback-entry" role="alert">ML-802 refused</div>',
+      });
+    });
+    await confirmAdminModal(page);
+    await asked;
+    await modal.locator('[data-action="admin-modal-close"]').click();
+    await expect(modal).toHaveCount(0);
+    release();
+    await expect(page.locator("#feedback-list .feedback-entry").filter({ hasText: "ML-802 refused" })).toHaveCount(1, {
+      timeout: 5000,
+    });
+    await page.unroute("**/admin/reference-data/genres/*/delete");
+
+    // The real delete then goes through and closes its modal.
+    await openDelete();
+    await expect(modal).toBeVisible({ timeout: 5000 });
+    await confirmAdminModal(page);
+    await expect(genreRow).toHaveCount(0, { timeout: 5000 });
+    await expect(modal).toHaveCount(0);
+  });
+
   test("AC2 ref-data delete: HX-Trigger: modal-close closes admin-modal-slot on success", async ({
     page,
   }) => {
