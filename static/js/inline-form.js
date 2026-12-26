@@ -33,14 +33,17 @@
     // request locale, en/fr/de/it), replacing the hand-synced {en, fr}
     // object that drifted from locales/*.yml. Degrades to "" if the data
     // island is missing/malformed, same contract as session-timeout.js.
-    function getModalBusyMessage() {
+    function bundleText(key) {
         try {
             var el = document.getElementById("i18n-bundle");
             var bundle = el ? JSON.parse(el.textContent) : {};
-            return (bundle.inline_form || {}).modal_busy || "";
+            return (bundle.inline_form || {})[key] || "";
         } catch (e) {
             return "";
         }
+    }
+    function getModalBusyMessage() {
+        return bundleText("modal_busy");
     }
     function modalSlotIsOccupied() {
         var slot = document.getElementById("admin-modal-slot");
@@ -301,7 +304,7 @@
         var saveBtn = document.createElement("button");
         saveBtn.type = "submit";
         saveBtn.className = "px-2 py-1 bg-blue-600 text-white rounded-md text-sm";
-        saveBtn.textContent = (input.getAttribute("data-save-label") || "Save");
+        saveBtn.textContent = bundleText("save");
         form.appendChild(saveBtn);
 
         var cancelBtn = document.createElement("button");
@@ -309,7 +312,7 @@
         cancelBtn.setAttribute("data-action", "inline-form-edit-cancel");
         cancelBtn.setAttribute("data-row-id", rowId);
         cancelBtn.className = "px-2 py-1 bg-stone-300 dark:bg-stone-700 rounded-md text-sm";
-        cancelBtn.textContent = (input.getAttribute("data-cancel-label") || "Cancel");
+        cancelBtn.textContent = bundleText("cancel");
         form.appendChild(cancelBtn);
 
         // Stash original markup so cancel can restore it.

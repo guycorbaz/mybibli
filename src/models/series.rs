@@ -347,7 +347,7 @@ impl SeriesModel {
 
         if result.rows_affected() == 0 {
             return Err(AppError::NotFound(
-                rust_i18n::t!("error.not_found").to_string(),
+                rust_i18n::t!("error.not_found", locale = crate::i18n::current_locale()).to_string(),
             ));
         }
         Ok(())
@@ -689,7 +689,7 @@ impl TitleSeriesModel {
             }
             Err(sqlx::Error::Database(e)) if e.message().contains("Duplicate entry") => {
                 Err(AppError::BadRequest(
-                    rust_i18n::t!("series.position_taken", position = position_number).to_string(),
+                    rust_i18n::t!("series.position_taken", locale = crate::i18n::current_locale(), position = position_number).to_string(),
                 ))
             }
             Err(e) => Err(AppError::Database(e)),
@@ -709,7 +709,7 @@ impl TitleSeriesModel {
 
         if result.rows_affected() == 0 {
             return Err(AppError::NotFound(
-                rust_i18n::t!("error.not_found").to_string(),
+                rust_i18n::t!("error.not_found", locale = crate::i18n::current_locale()).to_string(),
             ));
         }
         Ok(())
@@ -880,7 +880,7 @@ impl TitleSeriesModel {
                     Err(sqlx::Error::Database(e)) if e.message().contains("Duplicate entry") => {
                         // Transaction is automatically rolled back on drop
                         return Err(AppError::BadRequest(
-                            rust_i18n::t!("series.position_taken", position = pos).to_string(),
+                            rust_i18n::t!("series.position_taken", locale = crate::i18n::current_locale(), position = pos).to_string(),
                         ));
                     }
                     Err(e) => return Err(AppError::Database(e)),

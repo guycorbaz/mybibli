@@ -252,11 +252,11 @@ pub async fn type_specific_fields(
         show_total_duration: matches!(media_type.as_str(), "cd" | "dvd"),
         show_age_rating: media_type == "dvd",
         show_issue_number: media_type == "magazine",
-        label_page_count: rust_i18n::t!("title.form.page_count").to_string(),
-        label_track_count: rust_i18n::t!("title.form.track_count").to_string(),
-        label_total_duration: rust_i18n::t!("title.form.total_duration").to_string(),
-        label_age_rating: rust_i18n::t!("title.form.age_rating").to_string(),
-        label_issue_number: rust_i18n::t!("title.form.issue_number").to_string(),
+        label_page_count: rust_i18n::t!("title.form.page_count", locale = crate::i18n::current_locale()).to_string(),
+        label_track_count: rust_i18n::t!("title.form.track_count", locale = crate::i18n::current_locale()).to_string(),
+        label_total_duration: rust_i18n::t!("title.form.total_duration", locale = crate::i18n::current_locale()).to_string(),
+        label_age_rating: rust_i18n::t!("title.form.age_rating", locale = crate::i18n::current_locale()).to_string(),
+        label_issue_number: rust_i18n::t!("title.form.issue_number", locale = crate::i18n::current_locale()).to_string(),
     };
 
     match template.render() {

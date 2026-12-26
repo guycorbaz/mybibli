@@ -267,7 +267,9 @@ pub fn build_router_with_mcp(state: AppState, mcp_config: crate::mcp::McpConfig)
         )
         .route(
             "/title/{id}/cover",
-            axum::routing::post(title_cover_upload::upload_cover),
+            axum::routing::post(title_cover_upload::upload_cover).layer(
+                axum::extract::DefaultBodyLimit::max(title_cover_upload::MAX_UPLOAD_BODY_BYTES),
+            ),
         )
         .route(
             "/title/{id}/confirm-metadata",

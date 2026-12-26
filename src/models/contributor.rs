@@ -339,7 +339,7 @@ impl ContributorModel {
 
         if result.rows_affected() == 0 {
             return Err(AppError::NotFound(
-                rust_i18n::t!("error.not_found").to_string(),
+                rust_i18n::t!("error.not_found", locale = crate::i18n::current_locale()).to_string(),
             ));
         }
 

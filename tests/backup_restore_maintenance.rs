@@ -86,7 +86,7 @@ async fn while_active_every_request_gets_the_maintenance_answer(pool: DbPool) {
         Request::post("/admin/backups/restore/mybibli-0123456789abcdef-20261126T080000Z.tar.gz")
             .header("HX-Request", "true")
             .header("X-Modal-Confirm", "true")
-            .header("cookie", "lang=en")
+            .header("cookie", "lang=de")
             .body(Body::empty())
             .unwrap(),
     )
@@ -94,7 +94,9 @@ async fn while_active_every_request_gets_the_maintenance_answer(pool: DbPool) {
     assert_eq!(res.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert!(res.headers().get("hx-retarget").is_none(), "no retarget inside a modal");
     assert!(res.headers().get("hx-reswap").is_none());
-    assert!(body_string(res).await.contains("mybibli is restoring a backup."));
+    let body = body_string(res).await;
+    assert!(body.contains("mybibli stellt eine Sicherung wieder her."), "{body}");
+    assert!(body.contains(r#"aria-label="Schließen""#), "the button too is in German: {body}");
 
     // No session row was created (nor touched) by any refused request.
     assert_eq!(session_rows(&pool).await, sessions_before, "the refused requests wrote no session row");

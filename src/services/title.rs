@@ -682,18 +682,18 @@ impl TitleService {
     /// Get the i18n label for a metadata field name.
     pub fn field_label(field: &str) -> String {
         match field {
-            "title" => rust_i18n::t!("metadata.field.title").to_string(),
-            "subtitle" => rust_i18n::t!("metadata.field.subtitle").to_string(),
-            "description" => rust_i18n::t!("metadata.field.description").to_string(),
-            "publisher" => rust_i18n::t!("metadata.field.publisher").to_string(),
-            "language" => rust_i18n::t!("metadata.field.language").to_string(),
-            "publication_date" => rust_i18n::t!("metadata.field.publication_date").to_string(),
-            "page_count" => rust_i18n::t!("metadata.field.page_count").to_string(),
-            "track_count" => rust_i18n::t!("metadata.field.track_count").to_string(),
-            "total_duration" => rust_i18n::t!("metadata.field.total_duration").to_string(),
-            "age_rating" => rust_i18n::t!("metadata.field.age_rating").to_string(),
-            "issue_number" => rust_i18n::t!("metadata.field.issue_number").to_string(),
-            "dewey_code" => rust_i18n::t!("metadata.field.dewey_code").to_string(),
+            "title" => rust_i18n::t!("metadata.field.title", locale = crate::i18n::current_locale()).to_string(),
+            "subtitle" => rust_i18n::t!("metadata.field.subtitle", locale = crate::i18n::current_locale()).to_string(),
+            "description" => rust_i18n::t!("metadata.field.description", locale = crate::i18n::current_locale()).to_string(),
+            "publisher" => rust_i18n::t!("metadata.field.publisher", locale = crate::i18n::current_locale()).to_string(),
+            "language" => rust_i18n::t!("metadata.field.language", locale = crate::i18n::current_locale()).to_string(),
+            "publication_date" => rust_i18n::t!("metadata.field.publication_date", locale = crate::i18n::current_locale()).to_string(),
+            "page_count" => rust_i18n::t!("metadata.field.page_count", locale = crate::i18n::current_locale()).to_string(),
+            "track_count" => rust_i18n::t!("metadata.field.track_count", locale = crate::i18n::current_locale()).to_string(),
+            "total_duration" => rust_i18n::t!("metadata.field.total_duration", locale = crate::i18n::current_locale()).to_string(),
+            "age_rating" => rust_i18n::t!("metadata.field.age_rating", locale = crate::i18n::current_locale()).to_string(),
+            "issue_number" => rust_i18n::t!("metadata.field.issue_number", locale = crate::i18n::current_locale()).to_string(),
+            "dewey_code" => rust_i18n::t!("metadata.field.dewey_code", locale = crate::i18n::current_locale()).to_string(),
             _ => field.to_string(),
         }
     }

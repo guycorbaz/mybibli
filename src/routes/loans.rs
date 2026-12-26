@@ -512,7 +512,7 @@ fn parse_seed_instant(raw: Option<&str>) -> Result<Option<chrono::NaiveDateTime>
         None => Ok(None),
         Some(s) => chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S")
             .map(Some)
-            .map_err(|_| AppError::BadRequest("loaned_at must be YYYY-MM-DD HH:MM:SS".to_string())),
+            .map_err(|_| AppError::BadRequest("invalid_loaned_at".to_string())),
     }
 }
 
@@ -529,7 +529,7 @@ pub async fn debug_seed_overdue_loan(
     let exact = parse_seed_instant(form.loaned_at.as_deref())?;
     if exact.is_none() && form.days_overdue == 0 {
         return Err(AppError::BadRequest(
-            "days_overdue must be >= 1".to_string(),
+            "invalid_days_overdue".to_string(),
         ));
     }
     // Resolve volume + borrower by their label/name. Fail-loud with a

@@ -52,9 +52,9 @@
 {%- import "components/nav_macros.html" as nav -%}
 <div id="nav-drawer" data-dialog-label="{{ base.nav_menu_dialog }}" class="lg:contents">
 <div id="nav-scrim" aria-hidden="true" class="fixed inset-0 z-50 bg-black/50 invisible opacity-0 nav-open:visible nav-open:opacity-100 motion-safe:transition-[opacity,visibility] nav-open:motion-safe:transition-opacity motion-safe:duration-200 lg:hidden print:hidden"></div>
-<nav aria-label="Main navigation" id="sidebar" class="fixed inset-y-0 left-0 z-50 flex flex-col w-70 max-w-[85vw] invisible -translate-x-full shadow-xl nav-open:visible nav-open:translate-x-0 lg:visible lg:translate-none lg:shadow-none lg:sticky lg:top-0 lg:bottom-auto lg:left-auto lg:self-start lg:h-screen lg:max-w-none lg:shrink-0 lg:w-56 sb-collapsed:w-16 lg:z-40 bg-white dark:bg-stone-800 border-r border-stone-200 dark:border-stone-700 motion-safe:transition-[width,translate,visibility] nav-open:motion-safe:transition-[width,translate] motion-safe:duration-200 print:hidden">
+<nav aria-label="{{ base.nav_main_label }}" id="sidebar" class="fixed inset-y-0 left-0 z-50 flex flex-col w-70 max-w-[85vw] invisible -translate-x-full shadow-xl nav-open:visible nav-open:translate-x-0 lg:visible lg:translate-none lg:shadow-none lg:sticky lg:top-0 lg:bottom-auto lg:left-auto lg:self-start lg:h-screen lg:max-w-none lg:shrink-0 lg:w-56 sb-collapsed:w-16 lg:z-40 bg-white dark:bg-stone-800 border-r border-stone-200 dark:border-stone-700 motion-safe:transition-[width,translate,visibility] nav-open:motion-safe:transition-[width,translate] motion-safe:duration-200 print:hidden">
     <div class="flex items-center h-14 shrink-0 border-b border-stone-200 dark:border-stone-700">
-        <a href="/" class="flex flex-1 min-w-0 items-center gap-2 h-full px-4 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-indigo-500" aria-label="mybibli — home">
+        <a href="/" class="flex flex-1 min-w-0 items-center gap-2 h-full px-4 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-indigo-500" aria-label="{{ base.nav_home_label }}">
             <img src="/logo/svg/mybibli-icon.svg" alt="" aria-hidden="true" class="w-8 h-8 shrink-0">
             <span class="font-bold text-indigo-600 dark:text-indigo-400 text-lg sb-collapsed:hidden">mybibli</span>
         </a>

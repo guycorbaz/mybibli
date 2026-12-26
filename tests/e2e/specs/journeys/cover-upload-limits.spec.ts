@@ -1,3 +1,4 @@
+import { deflateSync } from "node:zlib";
 import { test, expect } from "@playwright/test";
 import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
@@ -46,7 +47,12 @@ function pngChunk(kind: string, data: Buffer): Buffer {
  * The header is all a decoder needs to size its allocation — one that gets
  * as far as reading the pixel data has already lost.
  */
-function declaredSizePng(width: number, height: number): Buffer {
+function declaredSizePng(
+  width: number,
+  height: number,
+  // Token IDAT so the decoder is constructed at all; never reached.
+  pixels: Buffer = Buffer.from([0x78, 0x01, 0x01, 0x00]),
+): Buffer {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
@@ -59,8 +65,7 @@ function declaredSizePng(width: number, height: number): Buffer {
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     pngChunk("IHDR", ihdr),
-    // Token IDAT so the decoder is constructed at all; never reached.
-    pngChunk("IDAT", Buffer.from([0x78, 0x01, 0x01, 0x00])),
+    pngChunk("IDAT", pixels),
     pngChunk("IEND", Buffer.alloc(0)),
   ]);
 }
@@ -100,10 +105,25 @@ test.describe("Cover decode limits (#479)", () => {
     // and says something the librarian can act on.
     const modalError = page.locator("#modal-slot [data-modal-error]");
     await expect(modalError).toBeVisible({ timeout: 10000 });
-    await expect(modalError).toContainText(/too large to process/i);
+    await expect(modalError).toContainText(/image is too large: at most 10 MiB/i);
 
     // The point of the issue: the process is still there afterwards.
     const health = await page.request.get("/health");
     expect(health.status()).toBe(200);
+
+    // Story 23-2: the page announces 10 MiB, and an image over 2 MiB (axum's
+    // default for a multipart body) is accepted. A whole 10x10 PNG, padded
+    // after its end, which a decoder does not read.
+    const rows = Buffer.alloc(10 * (1 + 10 * 4), 0);
+    const photo = Buffer.concat([
+      declaredSizePng(10, 10, deflateSync(rows)),
+      Buffer.alloc(3 * 1024 * 1024),
+    ]);
+    await fileInput.setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: photo });
+    await confirmModal(page);
+    // The page is loaded again by itself, with the new cover.
+    const titleId = detailHref!.match(/\d+/)![0];
+    await expect(page.locator("#modal-slot dialog[open]")).toHaveCount(0, { timeout: 10000 });
+    await expect(page.locator(`img[src^="/covers/${titleId}.jpg"]`).first()).toBeVisible();
   });
 });

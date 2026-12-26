@@ -41,7 +41,7 @@ pub async fn delete_volume(
         .await?
         .is_some()
     {
-        let message = rust_i18n::t!("volume.currently_on_loan").to_string();
+        let message = rust_i18n::t!("volume.currently_on_loan", locale = crate::i18n::current_locale()).to_string();
         return Ok(Html(feedback_html("warning", &message, "")).into_response());
     }
 
@@ -198,6 +198,12 @@ pub struct VolumeDetailTemplate {
     pub move_label: String,
     /// Story 13-8 — the "Title:" label of the title row.
     pub title_label: String,
+    /// Story 23-2 (#818) — the other rows' labels.
+    pub label_label: String,
+    pub condition_label: String,
+    pub edition_label: String,
+    pub location_label: String,
+    pub edit_label: String,
     /// Story 13-10 (#579) — "Tome N" of the title, when in a series.
     pub tome_label: Option<String>,
     /// Story 16-2 (#630) — the amounts; `None` below Librarian, the role
@@ -400,6 +406,11 @@ pub async fn volume_detail(
         audit_button_label_clear: rust_i18n::t!("volume.mark_checked", locale = loc).to_string(),
         move_label: rust_i18n::t!("volume.move_button", locale = loc).to_string(),
         title_label: rust_i18n::t!("volume.title_field", locale = loc).to_string(),
+        label_label: rust_i18n::t!("labels.col_name", locale = loc).to_string(),
+        condition_label: rust_i18n::t!("volume.condition_label", locale = loc).to_string(),
+        edition_label: rust_i18n::t!("volume.edition_label", locale = loc).to_string(),
+        location_label: rust_i18n::t!("title_detail.col_location", locale = loc).to_string(),
+        edit_label: rust_i18n::t!("title_detail.action_edit", locale = loc).to_string(),
         tome_label: crate::services::tome::title_positions_label(pool, volume_title_id, loc).await?,
     };
     match template.render() {
@@ -421,6 +432,8 @@ pub struct VolumeEditTemplate {
     pub edit_title: String,
     pub condition_label: String,
     pub edition_label: String,
+    pub edition_placeholder: String,
+    pub back_label: String,
     pub submit_label: String,
     pub volume_condition_help: crate::utils::TooltipData,
     // CR #243 — Collection valuation. The form renders two
@@ -457,6 +470,8 @@ pub async fn volume_edit_page(
         version: volume.version,
         edit_title: rust_i18n::t!("volume.edit_title", locale = loc).to_string(),
         condition_label: rust_i18n::t!("volume.condition_label", locale = loc).to_string(),
+        edition_placeholder: rust_i18n::t!("volume.edition_placeholder", locale = loc).to_string(),
+        back_label: rust_i18n::t!("volume.back", locale = loc).to_string(),
         edition_label: rust_i18n::t!("volume.edition_label", locale = loc).to_string(),
         submit_label: rust_i18n::t!("volume.submit", locale = loc).to_string(),
         label_valuation_section: rust_i18n::t!("volume.valuation_section", locale = loc)

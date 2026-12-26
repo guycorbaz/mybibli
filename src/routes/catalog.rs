@@ -1354,7 +1354,10 @@ pub async fn handle_scan_with_type(
     let media_type: MediaType = form
         .media_type
         .parse()
-        .map_err(|e: String| AppError::BadRequest(e))?;
+        .map_err(|e: String| {
+            tracing::info!(error = %e, "Scan refused");
+            AppError::BadRequest(rust_i18n::t!("error.bad_request", locale = loc).to_string())
+        })?;
     let pool = &state.pool;
 
     // Set cookie to remember media type preference for subsequent UPC scans
@@ -1521,7 +1524,7 @@ pub async fn debug_set_session_timeout(
     }
     session.require_role(Role::Admin, locale.0)?;
     if form.secs == 0 {
-        return Err(AppError::BadRequest("secs must be >= 1".to_string()));
+        return Err(AppError::BadRequest("invalid_secs".to_string()));
     }
     if let Ok(mut s) = state.settings.write() {
         s.session_timeout_secs = form.secs;

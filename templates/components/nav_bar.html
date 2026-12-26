@@ -23,7 +23,7 @@
 {%- import "components/nav_macros.html" as nav -%}
 <header class="sticky top-0 z-40 print:static lg:hidden h-12 md:h-14 flex items-center gap-1 px-1 bg-white dark:bg-stone-800 border-b border-stone-200 dark:border-stone-700">
     <button id="mobile-menu-toggle" type="button" data-nav-drawer-open aria-label="{{ base.nav_menu_open }}" aria-expanded="false" aria-controls="sidebar" class="p-2.5 rounded-md text-stone-600 dark:text-stone-400 hover:bg-stone-100 hover:text-stone-900 dark:hover:bg-stone-700 dark:hover:text-stone-100 focus-visible:outline-2 focus-visible:outline-indigo-500 print:hidden">{% call nav::icon("menu") %}{% endcall %}</button>
-    <a href="/" class="flex items-center gap-2 px-1 rounded-md focus-visible:outline-2 focus-visible:outline-indigo-500" aria-label="mybibli — home">
+    <a href="/" class="flex items-center gap-2 px-1 rounded-md focus-visible:outline-2 focus-visible:outline-indigo-500" aria-label="{{ base.nav_home_label }}">
         <img src="/logo/svg/mybibli-icon.svg" alt="" aria-hidden="true" class="w-8 h-8">
         <span class="font-bold text-indigo-600 dark:text-indigo-400 text-lg">mybibli</span>
     </a>

@@ -55,7 +55,6 @@ services:
       # networks (DNS + TLS to fresh providers often >3 s). Tighten
       # only on fast, stable infra; bump on fragile uplinks.
       MYBIBLI_PROVIDER_HEALTH_TIMEOUT_SECS: ${MYBIBLI_PROVIDER_HEALTH_TIMEOUT_SECS:-10}
-      APP_LANGUAGE: ${APP_LANGUAGE:-en}
       MYBIBLI_COOKIE_SECURE: ${MYBIBLI_COOKIE_SECURE:-false}
       # Story 11-6: MCP endpoint `/api/mcp` — `Host` / `Origin`
       # allowlists (DNS-rebinding defence). Empty = loopback hosts only

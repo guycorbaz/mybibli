@@ -333,7 +333,7 @@ impl VolumeModel {
                     .await?;
             if row.is_none() {
                 return Err(AppError::BadRequest(
-                    rust_i18n::t!("error.bad_request").to_string(),
+                    rust_i18n::t!("error.bad_request", locale = crate::i18n::current_locale()).to_string(),
                 ));
             }
         }
@@ -544,7 +544,7 @@ impl VolumeModel {
         // actually changed — only then do we touch the
         // `current_value_updated_at` timestamp.
         let existing = Self::find_by_id(pool, id).await?.ok_or_else(|| {
-            AppError::NotFound(rust_i18n::t!("error.not_found").to_string())
+            AppError::NotFound(rust_i18n::t!("error.not_found", locale = crate::i18n::current_locale()).to_string())
         })?;
         let value_changed = existing.current_value != current_value
             || existing.current_value_currency.as_deref() != current_value_currency;

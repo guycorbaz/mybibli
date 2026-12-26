@@ -202,7 +202,7 @@ impl VolumeStateModel {
         if locked.is_none() {
             tx.rollback().await?;
             return Err(AppError::Conflict(
-                rust_i18n::t!("error.conflict", entity = "volume_state").to_string(),
+                rust_i18n::t!("error.conflict", locale = crate::i18n::current_locale(), entity = "volume_state").to_string(),
             ));
         }
 

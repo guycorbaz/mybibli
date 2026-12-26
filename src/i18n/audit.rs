@@ -145,7 +145,10 @@ mod tests {
         let mut out = String::with_capacity(bytes.len());
         let mut i = 0;
         while i < bytes.len() {
-            if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
+            // A comment opens after a blank or at the start of a line: the `/*`
+            // of a path ("/api/*", in a line comment or a string) opens none.
+            let opens = i == 0 || bytes[i - 1].is_ascii_whitespace();
+            if opens && i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
                 // Find closing `*/`; if missing, consume the rest.
                 let mut j = i + 2;
                 while j + 1 < bytes.len() && !(bytes[j] == b'*' && bytes[j + 1] == b'/') {
@@ -229,6 +232,78 @@ mod tests {
                 missing_fr
             );
         }
+    }
+
+    /// The arguments of every `t!(…)` of `src` that names no `locale`, with
+    /// its line. Comments must be blanked first.
+    fn t_calls_without_locale(src: &str) -> Vec<(usize, String)> {
+        let mut found = Vec::new();
+        let mut from = 0;
+        while let Some(at) = src[from..].find("t!(").map(|i| i + from) {
+            let args_start = at + 3;
+            from = args_start;
+            // `format!(`, `assert!(`: the macro's name must be `t` alone.
+            if src[..at].chars().next_back().is_some_and(|c| c.is_alphanumeric() || c == '_') {
+                continue;
+            }
+            let (mut depth, mut in_string, mut escaped, mut end) = (1, false, false, src.len());
+            for (i, c) in src[args_start..].char_indices() {
+                match c {
+                    _ if escaped => escaped = false,
+                    '\\' if in_string => escaped = true,
+                    '"' => in_string = !in_string,
+                    '(' if !in_string => depth += 1,
+                    ')' if !in_string => depth -= 1,
+                    _ => {}
+                }
+                if depth == 0 {
+                    end = args_start + i;
+                    break;
+                }
+            }
+            let args = &src[args_start..end];
+            let names_locale = args
+                .split("locale")
+                .skip(1)
+                .any(|rest| rest.trim_start().starts_with('=') && !rest.trim_start().starts_with("=="));
+            if !names_locale {
+                found.push((src[..at].matches('\n').count() + 1, args.trim().to_string()));
+            }
+        }
+        found
+    }
+
+    /// Story 23-2 (#800) — without `locale =`, `t!()` reads a process-wide
+    /// locale nobody sets: the reader would get English. Below the handlers,
+    /// pass `crate::i18n::current_locale()`.
+    #[test]
+    fn every_t_call_names_its_locale() {
+        let root = project_root();
+        let mut offenders = Vec::new();
+        for (file, production) in crate::templates_audit::production_rust_sources(&root) {
+            if file == "src/i18n/audit.rs" {
+                continue;
+            }
+            for (line, args) in t_calls_without_locale(&strip_block_comments(&production)) {
+                offenders.push(format!("{file}:{line} t!({args})"));
+            }
+        }
+        assert!(offenders.is_empty(), "t!() without `locale =`:\n{}", offenders.join("\n"));
+    }
+
+    #[test]
+    fn a_path_ending_in_a_star_hides_nothing_after_it() {
+        let src = "// `/api/*` answers in English\nlet p = \"/static/*\";\nt!(\"a.b\");";
+        assert_eq!(t_calls_without_locale(&strip_block_comments(src)).len(), 1);
+    }
+
+    #[test]
+    fn t_calls_without_locale_reads_the_whole_call() {
+        let src = "t!(\"a.b\");\nt!(\"a.c\", n = f(\")\"), locale = loc);\nformat!(\"x\");\nt!(\"locale.x\", n = 1)";
+        assert_eq!(
+            t_calls_without_locale(src),
+            vec![(1, "\"a.b\"".to_string()), (4, "\"locale.x\", n = 1".to_string())]
+        );
     }
 
     #[test]

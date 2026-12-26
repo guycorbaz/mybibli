@@ -43,12 +43,12 @@ impl ContributorService {
         let trimmed = name.trim();
         if trimmed.is_empty() {
             return Err(AppError::BadRequest(
-                rust_i18n::t!("contributor.error.name_required").to_string(),
+                rust_i18n::t!("contributor.error.name_required", locale = crate::i18n::current_locale()).to_string(),
             ));
         }
         if trimmed.chars().count() > MAX_CONTRIBUTOR_NAME_CHARS {
             return Err(AppError::BadRequest(
-                rust_i18n::t!("contributor.error.name_too_long").to_string(),
+                rust_i18n::t!("contributor.error.name_too_long", locale = crate::i18n::current_locale()).to_string(),
             ));
         }
 
@@ -67,21 +67,21 @@ impl ContributorService {
         let trimmed_name = contributor_name.trim();
         if trimmed_name.is_empty() {
             return Err(AppError::BadRequest(
-                rust_i18n::t!("contributor.error.name_required").to_string(),
+                rust_i18n::t!("contributor.error.name_required", locale = crate::i18n::current_locale()).to_string(),
             ));
         }
 
         // Validate title exists
         if TitleModel::find_by_id(pool, title_id).await?.is_none() {
             return Err(AppError::NotFound(
-                rust_i18n::t!("error.not_found").to_string(),
+                rust_i18n::t!("error.not_found", locale = crate::i18n::current_locale()).to_string(),
             ));
         }
 
         // Validate role exists
         if !ContributorRoleModel::exists(pool, role_id).await? {
             return Err(AppError::BadRequest(
-                rust_i18n::t!("contributor.error.role_not_found").to_string(),
+                rust_i18n::t!("contributor.error.role_not_found", locale = crate::i18n::current_locale()).to_string(),
             ));
         }
 
@@ -119,7 +119,7 @@ impl ContributorService {
 
                 Err(AppError::BadRequest(
                     rust_i18n::t!(
-                        "contributor.duplicate",
+                        "contributor.duplicate", locale = crate::i18n::current_locale(),
                         name = trimmed_name,
                         role = &role_name
                     )
@@ -178,7 +178,7 @@ impl ContributorService {
                 .map(|c| c.name)
                 .unwrap_or_else(|| "?".to_string());
             return Err(AppError::Conflict(
-                rust_i18n::t!("error.contributor.has_titles", name = &name, count = count)
+                rust_i18n::t!("error.contributor.has_titles", locale = crate::i18n::current_locale(), name = &name, count = count)
                     .to_string(),
             ));
         }

@@ -89,7 +89,10 @@ pub async fn locale_resolve_middleware(
     );
 
     request.extensions_mut().insert(Locale(locale));
-    next.run(request).await
+    // Story 23-2 (#800): the language of the messages built below the
+    // handlers. `/api/*` answers programs: always English, as documented.
+    let message_locale = if request.uri().path().starts_with("/api/") { "en" } else { locale };
+    crate::i18n::with_locale(message_locale, next.run(request)).await
 }
 
 /// Parse `lang=fr` (or `lang=en`) out of a URI query string, returning only the
@@ -258,6 +261,29 @@ mod middleware_integration_tests {
         let res = app.oneshot(req).await.unwrap();
         let body = axum::body::to_bytes(res.into_body(), 1024).await.unwrap();
         String::from_utf8(body.to_vec()).unwrap()
+    }
+
+    /// Story 23-2 — what runs below the handlers reads the same language,
+    /// and `/api/*` stays in English.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn the_request_scope_follows_the_reader_and_the_api_stays_english(pool: crate::db::DbPool) {
+        async fn scope() -> &'static str {
+            crate::i18n::current_locale()
+        }
+        let state = crate::test_state(pool);
+        let app = Router::new()
+            .route("/probe", get(scope))
+            .route("/api/probe", get(scope))
+            .layer(axum::middleware::from_fn_with_state(state.clone(), locale_resolve_middleware))
+            .with_state(state);
+        for (uri, expected) in [("/probe", "de"), ("/api/probe", "en")] {
+            let req = HttpRequest::builder()
+                .uri(uri)
+                .header("accept-language", "de-CH")
+                .body(Body::empty())
+                .unwrap();
+            assert_eq!(resolved_locale(app.clone(), req).await, expected, "{uri}");
+        }
     }
 
     #[sqlx::test(migrations = "./migrations")]

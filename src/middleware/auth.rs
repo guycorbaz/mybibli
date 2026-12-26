@@ -325,6 +325,7 @@ pub async fn session_resolve_middleware(
 async fn serve_unstored(state: &AppState, mut request: Request, next: Next) -> Response {
     let is_head = request.method() == axum::http::Method::HEAD;
     let request_was_htmx = crate::middleware::htmx::is_htmx(request.headers());
+    let locale = crate::middleware::maintenance::locale_of(state, &request);
     let session_token = crate::utils::generate_session_token();
     let csrf_token = crate::utils::generate_csrf_token();
     let ext = request.extensions_mut();
@@ -359,6 +360,7 @@ async fn serve_unstored(state: &AppState, mut request: Request, next: Next) -> R
             return error_answer(
                 request_was_htmx,
                 AppError::Internal("unreadable response body".to_string()),
+                locale,
             )
             .await;
         }
@@ -368,7 +370,7 @@ async fn serve_unstored(state: &AppState, mut request: Request, next: Next) -> R
     }
     if let Err(e) = SessionModel::insert_anonymous(&state.pool, &session_token, &csrf_token).await {
         tracing::warn!(error = %e, "failed to store the anonymous session a response carries");
-        return error_answer(request_was_htmx, e).await;
+        return error_answer(request_was_htmx, e, locale).await;
     }
 
     let mut response = Response::from_parts(parts, axum::body::Body::from(bytes));
@@ -423,16 +425,12 @@ fn response_carries_token(
 
 /// An error answer from the session layer, shaped as the inner layers shape
 /// theirs (the HTMX fragment, or the minimal page for a direct navigation).
-/// The resolver runs before the locale layer: the page reads in English,
-/// as the `AppError` message it wraps already does.
-async fn error_answer(request_was_htmx: bool, error: AppError) -> Response {
+/// The resolver runs before the locale layer, so it is given the language
+/// (`maintenance::locale_of`, story 23-2).
+async fn error_answer(request_was_htmx: bool, error: AppError, locale: &'static str) -> Response {
     use axum::response::IntoResponse;
-    crate::middleware::non_htmx_error_wrapper::wrap_error_response(
-        request_was_htmx,
-        error.into_response(),
-        "en",
-    )
-    .await
+    let answer = crate::i18n::with_locale(locale, async { error.into_response() }).await;
+    crate::middleware::non_htmx_error_wrapper::wrap_error_response(request_was_htmx, answer, locale).await
 }
 
 /// The live session row a cookie names, as a `Session`; `None` when the
