@@ -801,6 +801,7 @@ cover_upload:
   error:
     no_file: "No file was uploaded — please pick an image."
     invalid_image: "The uploaded file is not a valid image"
+    too_large: "This image is too large: at most 10 MiB, %{megapixels} megapixels and %{side} pixels per side. Reduce it, then try again."
   success: "Cover uploaded successfully."
 audio:
   enable: Enable scan sounds
@@ -1051,6 +1052,7 @@ admin:
       stopped: "The repair stopped because a restore started; %{left} items were not handled. Check again once the restore is over."
   trash:
     restore_conflict_contributor: "This contributor’s role in “%{title}” was changed or removed."
+    restore_conflict_series: "Title “%{title}” is now in another series."
     badge_aria: "Trash, %{count} items"
     heading: Trash bin (soft-deleted items)
     empty_state: "No deleted items."

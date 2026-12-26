@@ -76,7 +76,7 @@ struct MaintenancePage<'a> {
     text: String,
 }
 
-fn locale_of(state: &AppState, request: &Request) -> &'static str {
+pub(crate) fn locale_of(state: &AppState, request: &Request) -> &'static str {
     let cookies: String = request
         .headers()
         .get_all("cookie")

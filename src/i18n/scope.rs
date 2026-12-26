@@ -16,7 +16,8 @@ tokio::task_local! {
 }
 
 /// Outside a request (background task, startup) nobody reads the text but
-/// the logs, which are in English.
+/// the logs, which are in English. The layers that answer before the locale
+/// layer (maintenance, session) resolve the language themselves.
 const OUTSIDE_A_REQUEST: &str = "en";
 
 /// Run `future` with `locale` as the language of [`current_locale`]. A task

@@ -799,6 +799,7 @@ cover_upload:
   error:
     no_file: "Aucun fichier téléversé — sélectionnez une image."
     invalid_image: "Le fichier téléversé n'est pas une image valide"
+    too_large: "Cette image est trop grande : au plus 10 Mio, %{megapixels} mégapixels et %{side} pixels par côté. Réduisez-la, puis réessayez."
   success: "Couverture téléversée avec succès."
 audio:
   enable: "Activer les sons de scan"
@@ -1048,6 +1049,7 @@ admin:
       stopped: "La réparation s'est arrêtée parce qu'une restauration a commencé ; %{left} éléments n'ont pas été traités. Contrôlez à nouveau une fois la restauration terminée."
   trash:
     restore_conflict_contributor: "Le rôle de ce contributeur dans « %{title} » a été modifié ou retiré."
+    restore_conflict_series: "Le titre « %{title} » est maintenant dans une autre série."
     badge_aria: "Corbeille, %{count} éléments"
     heading: "Corbeille (éléments supprimés)"
     empty_state: "Aucun élément supprimé."

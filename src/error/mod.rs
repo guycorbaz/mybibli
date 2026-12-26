@@ -131,6 +131,12 @@ fn readable(msg: &str, key: &str) -> String {
     if identifier { text(key) } else { msg.to_string() }
 }
 
+/// The text of a conflict identifier: only a version mismatch says that the
+/// record changed; the others are normally worded by their handler.
+fn conflict_key(msg: &str) -> &'static str {
+    if msg == "version_mismatch" { "error.record_changed" } else { "error.bad_request" }
+}
+
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         match &self {
@@ -197,7 +203,7 @@ impl IntoResponse for AppError {
             // optimistic-lock failures and soft-delete races.
             AppError::Conflict(msg) => {
                 let html =
-                    crate::utils::feedback_html("error", &readable(msg, "error.record_changed"), "");
+                    crate::utils::feedback_html("error", &readable(msg, conflict_key(msg)), "");
                 return (
                     StatusCode::CONFLICT,
                     [
@@ -429,7 +435,8 @@ mod tests {
                 (AppError::TemplateRenderFailed { template: "catalog" }, "error.internal"),
                 (AppError::NotFound("volume_state".into()), "error.not_found"),
                 (AppError::BadRequest("invalid_table".into()), "error.bad_request"),
-                (AppError::Conflict("username_taken".into()), "error.record_changed"),
+                (AppError::Conflict("version_mismatch".into()), "error.record_changed"),
+                (AppError::Conflict("username_taken".into()), "error.bad_request"),
                 (AppError::VersionMismatch { entity: "title" }, "error.record_changed"),
                 (AppError::SoftDeleted { entity: "title" }, "error.record_deleted"),
             ] {

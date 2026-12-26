@@ -793,6 +793,7 @@ cover_upload:
   error:
     no_file: "Keine Datei hochgeladen — bitte ein Bild auswählen."
     invalid_image: "Die hochgeladene Datei ist kein gültiges Bild"
+    too_large: "Dieses Bild ist zu groß: höchstens 10 MiB, %{megapixels} Megapixel und %{side} Pixel pro Seite. Verkleinern Sie es und versuchen Sie es erneut."
   success: "Cover erfolgreich hochgeladen."
 audio:
   enable: Scan-Töne aktivieren
@@ -1036,6 +1037,7 @@ admin:
       stopped: "Die Reparatur wurde angehalten, weil eine Wiederherstellung begonnen hat; %{left} Einträge wurden nicht bearbeitet. Prüfen Sie erneut, sobald die Wiederherstellung beendet ist."
   trash:
     restore_conflict_contributor: "Die Rolle dieses Mitwirkenden bei „%{title}“ wurde geändert oder entfernt."
+    restore_conflict_series: "Der Titel „%{title}“ gehört jetzt zu einer anderen Serie."
     badge_aria: "Papierkorb, %{count} Einträge"
     heading: Papierkorb (gelöschte Einträge)
     empty_state: "Keine gelöschten Einträge."

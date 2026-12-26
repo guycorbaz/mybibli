@@ -30,7 +30,7 @@ use std::path::{Path, PathBuf};
 // Story 21-8 (Rule #12) — the audits of Rust-built markup live in
 // `templates_audit/rust_markup.rs`.
 mod rust_markup;
-use rust_markup::production_rust_sources;
+pub(crate) use rust_markup::production_rust_sources;
 
 /// The audit's own sources — this file and `templates_audit/` (story 21-8
 /// split) —, skipped by every scan of `src/`: they quote the patterns they

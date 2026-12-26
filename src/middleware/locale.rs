@@ -263,6 +263,29 @@ mod middleware_integration_tests {
         String::from_utf8(body.to_vec()).unwrap()
     }
 
+    /// Story 23-2 — what runs below the handlers reads the same language,
+    /// and `/api/*` stays in English.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn the_request_scope_follows_the_reader_and_the_api_stays_english(pool: crate::db::DbPool) {
+        async fn scope() -> &'static str {
+            crate::i18n::current_locale()
+        }
+        let state = crate::test_state(pool);
+        let app = Router::new()
+            .route("/probe", get(scope))
+            .route("/api/probe", get(scope))
+            .layer(axum::middleware::from_fn_with_state(state.clone(), locale_resolve_middleware))
+            .with_state(state);
+        for (uri, expected) in [("/probe", "de"), ("/api/probe", "en")] {
+            let req = HttpRequest::builder()
+                .uri(uri)
+                .header("accept-language", "de-CH")
+                .body(Body::empty())
+                .unwrap();
+            assert_eq!(resolved_locale(app.clone(), req).await, expected, "{uri}");
+        }
+    }
+
     #[sqlx::test(migrations = "./migrations")]
     async fn query_param_wins_over_cookie_and_accept_language(pool: crate::db::DbPool) {
         let app = router(crate::test_state(pool));

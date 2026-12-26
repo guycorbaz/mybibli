@@ -783,6 +783,7 @@ cover_upload:
   error:
     no_file: "Nessun file caricato — seleziona un'immagine."
     invalid_image: "Il file caricato non è un'immagine valida"
+    too_large: "Questa immagine è troppo grande: al massimo 10 MiB, %{megapixels} megapixel e %{side} pixel per lato. Riducila, poi riprova."
   success: "Copertina caricata con successo."
 audio:
   enable: Attiva suoni di scansione
@@ -1024,6 +1025,7 @@ admin:
       stopped: "La riparazione si è fermata perché è iniziato un ripristino; %{left} elementi non sono stati trattati. Controlla di nuovo quando il ripristino è terminato."
   trash:
     restore_conflict_contributor: "Il ruolo di questo collaboratore in «%{title}» è stato modificato o rimosso."
+    restore_conflict_series: "Il titolo «%{title}» fa ora parte di un’altra serie."
     badge_aria: "Cestino, %{count} elementi"
     heading: Cestino (elementi eliminati)
     empty_state: "Nessun elemento eliminato."

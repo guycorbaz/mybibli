@@ -572,7 +572,7 @@ impl FilingJob {
             .await
             .map_err(|e| AppError::Internal(format!("cover encode task: {e}")))?
             .map_err(|e| match e {
-                CoverError::InvalidImage(msg) => {
+                CoverError::InvalidImage(msg) | CoverError::TooLarge(msg) => {
                     CoverProposalError::Image(ImageProblem::Undecodable(msg))
                 }
                 other => AppError::Internal(other.to_string()).into(),

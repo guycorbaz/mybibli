@@ -79,6 +79,31 @@ pub async fn cover_upload_modal(
     Ok(Html(template.render().map_err(|e| AppError::Internal(e.to_string()))?))
 }
 
+/// Largest body of a cover upload: the image and the multipart framing.
+/// Without it axum stops a multipart body at 2 MiB, whatever the page says.
+pub const MAX_UPLOAD_BODY_BYTES: usize = crate::services::cover::MAX_COVER_SIZE + 64 * 1024;
+
+fn too_large(loc: &str) -> String {
+    rust_i18n::t!(
+        "cover_upload.error.too_large",
+        locale = loc,
+        megapixels = crate::services::cover::MAX_DECODE_MEGAPIXELS,
+        side = crate::services::cover::MAX_DECODE_DIMENSION
+    )
+    .to_string()
+}
+
+/// A multipart body that cannot be read (story 23-2): over the limit, or
+/// broken on the way. The parser's own words go to the log.
+fn unreadable_upload(e: &axum::extract::multipart::MultipartError, loc: &str) -> AppError {
+    tracing::info!(error = %e.body_text(), "Cover upload could not be read");
+    AppError::BadRequest(if e.status() == axum::http::StatusCode::PAYLOAD_TOO_LARGE {
+        too_large(loc)
+    } else {
+        rust_i18n::t!("error.bad_request", locale = loc).to_string()
+    })
+}
+
 /// POST `/title/:id/cover` — Librarian+. Accepts a multipart upload with
 /// a single `file` part (JPG / PNG / WebP / GIF, ≤ 10 MiB). The image is
 /// decoded, validated (magic bytes via the `image` crate — Content-Type
@@ -108,14 +133,14 @@ pub async fn upload_cover(
     while let Some(field) = multipart
         .next_field()
         .await
-        .map_err(|e| AppError::BadRequest(format!("multipart error: {e}")))?
+        .map_err(|e| unreadable_upload(&e, loc))?
     {
         if field.name() == Some("file") {
             file_bytes = Some(
                 field
                     .bytes()
                     .await
-                    .map_err(|e| AppError::BadRequest(format!("multipart bytes: {e}")))?,
+                    .map_err(|e| unreadable_upload(&e, loc))?,
             );
             break;
         }
@@ -135,10 +160,16 @@ pub async fn upload_cover(
     )
     .await
     .map_err(|e| match e {
-        crate::services::cover::CoverError::InvalidImage(msg) => AppError::BadRequest(format!(
-            "{}: {msg}",
-            rust_i18n::t!("cover_upload.error.invalid_image", locale = loc)
-        )),
+        crate::services::cover::CoverError::InvalidImage(msg) => {
+            tracing::info!(title_id = id, reason = %msg, "Cover upload refused");
+            AppError::BadRequest(
+                rust_i18n::t!("cover_upload.error.invalid_image", locale = loc).to_string(),
+            )
+        }
+        crate::services::cover::CoverError::TooLarge(msg) => {
+            tracing::info!(title_id = id, reason = %msg, "Cover upload refused");
+            AppError::BadRequest(too_large(loc))
+        }
         crate::services::cover::CoverError::Io(msg) => AppError::Internal(msg),
         crate::services::cover::CoverError::Network(msg) => AppError::Internal(msg),
     })?;

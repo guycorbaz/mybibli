@@ -158,7 +158,12 @@ impl TrashService {
                 for row in conflict_rows {
                     let title: String = row.get("title");
                     conflicts.push(ConflictInfo {
-                        description: format!("Title '{}' was reassigned to another series", title),
+                        description: rust_i18n::t!(
+                            "admin.trash.restore_conflict_series",
+                            locale = crate::i18n::current_locale(),
+                            title = title
+                        )
+                        .to_string(),
                     });
                 }
             }
@@ -616,6 +621,13 @@ mod tests {
         let conflicts = TrashService::detect_restore_conflicts(&pool, "series", old_series_id)
             .await?;
         assert_eq!(conflicts.len(), 1, "should detect one conflict");
+        // Story 23-2 (#818): worded in the administrator's language.
+        let german = crate::i18n::with_locale(
+            "de",
+            TrashService::detect_restore_conflicts(&pool, "series", old_series_id),
+        )
+        .await?;
+        assert_eq!(german[0].description, "Der Titel „Reassigned Title“ gehört jetzt zu einer anderen Serie.");
         assert!(
             conflicts[0].description.contains("Reassigned Title"),
             "conflict description should name the reassigned title, got: {}",

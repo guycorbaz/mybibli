@@ -11,6 +11,9 @@ use crate::models::media_type::CodeType;
 pub enum CoverError {
     Network(String),
     InvalidImage(String),
+    /// Over the byte or pixel limits of [`encode_cover`] (story 23-2: the
+    /// upload names the limits in the reader's language).
+    TooLarge(String),
     Io(String),
 }
 
@@ -18,7 +21,7 @@ impl std::fmt::Display for CoverError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             CoverError::Network(msg) => write!(f, "Cover download failed: {msg}"),
-            CoverError::InvalidImage(msg) => write!(f, "Invalid cover image: {msg}"),
+            CoverError::InvalidImage(msg) | CoverError::TooLarge(msg) => write!(f, "Invalid cover image: {msg}"),
             CoverError::Io(msg) => write!(f, "Cover I/O error: {msg}"),
         }
     }
@@ -359,7 +362,10 @@ const MAX_DECODE_ALLOC: u64 = 64 * 1024 * 1024;
 /// Strict per-side cap, checked against the header before any pixel work.
 /// Cheap early rejection for the absurd cases; [`MAX_DECODE_ALLOC`] is
 /// what actually bounds memory.
-const MAX_DECODE_DIMENSION: u32 = 10_000;
+pub(crate) const MAX_DECODE_DIMENSION: u32 = 10_000;
+
+/// [`MAX_DECODE_ALLOC`] in megapixels of four bytes, for the messages.
+pub(crate) const MAX_DECODE_MEGAPIXELS: u64 = MAX_DECODE_ALLOC / 4 / 1_000_000;
 
 /// The decode budget from [`MAX_DECODE_ALLOC`] / [`MAX_DECODE_DIMENSION`].
 fn decode_limits() -> image::Limits {
@@ -391,7 +397,7 @@ pub fn encode_cover(bytes: &[u8]) -> Result<EncodedCover, CoverError> {
         return Err(CoverError::InvalidImage("Empty upload".to_string()));
     }
     if bytes.len() > MAX_COVER_SIZE {
-        return Err(CoverError::InvalidImage(format!(
+        return Err(CoverError::TooLarge(format!(
             "Image too large: {} bytes (max {MAX_COVER_SIZE})",
             bytes.len()
         )));
@@ -417,9 +423,9 @@ pub fn encode_cover(bytes: &[u8]) -> Result<EncodedCover, CoverError> {
         // where the librarian sits, the file is simply too big to
         // process. English like its sibling message above — the
         // handler prefixes it with the localized copy.
-        image::ImageError::Limits(_) => CoverError::InvalidImage(format!(
+        image::ImageError::Limits(_) => CoverError::TooLarge(format!(
             "Image is too large to process (limit {} megapixels, or {MAX_DECODE_DIMENSION} px per side). Resize it and try again.",
-            MAX_DECODE_ALLOC / 4 / 1_000_000
+            MAX_DECODE_MEGAPIXELS
         )),
         other => CoverError::InvalidImage(other.to_string()),
     })?;
@@ -609,7 +615,7 @@ mod tests {
         ));
         let big = vec![0u8; MAX_COVER_SIZE + 1];
         assert!(
-            matches!(encode_cover(&big), Err(CoverError::InvalidImage(m)) if m.contains("too large"))
+            matches!(encode_cover(&big), Err(CoverError::TooLarge(m)) if m.contains("too large"))
         );
     }
 
@@ -1128,10 +1134,10 @@ mod tests {
         let big = vec![0u8; 11 * 1024 * 1024];
         let result = CoverService::process_and_save_bytes(&big, 1, &temp_dir).await;
         match result {
-            Err(CoverError::InvalidImage(msg)) => {
+            Err(CoverError::TooLarge(msg)) => {
                 assert!(msg.contains("too large"), "expected 'too large' got: {msg}");
             }
-            other => panic!("expected InvalidImage(too large), got {other:?}"),
+            other => panic!("expected TooLarge, got {other:?}"),
         }
 
         let _ = std::fs::remove_dir(&temp_dir);
@@ -1249,7 +1255,7 @@ mod tests {
         assert!(bomb.len() < 256, "the bomb must be tiny on the wire");
 
         match CoverService::process_and_save_bytes(&bomb, 1, &temp_dir).await {
-            Err(CoverError::InvalidImage(msg)) => assert!(
+            Err(CoverError::TooLarge(msg)) => assert!(
                 msg.contains("too large to process"),
                 "expected the operator-facing limit message, got: {msg}"
             ),
@@ -1272,7 +1278,7 @@ mod tests {
         // pixel work, by the strict dimension limit.
         let bomb = declared_size_png(40_000, 4);
         match CoverService::process_and_save_bytes(&bomb, 2, &temp_dir).await {
-            Err(CoverError::InvalidImage(msg)) => assert!(
+            Err(CoverError::TooLarge(msg)) => assert!(
                 msg.contains("too large to process"),
                 "expected the operator-facing limit message, got: {msg}"
             ),

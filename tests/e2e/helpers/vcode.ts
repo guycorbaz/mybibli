@@ -43,7 +43,7 @@ export const HIGHEST_LABEL_CODES_BLOCK = VCODE_BLOCK_COUNT - 1;
 
 /**
  * One block per spec file that creates volumes. Block 0 is not assignable;
- * `HIGHEST_LABEL_CODES_BLOCK` (49) is `HC` only. Free blocks: 40–48.
+ * `HIGHEST_LABEL_CODES_BLOCK` (49) is `HC` only. Free blocks: 41–48.
  */
 export const VCODE_BLOCKS = {
   LN: 1, // loans.spec.ts

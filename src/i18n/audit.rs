@@ -145,7 +145,10 @@ mod tests {
         let mut out = String::with_capacity(bytes.len());
         let mut i = 0;
         while i < bytes.len() {
-            if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
+            // A comment opens after a blank or at the start of a line: the `/*`
+            // of a path ("/api/*", in a line comment or a string) opens none.
+            let opens = i == 0 || bytes[i - 1].is_ascii_whitespace();
+            if opens && i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
                 // Find closing `*/`; if missing, consume the rest.
                 let mut j = i + 2;
                 while j + 1 < bytes.len() && !(bytes[j] == b'*' && bytes[j + 1] == b'/') {
@@ -277,22 +280,21 @@ mod tests {
     fn every_t_call_names_its_locale() {
         let root = project_root();
         let mut offenders = Vec::new();
-        for file in rust_files(&root.join("src")) {
-            if file.ends_with("i18n/audit.rs") || file.to_string_lossy().contains("templates_audit") {
+        for (file, production) in crate::templates_audit::production_rust_sources(&root) {
+            if file == "src/i18n/audit.rs" {
                 continue;
             }
-            let content = fs::read_to_string(&file).unwrap();
-            let production = content.split("#[cfg(test)]\nmod ").next().unwrap_or_default();
-            let blanked = strip_block_comments(production)
-                .lines()
-                .map(|l| if l.trim_start().starts_with("//") { "" } else { l })
-                .collect::<Vec<_>>()
-                .join("\n");
-            for (line, args) in t_calls_without_locale(&blanked) {
-                offenders.push(format!("{}:{line} t!({args})", file.display()));
+            for (line, args) in t_calls_without_locale(&strip_block_comments(&production)) {
+                offenders.push(format!("{file}:{line} t!({args})"));
             }
         }
         assert!(offenders.is_empty(), "t!() without `locale =`:\n{}", offenders.join("\n"));
+    }
+
+    #[test]
+    fn a_path_ending_in_a_star_hides_nothing_after_it() {
+        let src = "// `/api/*` answers in English\nlet p = \"/static/*\";\nt!(\"a.b\");";
+        assert_eq!(t_calls_without_locale(&strip_block_comments(src)).len(), 1);
     }
 
     #[test]

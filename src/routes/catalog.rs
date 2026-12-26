@@ -1354,7 +1354,10 @@ pub async fn handle_scan_with_type(
     let media_type: MediaType = form
         .media_type
         .parse()
-        .map_err(|e: String| AppError::BadRequest(e))?;
+        .map_err(|e: String| {
+            tracing::info!(error = %e, "Scan refused");
+            AppError::BadRequest(rust_i18n::t!("error.bad_request", locale = loc).to_string())
+        })?;
     let pool = &state.pool;
 
     // Set cookie to remember media type preference for subsequent UPC scans
