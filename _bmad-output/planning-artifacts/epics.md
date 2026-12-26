@@ -4644,7 +4644,7 @@ After v1.31.2 no P1 or P2 issue is open. The project lead asked on 2026-12-26 fo
 
 **Decisions approved (project lead, 2026-12-26).**
 - D1 (#591): a merge is **final**, no undo. The absorbed record goes to the Trash, empty. **The manual recommends a backup before merging**, and the confirmation says so.
-- D2 (#591): the kept record keeps its values; only its **empty** fields are filled from the absorbed one.
+- D2 (#591, changed the same day at the project lead's suggestion): the two records are shown side by side and, for each field that differs, the administrator **chooses which value is kept**. Preselected: the kept record's value, or the duplicate's when the kept one is empty — confirming without touching anything loses no value the kept record had.
 - D3 (#591): merging is for **administrators**.
 - D4 (#591): the merged contributor's name is remembered and credited to the kept contributor (checkbox, ticked by default).
 - D5 (#591): two titles with **different ISBNs** are never merged: they are different editions. Equal ISBNs, or one missing, are accepted.
@@ -4654,8 +4654,8 @@ After v1.31.2 no P1 or P2 issue is open. The project lead asked on 2026-12-26 fo
 - D9 (#589): three stories — fields, clearing, contributors.
 - D10 (#819): the setup wizard names the starting data in the chosen language, on a new database only, for unused rows that still have their original name. An existing library does not change.
 
-**Decisions to approve with this plan.** (Rule #25 checklist: (a) no file holds a secret; (b) no new time rule; (c) no threshold; the remembered names touch only future credits; (d) accessible names start with the visible label; (e) the merge pages and searches answer administrators only.)
-- D11 (#591, titles): what follows the kept title: every volume with its loans, labels and location; the absorbed title's labels; its series places **in series the kept title is not in**; expected tomes it settled; its cover when the kept title has none. Contributors follow D2: taken only when the kept title has none.
+**Decisions approved with this plan (project lead, 2026-12-26).** (Rule #25 checklist: (a) no file holds a secret; (b) no new time rule; (c) no threshold; the remembered names touch only future credits; (d) accessible names start with the visible label; (e) the merge pages and searches answer administrators only.)
+- D11 (#591, titles): what follows the kept title: every volume with its loans, labels and location; the absorbed title's labels; its series places **in series the kept title is not in**; expected tomes it settled. Contributors and the cover are choices of D2 like any field; contributors are chosen as a whole list (one title's, the other's, or both).
 - D12 (#591, titles): also refused: two different ISSNs or UPCs, and two media types that are not both printed (a book and its film may share a name). A book and a comic may be merged: many comics are filed as books.
 - D13 (#591): pending proposals on the absorbed record become outdated; those on the kept record follow the usual rules.
 - D14 (#591, contributors): a remembered name serves **sources and the agent** only. Typed by hand, it creates a contributor as today: this is the way out for a namesake. The kept contributor's page lists the remembered names, and an administrator can remove one.
@@ -4664,6 +4664,7 @@ After v1.31.2 no P1 or P2 issue is open. The project lead asked on 2026-12-26 fo
 - D17 (#800, #818): one neutral text replaces the two messages that inserted a technical name (copy below). The locale reaches `AppError` through the request, not through each call. `APP_LANGUAGE` stops being read: the default language of Admin → System serves everywhere; the variable is ignored, never refused.
 - D18 (#796): when the session has expired, a search field says so under itself, with a link to log in again and come back to the page.
 - D19: the copy below, in the four locales.
+- D20 (#591, follows from D2): a value chosen on the merge page is a decision by hand: the field is marked hand-edited and no later download overwrites it. For contributors, the name and the biography are chosen; the name not chosen is the one remembered (D4). A field equal on both sides is shown without a choice.
 
 **Sequencing.** 23.1 → 23.2 → 23.3 (languages and sources first: later stories add texts under the new audit). Then two lines: 23.4 → 23.5 → 23.6 (merges) and 23.7 → 23.8 → 23.9 (agent). 23.10 (error messages) on its own after 23.2. 23.11 (merge proposals) after both lines. Then 23.12 (smoke) → 23.13 (documentation) → retrospective → release v1.32.0.
 
@@ -4734,9 +4735,9 @@ So that one person has one entry.
 
 **Given** the page of the contributor to keep, seen by an administrator
 **When** "Merge a duplicate" is chosen and the duplicate picked in the search field
-**Then** a page shows both records side by side, their numbers of titles, and what the kept one will gain; "Keep the other one" swaps them
+**Then** a page shows both records side by side with their numbers of titles, and a choice for the name and for the biography when they differ (D2, D20)
 **And** the confirmation (UX-DR8) says it is final and recommends a backup
-**And** on confirmation, in one transaction, the credits move (a credit the kept contributor already has in the same role is not doubled), an empty biography is filled, the duplicate goes to the Trash, its name is remembered when the box is ticked, and one `admin_audit` row is written
+**And** on confirmation, in one transaction, the credits move (a credit the kept contributor already has in the same role is not doubled), the chosen name and biography are written, the duplicate goes to the Trash, the name not chosen is remembered when the box is ticked, and one `admin_audit` row is written
 **And** names remembered for the duplicate move to the kept contributor
 **And** a librarian sees neither the action nor the page (403)
 **And** both rows are locked by primary key in id order; the story lists the interleavings first (Rule #22): a scan crediting the duplicate, a rename, a deletion, two opposite merges
@@ -4751,7 +4752,7 @@ So that I keep the right one.
 
 **Given** a title's page, seen by an administrator
 **When** "Merge a duplicate" is chosen and the other title found by name, ISBN or #number
-**Then** a page shows both records field by field, marks the fields that will be filled, and lists the volumes, loans, series places and labels that will move
+**Then** a page shows both records side by side, field by field, with a choice (radio buttons, keyboard and screen reader) on each field that differs, preselected as D2 says, and lists the volumes, loans, series places and labels that will move
 **And** a refused pair (D5, D12) shows the reason and no merge button
 **And** nothing is written by this story: the button comes with 23.6, and both are released together
 
@@ -4765,10 +4766,10 @@ So that no volume or loan is lost.
 
 **Given** the comparison page of an accepted pair
 **When** the merge is confirmed
-**Then** D2 and D11 apply in one transaction, the duplicate goes to the Trash without a volume, its retry-queue row is closed, its pending proposals become outdated, and one `admin_audit` row is written
+**Then** the chosen values (D2, D20) and D11 apply in one transaction, the duplicate goes to the Trash without a volume, its retry-queue row is closed, its pending proposals become outdated, and one `admin_audit` row is written
 **And** an active loan stays active, on the same volume, for the same borrower
 **And** the refusal rules are checked again under the locks; a record changed since the page was shown is refused, nothing written
-**And** fields filled by the merge follow the duplicate's hand-edited marks; the cover file is copied after the commit, and a failed copy is reported
+**And** a posted choice naming an unknown field or side is refused; a chosen value is the one stored, read under the locks, never a value sent by the form; the cover file is copied after the commit, and a failed copy is reported
 **And** the interleavings are listed first, one test each (Rule #22): a volume added to the duplicate, a loan or return, a background fetch finishing, a proposal accepted, a title deletion, two opposite merges
 **And** the merge is run on a copy of realistic data before review, and its result read
 
@@ -4839,7 +4840,7 @@ So that I only check and confirm.
 
 **Given** two MCP propose tools, one for contributors and one for titles, naming the record to keep and the duplicate
 **Then** filing refuses the pairs the web refuses; one pending merge per pair, in either direction
-**And** the review shows the comparison of 23.4 / 23.5; a librarian sees it with the D7 line and no button; the server refuses a librarian's accept, reject or edit
+**And** the review shows the comparison of 23.4 / 23.5, where the administrator makes the choices before accepting (the agent names the pair only); a librarian sees it with the D7 line and no button; the server refuses a librarian's accept, reject or edit
 **And** acceptance runs the very code of 23.4 / 23.6; a record changed since the filing outdates the proposal
 **And** a rejection blocks the pair in both directions for the usual delay
 **And** the threat model and the registry tests know the two tools
@@ -4858,7 +4859,7 @@ So that I only check and confirm.
 **And** the assistant chapter lists the new proposals; the installation chapter describes the starting data and drops `APP_LANGUAGE`
 **And** `CLAUDE.md`, the threat model and the PDFs are updated; the release documents (Rule #19) come with the release
 
-**Copy to approve (four locales).** Key names are proposals. Words already present in the locale files (Label, Condition, Edition, Location, Edit, Save, Cancel, Dismiss, "Something went wrong on our end…") are reused as they are.
+**Approved copy (four locales, project lead, 2026-12-26; `merge.choose_values`, `merge.empty_value` and `merge.contributors_both` were added with D2's change and are to be confirmed before 23.4's review).** Key names are proposals. Words already present in the locale files (Label, Condition, Edition, Location, Edit, Save, Cancel, Dismiss, "Something went wrong on our end…") are reused as they are.
 
 *23.2 Language*
 
@@ -4884,7 +4885,8 @@ So that I only check and confirm.
 | `merge.contributor_choose` | Choose a contributor from the list. | Choisissez un contributeur dans la liste. | Wählen Sie einen Mitwirkenden aus der Liste. | Scegli un collaboratore dall’elenco. |
 | `merge.kept` | Kept | Conservée | Bleibt erhalten | Conservata |
 | `merge.absorbed` | Duplicate, moved to the Trash | Doublon, mis à la corbeille | Dublette, kommt in den Papierkorb | Duplicato, spostato nel cestino |
-| `merge.swap` | Keep the other one | Conserver l’autre | Die andere behalten | Conserva l’altra |
+| `merge.choose_values` | For each field that differs, choose the value to keep. | Pour chaque champ différent, choisissez la valeur à garder. | Wählen Sie für jedes abweichende Feld den Wert, der erhalten bleibt. | Per ogni campo diverso, scegli il valore da conservare. |
+| `merge.empty_value` | (empty) | (vide) | (leer) | (vuoto) |
 | `merge.remember_name` | Remember “%{name}”: next time a source gives this name, credit “%{kept}” | Retenir « %{name} » : quand une source donnera ce nom, créditer « %{kept} » | „%{name}“ merken: Nennt eine Quelle diesen Namen, wird „%{kept}“ eingetragen | Ricorda «%{name}»: quando una fonte darà questo nome, accreditare «%{kept}» |
 | `merge.remember_help` | Untick it when another person may have the same name. | Décochez si une autre personne peut porter ce nom. | Deaktivieren, wenn eine andere Person so heißen könnte. | Deseleziona se un’altra persona può avere questo nome. |
 | `merge.modal_title` | Merge “%{name}” into “%{kept}”? | Fusionner « %{name} » dans « %{kept} » ? | „%{name}“ mit „%{kept}“ zusammenführen? | Unire «%{name}» a «%{kept}»? |
@@ -4901,7 +4903,7 @@ So that I only check and confirm.
 |---|---|---|---|---|
 | `merge.title_search` | Title, ISBN or #number of the duplicate | Titre, ISBN ou #numéro du doublon | Titel, ISBN oder #Nummer der Dublette | Titolo, ISBN o #numero del duplicato |
 | `merge.title_choose` | Choose a title from the list. | Choisissez un titre dans la liste. | Wählen Sie einen Titel aus der Liste. | Scegli un titolo dall’elenco. |
-| `merge.will_fill` | Filled from the duplicate | Repris du doublon | Aus der Dublette übernommen | Ripreso dal duplicato |
+| `merge.contributors_both` | Keep both lists | Garder les deux listes | Beide Listen behalten | Conserva entrambi gli elenchi |
 | `merge.will_move` | Moved to the kept title | Déplacé vers le titre conservé | Wird zum behaltenen Titel verschoben | Spostato al titolo conservato |
 | `merge.refused_code` | These titles cannot be merged: their %{code} differ, so they are different editions. | Ces titres ne peuvent pas être fusionnés : leurs %{code} diffèrent, ce sont donc des éditions différentes. | Diese Titel können nicht zusammengeführt werden: %{code} ist verschieden, es sind also verschiedene Ausgaben. | Questi titoli non possono essere uniti: %{code} è diverso, quindi sono edizioni diverse. |
 | `merge.refused_media` | These titles cannot be merged: one is “%{a}”, the other “%{b}”. If one is filed under the wrong media type, correct it first. | Ces titres ne peuvent pas être fusionnés : l’un est « %{a} », l’autre « %{b} ». Si l’un d’eux a un mauvais type de média, corrigez-le d’abord. | Diese Titel können nicht zusammengeführt werden: Einer ist „%{a}“, der andere „%{b}“. Ist ein Medientyp falsch, korrigieren Sie ihn zuerst. | Questi titoli non possono essere uniti: uno è «%{a}», l’altro «%{b}». Se uno ha il tipo di supporto sbagliato, correggilo prima. |
