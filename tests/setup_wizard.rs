@@ -754,10 +754,10 @@ async fn an_unfinished_wizard_answers_only_the_administrator(pool: DbPool) {
     assert_eq!(owner.get(&router, "/setup").await.0, StatusCode::NOT_FOUND);
 }
 
-/// Two browsers create the first administrator at once, under two names: the
-/// second one never rewrites the account the first one has just created.
+/// Two browsers create the first administrator at once, under two names: one
+/// account, never rewritten by the browser that lost.
 #[sqlx::test(migrations = "./migrations")]
-async fn a_second_browser_never_rewrites_the_new_administrator(pool: DbPool) {
+async fn two_browsers_never_create_two_administrators(pool: DbPool) {
     ensure_no_admin(&pool).await;
     let router = app(state_with_pool(pool.clone()).with_setup_gate(WIZARD_ACTIVE));
     let mut posts = Vec::new();
@@ -780,6 +780,77 @@ async fn a_second_browser_never_rewrites_the_new_administrator(pool: DbPool) {
             .fetch_all(&pool)
             .await
             .unwrap();
-    assert!(!versions.is_empty());
-    assert!(versions.iter().all(|(v,)| *v == 1), "an account was rewritten: {versions:?}");
+    assert_eq!(versions, [(1,)], "one administrator, as created");
+}
+
+/// The same race, step by step: while one creation is not committed the other
+/// waits, then refuses. Only that one settings row is locked.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_second_creation_waits_for_the_first_and_refuses(pool: DbPool) {
+    use mybibli::services::setup::create_or_update_admin;
+    ensure_no_admin(&pool).await;
+    let mut first = pool.begin().await.unwrap();
+    sqlx::query("SELECT setting_key FROM settings WHERE setting_key = 'setup_completed_at' FOR UPDATE")
+        .execute(&mut *first)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO users (username, password_hash, role) VALUES ('first', 'x', 'admin')")
+        .execute(&mut *first)
+        .await
+        .unwrap();
+
+    let second = tokio::spawn({
+        let pool = pool.clone();
+        async move { create_or_update_admin(&pool, "second", "second_pass").await }
+    });
+    // Another setting is not locked meanwhile.
+    let other = sqlx::query("UPDATE settings SET version = version + 1 WHERE setting_key = 'default_language'")
+        .execute(&pool);
+    tokio::time::timeout(std::time::Duration::from_secs(5), other)
+        .await
+        .expect("another settings row must stay writable")
+        .unwrap();
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    assert!(!second.is_finished(), "the second creation must wait");
+    first.commit().await.unwrap();
+    let refused = second.await.unwrap().unwrap_err();
+    assert!(refused.to_string().contains("admin_already_created"), "{refused}");
+}
+
+/// A gate cache left active after the administrator exists (Step 1 stopped
+/// before its refresh) must not bounce between `/setup` and `/login`.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_stale_gate_does_not_keep_the_login_page_away(pool: DbPool) {
+    ensure_no_admin(&pool).await;
+    seed_admin(&pool, "owner").await;
+    let router = app(state_with_pool(pool).with_setup_gate(WIZARD_ACTIVE));
+    let res = get_anonymous(&router, "/setup").await;
+    assert_eq!(res.headers()["location"], "/login?next=%2Fsetup");
+    let res = get_anonymous(&router, "/login?next=%2Fsetup").await;
+    assert_eq!(res.status(), StatusCode::OK);
+}
+
+/// Before the first administrator, Step 1 is the only write open to a visitor:
+/// nobody can close the wizard and leave the instance without an account.
+#[sqlx::test(migrations = "./migrations")]
+async fn only_step_1_is_open_before_the_first_administrator(pool: DbPool) {
+    ensure_no_admin(&pool).await;
+    let router = app(state_with_pool(pool.clone()).with_setup_gate(WIZARD_ACTIVE));
+    let (cookie, csrf) = anonymous_session(&router, &pool).await;
+    let before = wizard_writes(&pool).await;
+    for (path, form) in WIZARD_POSTS.iter().filter(|(path, _)| *path != "/setup/step-1") {
+        let res = router
+            .clone()
+            .oneshot(
+                Request::post(*path)
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .header("cookie", &cookie)
+                    .body(Body::from(format!("_csrf_token={csrf}&{form}")))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.headers()["location"], "/login?next=%2Fsetup", "{path}");
+    }
+    assert_eq!(wizard_writes(&pool).await, before, "nothing was written");
 }

@@ -116,9 +116,10 @@ pub struct SetupPredicateInputs {
 /// **Note:** `active_admin_count > 0` alone is NOT enough to deactivate
 /// the wizard — Step 1 commits an admin row mid-flow, so the user must
 /// remain inside the wizard until Step 4 stamps `setup_completed_at`.
-/// The "upgrade-from-pre-Epic-8" path (admin seeded by a prior install
-/// with no `setup_completed_at`) is handled by the gate middleware,
-/// which checks the same predicate but uses the cached startup snapshot.
+/// An install older than the wizard (an admin, no `setup_completed_at`) is in
+/// that state for good: the gate middleware lets its visitors use the
+/// application, and the wizard's handlers ask for a signed-in administrator
+/// (`routes::setup::resolve_active_step`) — the gate does not protect them.
 pub fn resolve_step(inputs: &SetupPredicateInputs) -> Option<SetupStep> {
     // Rule 1: completed → inactive.
     if inputs.setup_completed_at.is_some() {
@@ -229,11 +230,8 @@ pub struct AdminCreated {
 }
 
 /// Insert the initial admin row in a single-flight transaction:
-///   1. BEGIN.
-///   2. Re-read `active_admin_count` inside the tx (with row-level lock
-///      via `LOCK IN SHARE MODE` would suffice, but we use a read +
-///      conditional INSERT — `users.username` UNIQUE catches genuine
-///      double-submits).
+///   1. BEGIN, then lock the `setup_completed_at` settings row.
+///   2. Re-read `active_admin_count` inside the tx.
 ///   3. If `count > 0`, ROLLBACK + return Conflict (`admin_already_created`).
 ///   4. Else INSERT the new admin and COMMIT.
 ///
@@ -258,6 +256,14 @@ pub async fn create_or_update_admin(
     let password_hash = hash_password(password)?;
 
     let mut tx = pool.begin().await?;
+
+    // One creation at a time: a primary-key lock on one settings row (it is
+    // seeded by a migration). The COUNT below then reads what the previous
+    // holder committed, so two browsers never create two administrators.
+    sqlx::query("SELECT setting_key FROM settings WHERE setting_key = ? FOR UPDATE")
+        .bind(KEY_SETUP_COMPLETED_AT)
+        .fetch_optional(&mut *tx)
+        .await?;
 
     let (existing_count,): (i64,) = sqlx::query_as(
         "SELECT COUNT(*) FROM users \

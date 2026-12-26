@@ -443,8 +443,9 @@ pendant les tests automatisés. Laissez-les vides en production.
 \section{Premier boot — l'assistant de mise en service}\label{sec:first-boot}
 
 Sur une installation neuve, toute requête est redirigée vers
-\texttt{/setup} tant que l'assistant\index{assistant de mise en
-service} n'est pas terminé. L'assistant comporte quatre étapes :
+\texttt{/setup} tant que la première étape de l'assistant\index{assistant
+de mise en service} n'a pas créé le compte administrateur. L'assistant
+comporte quatre étapes :
 
 \begin{enumerate}
   \item \textbf{Compte administrateur.} Choisissez un nom
@@ -472,8 +473,8 @@ L'assistant est idempotent : si vous fermez le navigateur entre les
 étapes, rouvrez \texttt{/setup} et l'assistant reprend côté serveur à
 la bonne étape (il interroge la base à chaque chargement — il n'y a
 pas d'état client à perdre). Une fois le compte administrateur créé,
-seul un administrateur peut continuer : tout autre navigateur est
-d'abord invité à se connecter.
+seul un administrateur peut continuer : tout autre visiteur est invité
+à se connecter, et un bibliothécaire est refusé.
 
 \section{Vérification de l'installation}
 

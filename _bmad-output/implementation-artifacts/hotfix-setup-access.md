@@ -20,9 +20,11 @@ Security fix, P1. Private advisory GHSA-h9qw-987m-qwfq (draft until the release)
 | Case | Expected |
 |---|---|
 | Two Step 1 posts, the second read "no administrator" at its entry check, the first commits before its account lookup | second check before the update path: login page, account untouched |
-| Same, the first commits after the lookup | insert path: `admin_already_created` or `username_taken`, as before |
+| Same, the first commits after the lookup | insert path: it waits for the first creation (primary-key lock on the `setup_completed_at` row), then refuses: `admin_already_created` or `username_taken` |
+| Step 1 stops between its INSERT and the gate refresh | the next wizard page recomputes the gate; `/login` answers |
+| Step 2, 3 or complete posted before any administrator exists | login page, then Step 1; nothing written |
 
-The first window cannot be forced from a test without a hook: `a_second_browser_never_rewrites_the_new_administrator` runs the race but does not fail every time without the check.
+The first window cannot be forced from a test without a hook; the other three each have their test.
 
 ## Statement -> proof
 
@@ -33,3 +35,7 @@ The first window cannot be forced from a test without a hook: `a_second_browser_
 ## Checklist (Rule #25)
 
 (a) no secret written; (b) no clock; (c) a completed wizard is unaffected (404); (d) no new control; (e) no record named.
+
+## Senior Developer Review (AI)
+
+**Pass 1 (2026-12-26): 0 High, 1 Medium, 4 Low.** The hole is closed. Fixed: M1 (a stale gate cache and the new check could bounce between `/login` and `/setup` until a restart), L1 (steps 2, 3 and complete open to a visitor before the first administrator, older), L2 (two administrators from two simultaneous Step 1 posts, older), L3 (comments), L4 (manual chapters 1 and 7, threat model). The `CLAUDE.md` wizard paragraph is left to the project lead.

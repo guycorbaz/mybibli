@@ -510,12 +510,29 @@ async fn resolve_active_step(
     let step = setup::resolve_step(&inputs)
         .ok_or_else(|| AppError::NotFound("setup".to_string()))?;
     if inputs.active_admin_count > 0 {
+        // The gate reads a cache, and Step 1 may have stopped between its
+        // INSERT and the refresh. A gate still active would send `/login`
+        // back here, and this check would send it to `/login` again.
+        if gate_reads_active(state) {
+            refresh_gate(&state.setup_gate, &state.pool).await;
+        }
         require_wizard_admin(session, loc)?;
     }
     Ok((step, inputs))
 }
 
+/// The gate's cached state (a poisoned lock is read all the same).
+fn gate_reads_active(state: &AppState) -> bool {
+    state
+        .setup_gate
+        .read()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .active
+}
+
 /// An anonymous visitor goes to the login page and comes back to the wizard.
+/// Steps 2 to 4 always ask for it: with no administrator yet, that visitor
+/// ends on Step 1.
 fn require_wizard_admin(session: &Session, loc: &'static str) -> Result<(), AppError> {
     session.require_role_with_return(Role::Admin, "/setup", loc)
 }
@@ -543,8 +560,8 @@ const COOKIE_BACK_TARGET: &str = "setup_back_target";
 
 /// Cookie name carrying a one-shot flash message i18n key. Set by
 /// Step 1's `admin_already_created` race branch (story 8-8 review
-/// P20) so the losing browser sees a localized banner explaining the
-/// 303 instead of the silent re-resolution it used to get.
+/// P20). The losing browser is not signed in, so it now meets the login
+/// page first; the message shows only if the wizard renders Step 1 again.
 const COOKIE_FLASH_KEY: &str = "setup_flash";
 
 /// Build a `Set-Cookie` value that clears a one-shot cookie. Used after
@@ -874,10 +891,9 @@ pub async fn step_1_submit(
             }
             Err(e) => return Err(e),
         }
-        // No session rotation in update-mode — the user is still
-        // authenticated under the existing admin's session (or
-        // anonymous; either way the cookie does not change). The
-        // gate cache also stays the same (admin_count stays 1).
+        // No session rotation in update-mode — the administrator is
+        // still signed in, the cookie does not change. The gate cache
+        // also stays the same (admin_count stays 1).
         return Ok((jar, Redirect::to("/setup").into_response()));
     }
 
@@ -928,6 +944,10 @@ pub async fn step_1_submit(
         Err(e) => return Err(e),
     };
 
+    // Before anything that can fail: an administrator now exists, and a gate
+    // still active would keep `/login` out of reach.
+    refresh_gate(&state.setup_gate, &state.pool).await;
+
     // Mint a fresh authenticated session for the new admin and rotate
     // the cookie. The resolver middleware suppresses its own anonymous
     // cookie when it sees a `session=` Set-Cookie on the response.
@@ -944,8 +964,6 @@ pub async fn step_1_submit(
         state.session_timeout_secs(),
     );
     let jar = jar.add(cookie);
-
-    refresh_gate(&state.setup_gate, &state.pool).await;
     Ok((jar, Redirect::to("/setup").into_response()))
 }
 
@@ -1005,6 +1023,7 @@ pub async fn step_2_submit(
     Form(form): Form<Step2Form>,
 ) -> Result<(CookieJar, Response), AppError> {
     let _ = resolve_active_step(&state, &session, locale.0).await?;
+    require_wizard_admin(&session, locale.0)?;
 
     if form.back {
         // Story 8-8 review P18 / D3: drop a one-shot back-target
@@ -1080,6 +1099,7 @@ pub async fn step_3_submit(
     Form(form): Form<Step3Form>,
 ) -> Result<Response, AppError> {
     let _ = resolve_active_step(&state, &session, locale.0).await?;
+    require_wizard_admin(&session, locale.0)?;
 
     if form.back {
         // Step 3 → Step 2: 303; resolver re-renders Step 2.
@@ -1141,6 +1161,7 @@ pub async fn complete_submit(
     Form(form): Form<CompleteForm>,
 ) -> Result<Response, AppError> {
     let _ = resolve_active_step(&state, &session, locale.0).await?;
+    require_wizard_admin(&session, locale.0)?;
 
     if form.back {
         // Step 4 has no Previous in the UI, but a malicious / scripted
