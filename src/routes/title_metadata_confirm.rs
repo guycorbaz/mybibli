@@ -115,7 +115,10 @@ pub async fn redownload_metadata(
     // Story 13-10 (#579) — strip the tome marker from the proposed title;
     // its number is recorded once the title is saved (review L3).
     let tome = crate::services::tome::strip_metadata_title(&mut metadata, &title.media_type);
-    let manually_edited = title.parsed_manually_edited_fields();
+    let mut manually_edited = title.parsed_manually_edited_fields();
+    // Story 23-9 — this download never writes the credits: their mark alone
+    // asks for no confirmation.
+    manually_edited.retain(|f| f != "contributors");
 
     if manually_edited.is_empty() {
         // No manual edits — apply all metadata directly

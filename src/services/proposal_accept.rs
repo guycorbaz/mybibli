@@ -80,8 +80,11 @@ pub fn modal_sentences(detail: &ReviewDetail, loc: &str) -> Vec<String> {
         let fields: Vec<String> = detail
             .lines
             .iter()
-            .filter(|l| l.line == "field")
+            .filter(|l| l.line == "field" || l.line == "credit")
             .map(|l| {
+                if l.line == "credit" {
+                    return format!("{} ({})", l.field_label, l.credit_text);
+                }
                 // Story 23-8 — a loss is said before the confirmation.
                 if l.clears {
                     format!("{} ({})", l.field_label, t!("proposals.will_clear", locale = loc))

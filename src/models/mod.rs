@@ -5,6 +5,7 @@ pub mod contributor;
 pub mod contributor_merge;
 pub mod contributor_role;
 pub mod cover_upload;
+pub mod credit_correction;
 pub mod data_repair;
 pub mod date_added;
 pub mod expected_tome;

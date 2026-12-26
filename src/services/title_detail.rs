@@ -61,6 +61,8 @@ pub struct TitleDetail {
 #[derive(Debug, Serialize)]
 pub struct TitleDetailContributor {
     pub id: u64,
+    /// Story 23-9 — this person in this role on this title.
+    pub credit_id: u64,
     pub name: String,
     pub role: String,
 }
@@ -179,6 +181,7 @@ pub async fn build_title_detail(
         .into_iter()
         .map(|tc| TitleDetailContributor {
             id: tc.contributor_id,
+            credit_id: tc.id,
             name: tc.contributor_name,
             role: tc.role_name,
         })

@@ -1747,6 +1747,8 @@ proposals:
   summary_tome: "Erwarteter Band an Position %{position}: „%{title}“ (%{isbn})"
   summary_field: "%{field}: %{value}"
   will_clear: "wird geleert"
+  contributor_remove: "%{name} (%{role}) entfernen"
+  contributor_role: "%{name}: %{old} → %{new}"
   edit_saved: "Zeile von Vorschlag Nr. %{id} geändert. Die ursprünglichen Werte des Assistenten bleiben in seinem Verlauf."
   edit_unchanged: "Nichts geändert: Die Zeile hatte diese Werte bereits."
   line_removed: "Zeile aus Vorschlag Nr. %{id} entfernt. Sie wird nicht übernommen; die Werte des Assistenten bleiben in seinem Verlauf."

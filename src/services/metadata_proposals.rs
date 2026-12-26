@@ -80,6 +80,7 @@ use crate::models::media_type::MediaType;
 use crate::models::proposal::{ProposalKind, ProposalTarget, ProposalTargetTable};
 use crate::models::title::TitleModel;
 use crate::services::contributor::MAX_CONTRIBUTOR_NAME_CHARS;
+use crate::services::credit_corrections::{CreditRequest, credit_items};
 use crate::services::metadata_clearing::{
     CLEARABLE_FIELDS, clear_items, in_field_order, validate_clear,
 };
@@ -136,6 +137,8 @@ pub struct MetadataProposalRequest {
     pub fields: Map<String, Value>,
     /// Story 23-8 — the fields to empty.
     pub clear: Vec<String>,
+    /// Story 23-9 — the credits to remove or to correct.
+    pub credits: Vec<CreditRequest>,
     pub sources: Vec<String>,
 }
 
@@ -192,6 +195,11 @@ pub enum FieldProblem {
     NotClearable,
     SetAndCleared,
     AlreadyEmpty,
+    /// Story 23-9.
+    UnknownCredit { credit_id: u64 },
+    CreditTwice,
+    RemoveOrRole,
+    SameRole,
 }
 
 impl fmt::Display for FieldProblem {
@@ -261,6 +269,14 @@ impl fmt::Display for FieldProblem {
             ),
             SetAndCleared => write!(f, "is both in `fields` and in `clear`; choose one"),
             AlreadyEmpty => write!(f, "is already empty; remove it from `clear`"),
+            UnknownCredit { credit_id } => write!(
+                f,
+                "names credit {credit_id}, which this title does not have (use the `credit_id` \
+                 of get_title)"
+            ),
+            CreditTwice => write!(f, "names a credit already named above"),
+            RemoveOrRole => write!(f, "needs either `remove`: true or a new `role`, not both"),
+            SameRole => write!(f, "already has this role"),
             PageCount => write!(f, "must be a whole number between 1 and {MAX_PAGE_COUNT}"),
         }
     }
@@ -331,7 +347,7 @@ impl fmt::Display for MetadataProposalError {
         match self {
             NoFields => write!(
                 f,
-                "`fields` is empty and `clear` names nothing: give at least one of {}.",
+                "`fields`, `clear` and `credits` are all empty: give at least one of {}.",
                 PROPOSABLE_FIELDS.join(", ")
             ),
             Fields { errors, roles, genres } => {
@@ -493,7 +509,7 @@ pub fn fold_name(name: &str) -> String {
         .join(" ")
 }
 
-fn same_name(a: &str, b: &str) -> bool {
+pub(crate) fn same_name(a: &str, b: &str) -> bool {
     fold_name(a) == fold_name(b)
 }
 
@@ -1033,7 +1049,7 @@ impl MetadataProposalService {
         pool: &DbPool,
         req: &MetadataProposalRequest,
     ) -> Result<FiledMetadataProposal, MetadataProposalError> {
-        let wants_contributors = req.fields.contains_key("contributors");
+        let wants_contributors = req.fields.contains_key("contributors") || !req.credits.is_empty();
         let roles = if wants_contributors {
             ContributorRoleModel::find_all(pool).await?
         } else {
@@ -1045,7 +1061,11 @@ impl MetadataProposalService {
             Vec::new()
         };
         let current_year = chrono::Utc::now().year();
-        let mut proposed = validate_request(&req.fields, &req.clear, &roles, &genres, current_year)?;
+        let mut proposed = if req.fields.is_empty() && req.clear.is_empty() && !req.credits.is_empty() {
+            ProposedFields::default()
+        } else {
+            validate_request(&req.fields, &req.clear, &roles, &genres, current_year)?
+        };
         plain_text_description(&mut proposed, &roles)?;
         let sources = validate_sources(&req.sources)?;
 
@@ -1071,15 +1091,24 @@ impl MetadataProposalService {
         {
             check_isbn_free_in(&mut *pool.acquire().await.map_err(AppError::from)?, isbn, title.id).await?;
         }
-        let current_contributors = if proposed.contributors.is_some() {
-            TitleContributorModel::find_by_title(pool, title.id)
-                .await?
-                .into_iter()
-                .map(|c| (c.contributor_name, c.role_id, c.role_name))
-                .collect()
+        let live_credits = if wants_contributors {
+            TitleContributorModel::find_by_title(pool, title.id).await?
         } else {
             Vec::new()
         };
+        let role_list: Vec<(u64, String)> = roles.iter().map(|r| (r.0, r.1.clone())).collect();
+        let corrections = credit_items(&req.credits, &live_credits, &role_list).map_err(|errors| {
+            let roles = if errors.iter().any(|e| matches!(e.problem, FieldProblem::UnknownRole { .. })) {
+                role_list.iter().map(|(_, n)| n.clone()).collect()
+            } else {
+                Vec::new()
+            };
+            MetadataProposalError::Fields { errors, roles, genres: Vec::new() }
+        })?;
+        let current_contributors = live_credits
+            .into_iter()
+            .map(|c| (c.contributor_name, c.role_id, c.role_name))
+            .collect();
         let identity = crate::services::proposals::title_identity(&title);
         let current = CurrentValues {
             title: Some(title.title),
@@ -1105,6 +1134,7 @@ impl MetadataProposalService {
         let (mut items, unchanged_fields) = diff_against(&proposed, &current);
         items.extend(clear_items(&proposed.clear, &current).map_err(refused)?);
         in_field_order(&mut items);
+        items.extend(corrections.into_iter().map(|item| ("contributors", item)));
         if items.is_empty() {
             return Err(MetadataProposalError::NothingChanges {
                 title_id: title.id,

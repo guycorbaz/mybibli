@@ -362,11 +362,15 @@ pub async fn update_title_from_metadata(
     // the `title_contributors` junction, not `manually_edited_fields`, and the INSERT
     // IGNORE at line 224 makes re-runs idempotent. Extending the guard to contributor
     // rows is a separate (future) story.
+    // Story 23-9 — except once a librarian accepted a correction of the
+    // title's credits (`contributors` marked): the source's author is not
+    // brought back, even after the removed credit is purged.
+    let credits_corrected = snapshot.parsed_manually_edited_fields().iter().any(|f| f == "contributors");
     if let Some(author_name) = metadata
         .authors
         .first()
         .map(|s| s.trim())
-        .filter(|s| !s.is_empty())
+        .filter(|s| !s.is_empty() && !credits_corrected)
         && let Err(e) = add_author_contributor(pool, title_id, author_name).await
     {
         tracing::warn!(title_id = title_id, error = %e, "Failed to add author contributor");

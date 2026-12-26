@@ -247,7 +247,7 @@ async fn invalid_fields_are_refused_field_by_field(pool: DbPool) {
     assert_eq!(proposal_count(&pool).await, 0);
 
     let empty = agent.err(TOOL, args(t, json!({}))).await;
-    assert!(empty.contains("`fields` is empty"), "{empty}");
+    assert!(empty.contains("are all empty"), "{empty}");
     let bad_source = agent
         .err(
             TOOL,

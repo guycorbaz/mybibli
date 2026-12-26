@@ -378,7 +378,7 @@ async fn a_wrong_clear_is_refused_and_a_changed_value_is_kept(pool: DbPool) {
         (json!({"subtitle": "S"}), json!(["subtitle"]), "both in `fields` and in `clear`"),
         (json!({"subtitle": null}), json!([]), "`subtitle` must be a string"),
         (json!({"page_count": 0}), json!(["genre"]), "2 fields were refused"),
-        (json!({}), json!([]), "`fields` is empty and `clear` names nothing"),
+        (json!({}), json!([]), "`fields`, `clear` and `credits` are all empty"),
     ] {
         let msg = f
             .agent
@@ -392,4 +392,222 @@ async fn a_wrong_clear_is_refused_and_a_changed_value_is_kept(pool: DbPool) {
     let (_, body) = accept(&f, &pool, id).await;
     assert_eq!(decision(&pool, id).await.0, "stale", "{body}");
     assert_eq!(stored(&pool, title).await.subtitle.as_deref(), Some("Juste"));
+}
+
+// ─── Story 23-9 — correcting the credits ────────────────
+
+/// The live credits of a title: `name/role`, by id.
+async fn credits(pool: &DbPool, title: u64) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT CONCAT(c.name, '/', r.name) FROM title_contributors tc \
+         JOIN contributors c ON c.id = tc.contributor_id JOIN contributor_roles r ON r.id = tc.role_id \
+         WHERE tc.title_id = ? AND tc.deleted_at IS NULL ORDER BY c.name, r.name",
+    )
+    .bind(title)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+async fn file_credits(f: &Fx, title: u64, fields: Value, corrections: Value) -> u64 {
+    file(f, "propose_title_metadata", json!({"title_id": title, "fields": fields, "credits": corrections, "sources": ["https://example.org/n"]})).await
+}
+
+async fn refetch(pool: &DbPool, title: u64, author: &str) {
+    let metadata = mybibli::metadata::provider::MetadataResult {
+        title: Some("T".into()),
+        authors: vec![author.into()],
+        ..Default::default()
+    };
+    mybibli::tasks::metadata_fetch::update_title_from_metadata(pool, title, &metadata).await.unwrap();
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn credits_are_corrected_and_stay_so(pool: DbPool) {
+    let f = fx(&pool).await;
+    let title = seed_title(&pool, "T").await;
+    let uderzo = add_contributor(&pool, "Uderzo").await;
+    let wrong = add_contributor(&pool, "Wrong").await;
+    let c1 = credit(&pool, title, uderzo, "Auteur").await;
+    let c2 = credit(&pool, title, wrong, "Auteur").await;
+
+    // `get_title` gives the ids the agent names.
+    let read = f.agent.ok("get_title", json!({"id": title})).await;
+    assert_eq!(read["contributors"][0]["credit_id"], json!(c1), "{read}");
+
+    let id = file_credits(
+        &f,
+        title,
+        json!({"contributors": [{"name": "Goscinny", "role": "Auteur"}, {"name": "Uderzo", "role": "Illustrateur"}]}),
+        json!([{"credit_id": c1, "role": "illustrateur"}, {"credit_id": c2, "remove": true}]),
+    )
+    .await;
+    let lines = items(&pool, id).await;
+    assert_eq!(lines.len(), 3);
+
+    // Each correction is a line of its own: removable, not editable.
+    let (_, page) = f.lib.get(&f.agent.app, &format!("/proposals/{id}")).await;
+    assert!(page.contains("Uderzo : Auteur → Illustrateur"), "{page}");
+    assert!(page.contains("Retirer Wrong (Auteur)"), "{page}");
+    let v = version_of(&pool, id).await;
+    let (status, _) =
+        f.lib.post_form(&f.agent.app, &format!("/proposals/{id}/items/{}", lines[1].0), &format!("version={v}&value=X")).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let path = format!("/proposals/{id}/accept-modal?version={v}");
+    let modal = crate::common::web::body_string(f.lib.send(&f.agent.app, "GET", &path, "", true).await).await;
+    assert!(modal.contains("Contributeurs (Retirer Wrong (Auteur))"), "{modal}");
+
+    let (status, body) = accept(&f, &pool, id).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(credits(&pool, title).await, ["Goscinny/Auteur", "Uderzo/Illustrateur"]);
+    // The person's own record stays (D16).
+    let kept: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM contributors WHERE id IN (?, ?) AND deleted_at IS NULL")
+        .bind(uderzo).bind(wrong).fetch_one(&pool).await.unwrap();
+    assert_eq!(kept, 2);
+
+    // A download brings no removed credit back, even once it is purged.
+    refetch(&pool, title, "Wrong").await;
+    exec(&pool, "DELETE FROM title_contributors WHERE deleted_at IS NOT NULL").await;
+    refetch(&pool, title, "Uderzo").await;
+    refetch(&pool, title, "Wrong").await;
+    assert_eq!(credits(&pool, title).await, ["Goscinny/Auteur", "Uderzo/Illustrateur"]);
+    // Elsewhere the source's author is still added.
+    let other = seed_title(&pool, "O").await;
+    refetch(&pool, other, "Wrong").await;
+    assert_eq!(credits(&pool, other).await, ["Wrong/Auteur"]);
+}
+
+/// A role the contributor already has merges the two credits; two credits
+/// of one person may swap; a line may be removed.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_role_already_held_merges_the_credits(pool: DbPool) {
+    let f = fx(&pool).await;
+    let title = seed_title(&pool, "T").await;
+    let uderzo = add_contributor(&pool, "Uderzo").await;
+    let author = credit(&pool, title, uderzo, "Auteur").await;
+    let artist = credit(&pool, title, uderzo, "Illustrateur").await;
+    let id = file_credits(&f, title, json!({}), json!([{"credit_id": author, "role": "Illustrateur"}])).await;
+    let (status, body) = accept(&f, &pool, id).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(credits(&pool, title).await, ["Uderzo/Illustrateur"]);
+
+    let artist_role: u64 = sqlx::query_scalar("SELECT role_id FROM title_contributors WHERE id = ?")
+        .bind(artist).fetch_one(&pool).await.unwrap();
+    assert!(artist_role > 0);
+    exec(&pool, &format!("UPDATE title_contributors SET deleted_at = NULL WHERE id = {author}")).await;
+    let id = file_credits(
+        &f,
+        title,
+        json!({}),
+        json!([{"credit_id": author, "role": "Illustrateur"}, {"credit_id": artist, "role": "Auteur"}]),
+    )
+    .await;
+    let (status, body) = accept(&f, &pool, id).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(credits(&pool, title).await, ["Uderzo/Auteur", "Uderzo/Illustrateur"]);
+
+    // Removing one line keeps the other; the last one stays.
+    let id = file_credits(
+        &f,
+        title,
+        json!({}),
+        json!([{"credit_id": author, "remove": true}, {"credit_id": artist, "remove": true}]),
+    )
+    .await;
+    let lines = items(&pool, id).await;
+    for (line, expected) in [(lines[0].0, StatusCode::OK), (lines[1].0, StatusCode::CONFLICT)] {
+        let v = version_of(&pool, id).await;
+        let (status, _) =
+            f.lib.post_form(&f.agent.app, &format!("/proposals/{id}/items/{line}/remove"), &format!("version={v}")).await;
+        assert_eq!(status, expected);
+    }
+    accept(&f, &pool, id).await;
+    assert_eq!(credits(&pool, title).await.len(), 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_credit_changed_since_the_filing_outdates_the_proposal(pool: DbPool) {
+    let f = fx(&pool).await;
+    let title = seed_title(&pool, "T").await;
+    let elsewhere = seed_title(&pool, "Elsewhere").await;
+    let person = add_contributor(&pool, "Hergé").await;
+    let twin = add_contributor(&pool, "Herge twin").await;
+    let foreign = credit(&pool, elsewhere, person, "Auteur").await;
+    let c = credit(&pool, title, person, "Auteur").await;
+    for (corrections, expected) in [
+        (json!([{"credit_id": foreign, "remove": true}]), "which this title does not have"),
+        (json!([{"credit_id": c}]), "either `remove`: true or a new `role`"),
+        (json!([{"credit_id": c, "role": "Auteur"}]), "already has this role"),
+        (json!([{"credit_id": c, "role": "Nope"}]), "is not a contributor role"),
+        (json!([{"credit_id": c, "remove": true}, {"credit_id": c, "role": "Illustrateur"}]), "already named above"),
+    ] {
+        let msg = f
+            .agent
+            .err("propose_title_metadata", json!({"title_id": title, "credits": corrections, "sources": ["https://example.org/n"]}))
+            .await;
+        assert!(msg.contains(expected), "{expected}: {msg}");
+    }
+    for (change, undo) in [
+        (format!("UPDATE title_contributors SET deleted_at = NOW() WHERE id = {c}"), format!("UPDATE title_contributors SET deleted_at = NULL WHERE id = {c}")),
+        (format!("UPDATE title_contributors SET contributor_id = {twin} WHERE id = {c}"), format!("UPDATE title_contributors SET contributor_id = {person} WHERE id = {c}")),
+        (format!("UPDATE contributors SET deleted_at = NOW() WHERE id = {person}"), format!("UPDATE contributors SET deleted_at = NULL WHERE id = {person}")),
+    ] {
+        let id = file_credits(&f, title, json!({}), json!([{"credit_id": c, "remove": true}])).await;
+        exec(&pool, &change).await;
+        let (_, body) = accept(&f, &pool, id).await;
+        assert_eq!(decision(&pool, id).await.0, "stale", "{change}: {body}");
+        exec(&pool, &undo).await;
+        assert_eq!(credits(&pool, title).await, ["Hergé/Auteur"]);
+    }
+}
+
+/// Rule #22: correcting one title's credits locks no other title's.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_correction_does_not_lock_the_credits_of_another_title(pool: DbPool) {
+    let f = fx(&pool).await;
+    let title = seed_title(&pool, "T").await;
+    let neighbour = seed_title(&pool, "N").await;
+    let person = add_contributor(&pool, "Hergé").await;
+    let c = credit(&pool, title, person, "Auteur").await;
+    let next = credit(&pool, neighbour, person, "Auteur").await;
+    let id = file_credits(&f, title, json!({}), json!([{"credit_id": c, "role": "Illustrateur"}])).await;
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM title_contributors WHERE id = ? FOR UPDATE").bind(next).fetch_one(&mut *held).await.unwrap();
+    let (status, body) =
+        tokio::time::timeout(Duration::from_secs(5), accept(&f, &pool, id)).await.expect("no wait");
+    assert_eq!(status, StatusCode::OK, "{body}");
+    held.rollback().await.unwrap();
+    assert_eq!(credits(&pool, title).await, ["Hergé/Illustrateur"]);
+}
+
+/// A merge of the corrected contributor (story 23-4) at the same moment:
+/// the two may deadlock, each then starts again. Whichever comes first, both
+/// answer and nothing is half done.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_correction_and_a_merge_of_its_contributor_both_finish(pool: DbPool) {
+    use mybibli::services::contributor_merge::{MergeOutcome, MergeRequest, Side, merge};
+    let f = fx(&pool).await;
+    let actor = mybibli::services::cover_consistency::Actor { user_id: f.lib_id, username: "lib".into(), role: "librarian".into() };
+    for round in 0..10 {
+        let title = seed_title(&pool, "T").await;
+        let person = add_contributor(&pool, &format!("Person {round}")).await;
+        let kept = add_contributor(&pool, &format!("Kept {round}")).await;
+        let c = credit(&pool, title, person, "Auteur").await;
+        let id = file_credits(&f, title, json!({}), json!([{"credit_id": c, "role": "Illustrateur"}])).await;
+        let request = MergeRequest {
+            kept_id: kept,
+            kept_version: 1,
+            duplicate_id: person,
+            duplicate_version: 1,
+            name: Side::Kept,
+            biography: Side::Kept,
+            remember: true,
+        };
+        let ((_, body), merged) = tokio::join!(accept(&f, &pool, id), merge(&pool, request, &actor));
+        assert!(matches!(merged.unwrap(), MergeOutcome::Merged(_)), "round {round}");
+        let decided = decision(&pool, id).await.0;
+        let role = if decided == "accepted" { "Illustrateur" } else { "Auteur" };
+        assert!(decided == "accepted" || decided == "stale", "round {round}: {decided} {body}");
+        assert_eq!(credits(&pool, title).await, [format!("Kept {round}/{role}")], "round {round}: {decided}");
+    }
 }

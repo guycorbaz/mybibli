@@ -36,7 +36,7 @@ pub(crate) struct Fx {
     staging: std::path::PathBuf,
     pub(crate) agent: Agent,
     pub(crate) lib: Browser,
-    lib_id: u64,
+    pub(crate) lib_id: u64,
 }
 
 pub(crate) async fn fx(pool: &DbPool) -> Fx {
