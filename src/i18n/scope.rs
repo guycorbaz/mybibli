@@ -26,6 +26,11 @@ pub async fn with_locale<F: Future>(locale: &'static str, future: F) -> F::Outpu
     LOCALE.scope(locale, future).await
 }
 
+/// [`with_locale`] for code that is not async.
+pub fn with_locale_sync<T>(locale: &'static str, f: impl FnOnce() -> T) -> T {
+    LOCALE.sync_scope(locale, f)
+}
+
 /// The language of the request being answered, English outside of one.
 pub fn current_locale() -> &'static str {
     LOCALE.try_with(|l| *l).unwrap_or(OUTSIDE_A_REQUEST)

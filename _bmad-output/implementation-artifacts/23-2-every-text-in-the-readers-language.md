@@ -29,7 +29,7 @@ Epic 23, decisions D17 and D19 (copy approved 2026-12-26, `admin.trash.restore_c
 |---|---|
 | Copy of 23.2 in `epics.md`, `admin.trash.restore_conflict_contributor` | approved 2026-12-26 |
 | `admin.trash.restore_conflict_series` | **to approve** |
-| `cover_upload.error.too_large` | **to approve** |
+| `cover_upload.error.too_large`, `cover_upload.error.invalid_image` (completed) | **to approve** |
 
 ## Senior Developer Review (AI)
 
@@ -41,3 +41,10 @@ Epic 23, decisions D17 and D19 (copy approved 2026-12-26, `admin.trash.restore_c
 - [Medium] The server-built dismiss button said "Dismiss" to everyone → request locale; its audit allow-list is empty.
 - [Low] Session-layer error page in the reader's language; a leaked conflict identifier no longer says "changed" unless it is a version mismatch; media type refusal localized; middleware test of the scope; stale comments.
 - Accepted: the template audit does not read literals inside Askama expressions nor attributes other than the four named ones (none today); French "Étiquette:" without a space, as the other rows of that page.
+
+### Pass 2 — 2026-12-26
+
+No High, no Medium.
+
+- [Low] The maintenance answer's dismiss button in the reader's language; `invalid_image` says what to do; German wording of `too_large`; a stale comment; Rust tests of the upload answers (`tests/title_cover_upload.rs`).
+- Found outside the story and fixed here: an accepted upload answered 303, which the browser follows by itself, so the page kept the old cover until a reload → 200 + `HX-Redirect`.

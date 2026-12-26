@@ -120,13 +120,10 @@ test.describe("Cover decode limits (#479)", () => {
       Buffer.alloc(3 * 1024 * 1024),
     ]);
     await fileInput.setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: photo });
-    const uploaded = page.waitForResponse(
-      (r) => r.request().method() === "POST" && /\/title\/\d+\/cover$/.test(r.url()),
-    );
     await confirmModal(page);
-    expect((await uploaded).status()).toBeLessThan(400);
+    // The page is loaded again by itself, with the new cover.
     const titleId = detailHref!.match(/\d+/)![0];
-    await page.goto(detailHref!);
+    await expect(page.locator("#modal-slot dialog[open]")).toHaveCount(0, { timeout: 10000 });
     await expect(page.locator(`img[src^="/covers/${titleId}.jpg"]`).first()).toBeVisible();
   });
 });

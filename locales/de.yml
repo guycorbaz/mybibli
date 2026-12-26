@@ -792,8 +792,8 @@ cover_upload:
   cancel: "Abbrechen"
   error:
     no_file: "Keine Datei hochgeladen — bitte ein Bild auswählen."
-    invalid_image: "Die hochgeladene Datei ist kein gültiges Bild"
-    too_large: "Dieses Bild ist zu groß: höchstens 10 MiB, %{megapixels} Megapixel und %{side} Pixel pro Seite. Verkleinern Sie es und versuchen Sie es erneut."
+    invalid_image: "Die hochgeladene Datei ist kein gültiges Bild. Wählen Sie eine JPG-, PNG-, WebP- oder GIF-Datei."
+    too_large: "Dieses Bild ist zu groß: höchstens 10 MiB, %{megapixels} Megapixel und %{side} Pixel Kantenlänge. Verkleinern Sie es und versuchen Sie es erneut."
   success: "Cover erfolgreich hochgeladen."
 audio:
   enable: Scan-Töne aktivieren

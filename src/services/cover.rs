@@ -421,8 +421,8 @@ pub fn encode_cover(bytes: &[u8]) -> Result<EncodedCover, CoverError> {
         // Say what the operator can act on. The crate's own wording
         // ("Memory limit exceeded") reads like a server fault; from
         // where the librarian sits, the file is simply too big to
-        // process. English like its sibling message above — the
-        // handler prefixes it with the localized copy.
+        // process. In English: it goes to the log and to the agent, the
+        // upload page has its own localized text.
         image::ImageError::Limits(_) => CoverError::TooLarge(format!(
             "Image is too large to process (limit {} megapixels, or {MAX_DECODE_DIMENSION} px per side). Resize it and try again.",
             MAX_DECODE_MEGAPIXELS

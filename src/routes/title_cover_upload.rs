@@ -116,9 +116,10 @@ pub async fn upload_cover(
     State(state): State<AppState>,
     session: Session,
     Extension(locale): Extension<Locale>,
+    crate::middleware::htmx::HxRequest(is_htmx): crate::middleware::htmx::HxRequest,
     Path(id): Path<u64>,
     mut multipart: axum::extract::Multipart,
-) -> Result<impl IntoResponse, AppError> {
+) -> Result<axum::response::Response, AppError> {
     session.require_role(crate::middleware::auth::Role::Librarian, locale.0)?;
     let pool = &state.pool;
     let loc = locale.0;
@@ -221,15 +222,15 @@ pub async fn upload_cover(
         tracing::warn!(error = %e, title_id = id, "Failed to log title_cover_upload audit");
     }
 
-    // HTMX path (modal submit): emit HX-Redirect so the browser navigates
-    // back to /title/:id, the modal disappears, and the new cover renders.
-    // Direct-form fallback (no HTMX): standard 303 redirect.
+    // HTMX path (modal submit): 200 + HX-Redirect, so the browser loads the
+    // title page with its new cover. Never a 303 there: the browser follows
+    // it by itself, HTMX does not see the header and the old cover stays
+    // (story 23-2). Direct form (no HTMX): a plain redirect.
     let _ = cover_url; // already on disk; URL kept for audit completeness
-    Ok((
-        [
-            (axum::http::header::LOCATION, format!("/title/{id}")),
-            ("HX-Redirect".parse().unwrap(), format!("/title/{id}")),
-        ],
-        axum::http::StatusCode::SEE_OTHER,
-    ))
+    let title_page = format!("/title/{id}");
+    if is_htmx {
+        Ok(([(axum::http::HeaderName::from_static("hx-redirect"), title_page)], "").into_response())
+    } else {
+        Ok(axum::response::Redirect::to(&title_page).into_response())
+    }
 }

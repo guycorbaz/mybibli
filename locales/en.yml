@@ -800,7 +800,7 @@ cover_upload:
   cancel: "Cancel"
   error:
     no_file: "No file was uploaded — please pick an image."
-    invalid_image: "The uploaded file is not a valid image"
+    invalid_image: "The uploaded file is not a valid image. Choose a JPG, PNG, WebP or GIF file."
     too_large: "This image is too large: at most 10 MiB, %{megapixels} megapixels and %{side} pixels per side. Reduce it, then try again."
   success: "Cover uploaded successfully."
 audio:

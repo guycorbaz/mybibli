@@ -782,7 +782,7 @@ cover_upload:
   cancel: "Annulla"
   error:
     no_file: "Nessun file caricato — seleziona un'immagine."
-    invalid_image: "Il file caricato non è un'immagine valida"
+    invalid_image: "Il file caricato non è un’immagine valida. Scegli un file JPG, PNG, WebP o GIF."
     too_large: "Questa immagine è troppo grande: al massimo 10 MiB, %{megapixels} megapixel e %{side} pixel per lato. Riducila, poi riprova."
   success: "Copertina caricata con successo."
 audio:
