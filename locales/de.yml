@@ -108,7 +108,7 @@ help:
     step_providers_summary: "Hilfe: Metadaten-Anbieter"
     step_providers_text: "Optionale API-Schlüssel für externe Metadaten-Quellen. Diesen Schritt überspringen, um nur BnF (immer kostenlos) zu nutzen; Schlüssel können später über die Systemeinstellungen hinzugefügt werden."
     step_preferences_summary: "Hilfe: Einstellungen"
-    step_preferences_text: "Standardsprache und Überfälligkeitsgrenze für neue Ausleihen. Beide lassen sich später in den Systemeinstellungen ändern."
+    step_preferences_text: "Die Standardsprache gilt für Besucher, deren Sprache unbekannt ist, und für einen neuen Titel, wenn weder die Quelle noch das Formular eine angibt. Die Überfälligkeitsgrenze gilt für Ausleihen. Beide lassen sich später in den Systemeinstellungen ändern."
   borrower:
     email_summary: "Hilfe: E-Mail des Entleihers"
     email_text: "Optional. Die E-Mail wird im Klartext gespeichert — bei Aktivierung später für Fälligkeitserinnerungen genutzt."
@@ -1480,7 +1480,7 @@ setup:
   step_2_placeholder: "API-Schlüssel einfügen…"
   step_2_helper_set: "Aktuell konfiguriert."
   step_2_helper_not_set: "Nicht konfiguriert."
-  step_3_language_label: "Standardsprache der Oberfläche"
+  step_3_language_label: "Standardsprache der Oberfläche und neuer Titel"
   step_3_language_fr: "Français"
   step_3_language_en: "English"
   step_3_language_de: "Deutsch"

@@ -109,7 +109,7 @@ help:
     step_providers_summary: "Aide : fournisseurs de métadonnées"
     step_providers_text: "Clés API optionnelles pour les sources externes. Sautez cette étape pour n'utiliser que la BnF (toujours gratuite) et ajoutez les clés plus tard via les paramètres système."
     step_preferences_summary: "Aide : préférences"
-    step_preferences_text: "Langue par défaut et seuil de retard pour les nouveaux prêts. Les deux sont modifiables ensuite dans les paramètres système."
+    step_preferences_text: "La langue par défaut sert aux visiteurs dont la langue est inconnue, et à un nouveau titre quand ni la source ni le formulaire n'en donne une. Le seuil de retard s'applique aux prêts. Les deux sont modifiables ensuite dans les paramètres système."
   borrower:
     email_summary: "Aide : courriel de l'emprunteur"
     email_text: "Optionnel. Le courriel est stocké en texte clair — utilisé pour les rappels d'échéance si vous les activez plus tard."
@@ -1492,7 +1492,7 @@ setup:
   step_2_placeholder: "Coller la clé d'API…"
   step_2_helper_set: "Actuellement configurée."
   step_2_helper_not_set: "Non configurée."
-  step_3_language_label: "Langue par défaut de l'interface"
+  step_3_language_label: "Langue par défaut de l'interface et des nouveaux titres"
   step_3_language_fr: "Français"
   step_3_language_en: "English"
   step_3_language_de: "Deutsch"

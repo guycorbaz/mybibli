@@ -458,9 +458,11 @@ service} n'est pas terminé. L'assistant comporte quatre étapes :
         les fournisseurs à clé sont optionnels — vous pouvez sauter
         cette étape et ajouter les clés plus tard depuis
         \texttt{/admin > System > Metadata Providers}.
-  \item \textbf{Préférences.} Choisissez la langue d'interface par
-        défaut pour les visiteurs anonymes et le seuil de retard de
-        prêt (en jours).
+  \item \textbf{Préférences.} Choisissez la langue par défaut et le
+        seuil de retard de prêt (en jours). La langue par défaut sert aux
+        visiteurs dont la langue est inconnue, et à un nouveau titre quand
+        ni sa source ni le formulaire n'en donne une. La langue dans
+        laquelle vous lisez l'assistant est présélectionnée.
   \item \textbf{Terminé.} Un écran récapitulatif. Après confirmation,
         l'assistant écrit \texttt{settings.setup\_completed\_at} et
         se désactive pour la durée de vie de l'installation.

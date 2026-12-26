@@ -105,7 +105,7 @@ help:
     step_providers_summary: "Aiuto: fornitori di metadati"
     step_providers_text: "Chiavi API opzionali per fornitori esterni di metadati. Salta questo passaggio per usare solo BnF (sempre gratuito) e aggiungere le chiavi più tardi dalle impostazioni di sistema."
     step_preferences_summary: "Aiuto: preferenze"
-    step_preferences_text: "Lingua predefinita e soglia di ritardo per i nuovi prestiti. Entrambe possono essere modificate in seguito dalle impostazioni di sistema."
+    step_preferences_text: "La lingua predefinita vale per i visitatori la cui lingua è sconosciuta e per un nuovo titolo quando né la fonte né il modulo ne indicano una. La soglia di ritardo si applica ai prestiti. Entrambe possono essere modificate in seguito dalle impostazioni di sistema."
   borrower:
     email_summary: "Aiuto: email del lettore"
     email_text: "Facoltativo. L'email è memorizzata in chiaro — usata per promemoria di scadenza se li abiliti in seguito."
@@ -1466,7 +1466,7 @@ setup:
   step_2_placeholder: "Incolla la chiave API…"
   step_2_helper_set: "Attualmente configurata."
   step_2_helper_not_set: "Non configurata."
-  step_3_language_label: "Lingua predefinita dell'interfaccia"
+  step_3_language_label: "Lingua predefinita dell'interfaccia e dei nuovi titoli"
   step_3_language_fr: "Français"
   step_3_language_en: "English"
   step_3_language_de: "Deutsch"

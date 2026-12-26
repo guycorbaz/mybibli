@@ -424,8 +424,11 @@ steps:
         on hand (Google Books, OMDb, TMDb). All keyed providers are
         optional — you can skip this step entirely and add keys later
         from \texttt{/admin > System > Metadata Providers}.
-  \item \textbf{Preferences.} Pick the default UI language for
-        anonymous visitors and the loan overdue threshold (in days).
+  \item \textbf{Preferences.} Pick the default language and the loan
+        overdue threshold (in days). The default language is used for
+        visitors whose own language is unknown, and for a new title when
+        neither its source nor the form gives one. The language you are
+        reading the wizard in is pre-selected.
   \item \textbf{Done.} A summary screen. After confirming, the wizard
         writes \texttt{settings.setup\_completed\_at} and disables
         itself for the lifetime of the installation.

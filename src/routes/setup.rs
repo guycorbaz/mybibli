@@ -556,17 +556,35 @@ async fn step2_values(state: &AppState) -> Result<StepFormValues, AppError> {
     Ok(values)
 }
 
+/// Version of a `settings` row nobody has saved since the migration seeded it.
+const SEEDED_SETTING_VERSION: i32 = 1;
+
+/// The language Step 3 pre-selects (#815): the stored one once somebody saved
+/// it, the reader's own while the row is still the seeded `fr`. That seed is
+/// nobody's choice, and since #810 it is also the language of new titles.
+fn preselected_language(stored: Option<(String, i32)>, reader: &'static str) -> String {
+    match stored {
+        Some((value, version))
+            if version > SEEDED_SETTING_VERSION
+                && validate_default_language(&value, reader).is_ok() =>
+        {
+            value
+        }
+        _ => reader.to_string(),
+    }
+}
+
 /// Pre-fill Step 3 form values from the current `settings` row contents.
-async fn step3_values(state: &AppState) -> Result<StepFormValues, AppError> {
-    let mut values = StepFormValues::default();
-    if let Some((v, _)) =
-        fetch_setting_value_and_version(&state.pool, KEY_DEFAULT_LANGUAGE).await?
-    {
-        values.language = v;
-    }
-    if values.language.is_empty() {
-        values.language = "fr".to_string();
-    }
+/// `reader` is the locale the wizard is shown in.
+async fn step3_values(
+    state: &AppState,
+    reader: &'static str,
+) -> Result<StepFormValues, AppError> {
+    let stored = fetch_setting_value_and_version(&state.pool, KEY_DEFAULT_LANGUAGE).await?;
+    let mut values = StepFormValues {
+        language: preselected_language(stored, reader),
+        ..Default::default()
+    };
     if let Some((v, _)) =
         fetch_setting_value_and_version(&state.pool, KEY_OVERDUE_THRESHOLD).await?
     {
@@ -686,7 +704,7 @@ pub async fn setup_page(
             render_step_providers(csrf, locale.0, &values)?
         }
         SetupStep::Preferences => {
-            let values = step3_values(&state).await?;
+            let values = step3_values(&state, locale.0).await?;
             render_step_preferences(csrf, locale.0, &values, &FieldErrors::new())?
         }
         SetupStep::Done => {
@@ -1136,6 +1154,19 @@ mod tests {
         let html = render_progress(SetupStep::Admin, "de").unwrap();
         assert!(html.contains("Schritt 1:") && html.contains("(aktuell)"), "{html}");
         assert!(!html.contains("Step 1"), "{html}");
+    }
+
+    /// #815: the seeded value is nobody's choice; a saved one is kept.
+    #[test]
+    fn step_3_preselects_the_readers_language_until_one_was_saved() {
+        let stored = |value: &str, version| Some((value.to_string(), version));
+        for reader in ["fr", "en", "de", "it"] {
+            assert_eq!(preselected_language(stored("fr", 1), reader), reader);
+            assert_eq!(preselected_language(None, reader), reader);
+            assert_eq!(preselected_language(stored("fr", 2), reader), "fr");
+            assert_eq!(preselected_language(stored("it", 2), reader), "it");
+            assert_eq!(preselected_language(stored("", 2), reader), reader);
+        }
     }
 
     #[test]

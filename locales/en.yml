@@ -108,7 +108,7 @@ help:
     step_providers_summary: "Help: metadata providers"
     step_providers_text: "Optional API keys for external metadata sources. Skip this step to use only BnF (always free) and add keys later via system settings."
     step_preferences_summary: "Help: preferences"
-    step_preferences_text: "Default language and overdue threshold for new loans. Both can be changed later in system settings."
+    step_preferences_text: "The default language is used for visitors whose own language is unknown, and for a new title when neither the source nor the form gives one. The overdue threshold applies to loans. Both can be changed later in system settings."
   borrower:
     email_summary: "Help: borrower email"
     email_text: "Optional. Email is stored as plain text — used for due-date reminders if you enable them later."
@@ -1496,7 +1496,7 @@ setup:
   step_2_placeholder: "Paste API key…"
   step_2_helper_set: "Currently configured."
   step_2_helper_not_set: "Not configured."
-  step_3_language_label: "Default UI language"
+  step_3_language_label: "Default language of the interface and of new titles"
   step_3_language_fr: "Français"
   step_3_language_en: "English"
   step_3_language_de: "Deutsch"

@@ -621,3 +621,65 @@ async fn force_set_active_false_lets_routes_through(pool: DbPool) {
         "with gate inactive, GET / should not be redirected to /setup"
     );
 }
+
+/// The `value` of the checked language radio on the Step 3 page read with
+/// this `Accept-Language`.
+async fn checked_language(router: &axum::Router, accept_language: &str) -> String {
+    let res = router
+        .clone()
+        .oneshot(
+            Request::get("/setup")
+                .header("accept-language", accept_language)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(res.into_body(), usize::MAX).await.unwrap();
+    let html = String::from_utf8(body.to_vec()).unwrap();
+    let checked: Vec<&str> = html
+        .split("<input")
+        .filter_map(|input| input.split('>').next())
+        .filter(|tag| tag.contains("name=\"default_language\"") && tag.contains("checked"))
+        .collect();
+    assert_eq!(checked.len(), 1, "exactly one language is pre-selected: {checked:?}");
+    checked[0]
+        .split("value=\"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .unwrap()
+        .to_string()
+}
+
+/// #815 — Step 3 pre-selects the reader's language while `default_language`
+/// is the seeded `fr`, and a language somebody saved from then on.
+#[sqlx::test(migrations = "./migrations")]
+async fn step_3_preselects_the_readers_language(pool: DbPool) {
+    // The seeded admin stands for Step 1, the marker for Step 2.
+    sqlx::query(
+        "INSERT INTO settings (setting_key, setting_value) VALUES ('setup_step_2_done', '1') \
+         ON DUPLICATE KEY UPDATE setting_value = '1'",
+    )
+        .execute(&pool)
+        .await
+        .unwrap();
+    let router = app(state_with_pool(pool.clone()).with_setup_gate(WIZARD_ACTIVE));
+
+    for reader in ["de", "en", "it", "fr"] {
+        assert_eq!(checked_language(&router, reader).await, reader);
+    }
+
+    sqlx::query(
+        "UPDATE settings SET setting_value = 'it', version = version + 1 \
+         WHERE setting_key = 'default_language'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        checked_language(&router, "de").await,
+        "it",
+        "a saved language is not replaced by the reader's"
+    );
+}

@@ -91,9 +91,10 @@ test.describe("Story 8-8 — First-launch setup wizard", () => {
     await expect(page.locator("h1")).toContainText(/Step 2/i);
     await page.click('button[type="submit"][name="_back"][value="0"]');
 
-    // Step 3 — preferences. Pick EN, threshold 21.
+    // Step 3 — preferences. #815: the reader's language (EN, from the `lang`
+    // cookie) is pre-selected, not the seeded French; it is kept as is.
     await expect(page.locator("h1")).toContainText(/Step 3/i);
-    await page.check('input[name="default_language"][value="en"]');
+    await expect(page.locator('input[name="default_language"][value="en"]')).toBeChecked();
     await page.fill('input[name="overdue_threshold_days"]', "21");
     await page.click('button[type="submit"][name="_back"][value="0"]');
 
@@ -101,6 +102,7 @@ test.describe("Story 8-8 — First-launch setup wizard", () => {
     await expect(page.locator("h1")).toContainText(/Step 4/i);
     await expect(page.locator("dl")).toContainText("wizard_admin");
     await expect(page.locator("dl")).toContainText("21");
+    await expect(page.locator("dl")).toContainText("English");
 
     // Complete setup → redirect to /catalog.
     await page.click('button[type="submit"][name="_back"][value="0"]');
