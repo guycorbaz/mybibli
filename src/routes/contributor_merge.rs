@@ -378,7 +378,7 @@ mod tests {
             duplicate: contributor(2, "Seron,", Some("Belgian author")),
             kept_titles: 4,
             duplicate_titles: 1,
-            remembered: if same_name { (None, None) } else { (Some("Seron".into()), Some("Pierre Seron".into())) },
+            remembered: if same_name { (None, None) } else { (Some("Seron".into()), Some("Pierre <Seron>".into())) },
         }
     }
 
