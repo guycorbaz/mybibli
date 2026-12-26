@@ -42,7 +42,7 @@ pub fn resolve_locale(
     if let Some(loc) = parse_accept_language(accept_language.unwrap_or("")) {
         return loc;
     }
-    // Caller guarantees `default` is `"fr"` or `"en"`; normalize_exact is a
+    // Caller guarantees `default` is a supported locale; normalize_exact is a
     // belt-and-suspenders check. Fallback to `"fr"` keeps the type signature
     // total even if a caller passes garbage.
     normalize_exact(Some(default)).unwrap_or("fr")
@@ -68,7 +68,7 @@ fn normalize_exact(v: Option<&str>) -> Option<&'static str> {
 }
 
 /// Parse an HTTP `Accept-Language` value and return the highest-ranked
-/// recognized locale (`"fr"` / `"en"`).
+/// recognized locale (one of `SUPPORTED_LOCALES`).
 ///
 /// Rules:
 /// - Entries are `;`-separated tag/q pairs, e.g. `fr-CA;q=0.9, en;q=0.8`.
@@ -143,13 +143,7 @@ fn tag_to_locale(tag: &str) -> Option<&'static str> {
         .split(['-', '_'])
         .next()
         .unwrap_or("");
-    match primary {
-        "fr" => Some("fr"),
-        "en" => Some("en"),
-        "de" => Some("de"),
-        "it" => Some("it"),
-        _ => None,
-    }
+    supported_locale(primary)
 }
 
 #[cfg(test)]
