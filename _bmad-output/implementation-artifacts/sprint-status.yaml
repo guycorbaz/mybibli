@@ -1,5 +1,5 @@
 # generated: 2026-03-29
-# last_updated: 2026-12-26 (hotfixes 811, 812, 815, 816, setup-access done; v1.31.2 release, Rule #19)
+# last_updated: 2026-12-26 (epic 23 planned: 13 stories, v1.32.0)
 # project: mybibli
 # project_key: NOKEY
 # tracking_system: file-system
@@ -446,3 +446,24 @@ development_status:
   22-10-epic-22-smoke-test: done
   22-11-epic-22-documentation: done
   epic-22-retrospective: done
+
+  # ─── Epic 23: A tidy catalogue, in your language ──────────────────────────────────────────
+  # Planned 2026-12-26 with the project lead. No new requirement. Release: v1.32.0, after the retrospective.
+  # Issues: #591, #589, #818, #800, #819, #796, #802, #805.
+  # Sequencing: 23-1 -> 23-2 -> 23-3; then 23-4 -> 23-5 -> 23-6 and 23-7 -> 23-8 -> 23-9; 23-10 after 23-2;
+  #   23-11 after both lines; then 23-12 (epic smoke, Rule #7) -> 23-13 -> retrospective -> release.
+  epic-23: backlog
+  23-1-clean-author-names-from-sources: backlog
+  23-2-every-text-in-the-readers-language: backlog
+  23-3-starting-data-in-the-chosen-language: backlog
+  23-4-merge-two-contributors: backlog
+  23-5-merge-two-titles-comparison: backlog
+  23-6-merge-two-titles: backlog
+  23-7-agent-proposes-more-fields: backlog
+  23-8-agent-clears-a-field: backlog
+  23-9-agent-corrects-contributors: backlog
+  23-10-no-error-without-a-word: backlog
+  23-11-agent-proposes-merges: backlog
+  23-12-epic-23-smoke-test: backlog
+  23-13-epic-23-documentation: backlog
+  epic-23-retrospective: optional
