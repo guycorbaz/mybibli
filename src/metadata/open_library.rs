@@ -3,7 +3,7 @@ use futures::stream::StreamExt;
 
 use crate::models::media_type::MediaType;
 
-use super::language::normalize_language;
+use super::language::language_code;
 use super::provider::{MetadataError, MetadataProvider, MetadataResult};
 
 /// Cap on how many author keys a single book lookup will resolve.
@@ -97,9 +97,7 @@ impl OpenLibraryProvider {
     }
 
     /// The edition's first language (#810): `languages: [{"key":
-    /// "/languages/eng"}]`, many records having none. Positive shape: three
-    /// lowercase letters, except the codes that name no language
-    /// (undetermined, several, no linguistic content).
+    /// "/languages/eng"}]`, many records having none.
     fn language_of(json: &serde_json::Value) -> Option<String> {
         let code = json
             .get("languages")?
@@ -108,8 +106,7 @@ impl OpenLibraryProvider {
             .get("key")?
             .as_str()?
             .strip_prefix("/languages/")?;
-        let is_code = code.len() == 3 && code.bytes().all(|b| b.is_ascii_lowercase());
-        (is_code && !matches!(code, "und" | "mul" | "zxx")).then(|| normalize_language(code))
+        language_code(code)
     }
 
     /// Parse Open Library book JSON response into MetadataResult.
@@ -341,7 +338,7 @@ mod tests {
         };
         assert_eq!(language(serde_json::json!([{ "key": "/languages/eng" }])).as_deref(), Some("en"));
         assert_eq!(language(serde_json::json!([{ "key": "/languages/fre" }])).as_deref(), Some("fr"));
-        assert_eq!(language(serde_json::json!([{ "key": "/languages/dut" }])).as_deref(), Some("dut"));
+        assert_eq!(language(serde_json::json!([{ "key": "/languages/dut" }])).as_deref(), Some("nl"));
         for none in [
             serde_json::json!([]),
             serde_json::json!(null),

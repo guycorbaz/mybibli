@@ -163,7 +163,7 @@ fn map_sort_to_column(sort: &str) -> &str {
 
 /// #810 — titles saved as French with nothing to confirm it: until v1.31.1
 /// `fr` was written whenever the source named no language. The language was
-/// never set by hand, the recorded source is one that answered no language
+/// never set by hand, the recorded source is one that gave no language then
 /// (or none is recorded), and the ISBN is not from the French-language area
 /// (978-2, 979-10). A list to check by hand: nothing is rewritten from it.
 const FRENCH_TO_CHECK_SQL: &str = "(t.language = 'fr' \

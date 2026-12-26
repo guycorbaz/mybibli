@@ -428,6 +428,14 @@ class MockMetadataHandler(http.server.BaseHTTPRequestHandler):
                 "label-info": [{"label": {"name": "Parlophone"}}]
             }]})
             self.send_response(200)
+        elif upc.startswith("50123456780"):
+            # #817 — a release naming its language (media-type-scanning.spec.ts).
+            body = json.dumps({"releases": [{
+                "id": "b5748ac0-test-mock-abcd-ef1234567817",
+                "title": "Album In German",
+                "text-representation": {"language": "deu", "script": "Latn"}
+            }]})
+            self.send_response(200)
         else:
             body = json.dumps({"releases": []})
             self.send_response(200)
@@ -587,7 +595,8 @@ class MockMetadataHandler(http.server.BaseHTTPRequestHandler):
                     "Director": "David Fincher",
                     "Plot": "An insomniac office worker forms an underground fight club.",
                     "Poster": "https://example.com/fightclub.jpg",
-                    "Runtime": "139 min", "Response": "True"
+                    "Runtime": "139 min", "Language": "English, German",
+                    "Response": "True"
                 })
             else:
                 body = json.dumps({"Response": "False", "Error": "Movie not found!"})
@@ -622,6 +631,16 @@ class MockMetadataHandler(http.server.BaseHTTPRequestHandler):
                 "release_date": "1999-10-15",
                 "poster_path": "/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg",
                 "original_language": "en"
+            }], "total_results": 1})
+        elif query.startswith("50123456781"):
+            # #820 — titled in the language asked for; unknown to OMDb.
+            french = params.get("language", [""])[0] == "fr"
+            body = json.dumps({"results": [{
+                "id": 820,
+                "title": "Film En Version Originale" if french else "Film Asked In English",
+                "overview": "Un film." if french else "A film.",
+                "release_date": "2001-01-01",
+                "original_language": "es"
             }], "total_results": 1})
         else:
             body = json.dumps({"results": [], "total_results": 0})

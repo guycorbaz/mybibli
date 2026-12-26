@@ -1,8 +1,17 @@
 import { test, expect } from "@playwright/test";
 import { loginAs } from "../../helpers/auth";
+import { titleIdFromSkeleton } from "../../helpers/catalog";
+import { expectHtmxProcessed } from "../../helpers/htmx";
 import { specIsbn } from "../../helpers/isbn";
+import { vcodeSlot } from "../../helpers/vcode";
 
 const ISBN_FOR_BOOK_DETECT = specIsbn("MT", 1);
+
+/** `body` (12 digits) with its EAN-13 check digit. */
+function ean13(body: string): string {
+  const sum = [...body].reduce((acc, c, i) => acc + Number(c) * (i % 2 === 0 ? 1 : 3), 0);
+  return `${body}${(10 - (sum % 10)) % 10}`;
+}
 
 test.describe("Media Type Scanning Journey", () => {
   test.beforeEach(async ({ page }) => {
@@ -38,6 +47,34 @@ test.describe("Media Type Scanning Journey", () => {
     const feedback = page.locator(".feedback-skeleton");
     await expect(feedback).toBeVisible({ timeout: 5000 });
   });
+
+  // #817, #812, #820 — the source's language was not read, so every CD and
+  // film took the default one; TMDb was not asked in the instance's language.
+  // The mock answers these barcodes by prefix (MusicBrainz: "deu"; TMDb: "es",
+  // titled in French when asked in French, the test instance's default).
+  for (const { type, prefix, title, language } of [
+    { type: "CD", prefix: "50123456780", title: "Album In German", language: "de" },
+    { type: "DVD", prefix: "50123456781", title: "Film En Version Originale", language: "es" },
+  ]) {
+    test(`a scanned ${type} takes the language its source names`, async ({ page }) => {
+      const barcode = ean13(`${prefix}${vcodeSlot() % 10}`);
+      await page.goto("/catalog");
+      const scanField = page.locator("[data-mybibli-scan-field]");
+      await scanField.fill(barcode);
+      await scanField.press("Enter");
+      const button = page.getByRole("radio", { name: new RegExp(`\\b${type}\\b`) });
+      await expect(button).toBeVisible({ timeout: 10000 });
+      await button.click();
+      const id = await titleIdFromSkeleton(page);
+      await expect(async () => {
+        await page.goto(`/title/${id}`);
+        await expect(page.locator("h1").filter({ hasText: title })).toHaveCount(1);
+      }).toPass({ timeout: 30000 });
+      await page.getByRole("button", { name: /Edit metadata|Modifier les métadonnées/i }).click();
+      await expectHtmxProcessed(page.locator("#title-edit-form"));
+      await expect(page.locator("#edit-language")).toHaveValue(language);
+    });
+  }
 
   test("UPC scan → select DVD → OMDb metadata loads", async ({ page }) => {
     const scanField = page.locator("[data-mybibli-scan-field]");

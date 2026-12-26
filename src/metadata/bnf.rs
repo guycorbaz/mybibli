@@ -79,7 +79,8 @@ impl BnfProvider {
             subtitle: Self::extract_subfield(xml, "200", "e"),
             publisher: Self::extract_subfield(xml, "210", "c"),
             publication_date: Self::extract_subfield(xml, "210", "d"),
-            language: Self::extract_subfield(xml, "101", "a"),
+            language: Self::extract_subfield(xml, "101", "a")
+                .and_then(|code| super::language::language_code(&code)),
             description: Self::extract_subfield(xml, "330", "a"),
             dewey_code: Self::extract_subfield(xml, "676", "a"),
             // #389 Palier 1 — UNIMARC pragmatic-subset zones. Note 200$f is
@@ -222,7 +223,7 @@ mod tests {
         assert_eq!(meta.subtitle.as_deref(), Some("roman"));
         assert_eq!(meta.publisher.as_deref(), Some("Gallimard"));
         assert_eq!(meta.publication_date.as_deref(), Some("1947"));
-        assert_eq!(meta.language.as_deref(), Some("fre"));
+        assert_eq!(meta.language.as_deref(), Some("fr"), "#812: the MARC code `fre`");
         assert_eq!(meta.authors.len(), 1);
         assert_eq!(meta.authors[0], "Boris Vian");
         assert_eq!(

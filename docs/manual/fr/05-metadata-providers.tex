@@ -294,6 +294,14 @@ de chapitre.
   \item Collez la clé dans mybibli.
 \end{enumerate}
 
+mybibli demande à TMDb les titres et les résumés des films dans la
+langue par défaut de l'instance (\emph{Admin → Système}). Quand un film
+n'a pas de résumé dans cette langue, son résumé anglais est repris ; de
+même son titre anglais, quand le seul autre est dans une écriture non
+latine. OMDb, qui répond en anglais, est interrogé en premier : TMDb sert
+pour les films qu'OMDb ne trouve pas, ou pour tous quand seule la clé TMDb
+est renseignée.
+
 \section{Où vivent les clés}
 
 Les clés transitent par deux couches :
