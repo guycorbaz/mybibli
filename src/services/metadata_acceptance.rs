@@ -752,6 +752,31 @@ mod tests {
         );
     }
 
+    /// Story 23-8 — only `"proposed": null` with `"clear": true`, on a
+    /// clearable field, empties a field.
+    #[test]
+    fn only_an_explicit_clear_empties_a_field() {
+        let item = |field: &str, extra: Value| {
+            let mut v = json!({"line": "field", "field": field, "current": "x"});
+            v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            vec![row(1, 7, v)]
+        };
+        for (field, extra) in [
+            ("subtitle", json!({"proposed": null})),
+            ("subtitle", json!({"proposed": null, "clear": false})),
+            ("subtitle", json!({"proposed": null, "clear": "true"})),
+            ("subtitle", json!({"proposed": "y", "clear": true})),
+            ("title", json!({"proposed": null, "clear": true})),
+            ("isbn", json!({"proposed": null, "clear": true})),
+            ("contributors", json!({"proposed": null, "clear": true})),
+        ] {
+            assert!(parse_items(&item(field, extra.clone())).is_err(), "{field} {extra}");
+        }
+        let good = item("subtitle", json!({"proposed": null, "clear": true}));
+        let valid = revalidate(&parse_items(&good).unwrap(), 2026).unwrap();
+        assert_eq!((valid.clear, valid.subtitle), (vec!["subtitle"], None));
+    }
+
     #[test]
     fn refuses_bad_shapes() {
         let ok = json!({"line":"field","field":"subtitle","current":null,"proposed":"x"});

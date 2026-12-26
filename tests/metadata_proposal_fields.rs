@@ -335,6 +335,9 @@ async fn emptied_fields_are_shown_written_and_stay_empty(pool: DbPool) {
     assert_eq!(page.matches("data-clears>").count(), 4, "{page}");
     assert!(page.contains("Dewey : sera vidé") || page.contains("Dewey : « sera vidé »"), "{page}");
 
+    let path = format!("/proposals/{id}/accept-modal?version={}", version_of(&pool, id).await);
+    let modal = crate::common::web::body_string(f.lib.send(&f.agent.app, "GET", &path, "", true).await).await;
+    assert!(modal.contains("Sous-titre (sera vidé)") && !modal.contains("Éditeur (sera"), "{modal}");
     let (status, body) = accept(&f, &pool, id).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let after = stored(&pool, title).await;

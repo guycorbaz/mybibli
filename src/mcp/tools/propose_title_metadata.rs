@@ -77,8 +77,8 @@ impl McpTool for ProposeTitleMetadata {
          deleted, or its `version` no longer matches (read it again); every proposed value \
          is already the title's; `fields` and `clear` are both empty. Refused field by field, every bad field \
          named at once and nothing filed, when: a field is not one of the twelve above; a value \
-         is not of the expected type, or empty; a field named in `clear` cannot be emptied, is already empty, or is also in \
-         `fields`; `title` or `subtitle` exceeds 500 characters, `publisher` 255, `description` \
+         is not of the expected type, or empty; a field named in `clear` cannot be emptied or is also in `fields` (one already empty is \
+         refused too, once the rest is valid); `title` or `subtitle` exceeds 500 characters, `publisher` 255, `description` \
          10000, `dewey_code` 32; a single-line value contains a control character (line \
          breaks and tabs are allowed in `description` only); `dewey_code` is not made of \
          digits, '.' and '/' with at least one digit; `publication_year` is before 1000 or after next year; \

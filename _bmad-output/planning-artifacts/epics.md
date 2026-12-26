@@ -4856,7 +4856,7 @@ So that I only check and confirm.
 
 **Given** the user manual (English and French)
 **Then** a section describes merging: who, what moves, what is refused, that it is final, and **the recommended backup before merging** (D1), with the way to make one
-**And** the assistant chapter lists the new proposals; the installation chapter describes the starting data and drops `APP_LANGUAGE`
+**And** the assistant chapter lists the new proposals (its sentence saying that a proposal never empties a value and only adds contributors is now false, and `docs/route-role-matrix.md` too); the installation chapter describes the starting data and drops `APP_LANGUAGE`
 **And** `CLAUDE.md`, the threat model and the PDFs are updated; the release documents (Rule #19) come with the release
 
 #### Story 23.14: Security fixes before v1.32.0

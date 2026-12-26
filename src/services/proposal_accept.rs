@@ -81,7 +81,14 @@ pub fn modal_sentences(detail: &ReviewDetail, loc: &str) -> Vec<String> {
             .lines
             .iter()
             .filter(|l| l.line == "field")
-            .map(|l| l.field_label.clone())
+            .map(|l| {
+                // Story 23-8 — a loss is said before the confirmation.
+                if l.clears {
+                    format!("{} ({})", l.field_label, t!("proposals.will_clear", locale = loc))
+                } else {
+                    l.field_label.clone()
+                }
+            })
             .collect();
         if !fields.is_empty() {
             out.push(
