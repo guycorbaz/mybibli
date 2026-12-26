@@ -375,10 +375,11 @@ pub struct AppSettings {
     pub auto_purge_interval_seconds: u64,
     // === Story 8-5 — admin-editable system settings ===
     /// Last-resort fallback in the locale-resolution chain (story 7-3).
-    /// Set by the admin via `/admin?tab=system`. Constrained to `"fr"` or
-    /// `"en"`; an invalid value in the DB row warn-logs and falls back to
-    /// the Default impl ("fr"). Affects only fresh anonymous visitors with
-    /// no `lang=` cookie and no Accept-Language match.
+    /// Set by the admin via `/admin?tab=system`. Constrained to a supported
+    /// locale; an invalid value in the DB row warn-logs and falls back to
+    /// the Default impl ("fr"). Affects fresh anonymous visitors with no
+    /// `lang=` cookie and no Accept-Language match, and the language of new
+    /// titles when neither the source nor the form names one (#810).
     pub default_language: String,
     /// Plaintext API key for Google Books metadata provider. Empty string
     /// = "not configured" — the provider's fetch returns the no-result

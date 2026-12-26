@@ -676,7 +676,7 @@ test.describe("Story 8-5 — Admin System Settings", () => {
     page,
   }) => {
     await loginAs(page, "admin");
-    const name = uniqueSlug("SY-French-to-check");
+    const name = `Langue SY ${Date.now()}`;
     await page.goto("/catalog");
     await page.locator("#new-title-btn").click();
     const form = page.locator("#title-form-container form");
@@ -704,6 +704,8 @@ test.describe("Story 8-5 — Admin System Settings", () => {
     await page.locator("#edit-title-submit").click();
     await expect(page.locator("#title-edit-form")).toHaveCount(0, { timeout: 10000 });
 
+    await page.goto(`/?q=${encodeURIComponent(name)}`);
+    await expect(row, "still found without the filter").toBeVisible();
     await page.goto(`/?q=${encodeURIComponent(name)}&filter=french_to_check`);
     await expect(
       page.getByRole("status", { name: /French to check|Français à vérifier/i }),

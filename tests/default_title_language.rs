@@ -1,7 +1,12 @@
 //! #810 — a title whose source or form names no language takes the instance
 //! default language, never a constant.
 
+use crate::common::state::state_with_pool;
+use crate::common::web::{Browser, body_string, seed_librarian};
+
+use axum::http::StatusCode;
 use mybibli::models::media_type::{CodeType, MediaType};
+use mybibli::routes::build_router;
 use mybibli::services::search::{SearchOutcome, SearchService};
 use mybibli::services::title::TitleService;
 use sqlx::MySqlPool;
@@ -61,6 +66,54 @@ async fn a_blank_form_language_takes_the_default_one(pool: MySqlPool) {
     assert_eq!(TitleService::language_or_default(&pool, " en ").await.expect("read"), "en");
 }
 
+/// Both forms, blank: the manual creation and the edit.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_form_saved_without_a_language_stores_the_default_one(pool: MySqlPool) {
+    set_default_language(&pool, "it").await;
+    seed_librarian(&pool, "forms810").await;
+    let router = build_router(state_with_pool(pool.clone()));
+    let b = Browser::login(&router, "forms810").await;
+    let genre: i64 = sqlx::query_scalar("SELECT CAST(MIN(id) AS SIGNED) FROM genres")
+        .fetch_one(&pool)
+        .await
+        .expect("a seeded genre");
+
+    let (status, body) = b
+        .post_form(
+            &router,
+            "/catalog/title",
+            &format!("title=Blank810&media_type=book&genre_id={genre}&language="),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (id, version): (u64, i32) =
+        sqlx::query_as("SELECT id, version FROM titles WHERE title = 'Blank810'")
+            .fetch_one(&pool)
+            .await
+            .expect("created");
+    assert_eq!(stored_language(&pool, id).await, "it");
+
+    set_default_language(&pool, "de").await;
+    let (status, body) = b
+        .post_form(
+            &router,
+            &format!("/title/{id}"),
+            &format!("title=Blank810&genre_id={genre}&version={version}&language="),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(stored_language(&pool, id).await, "de");
+}
+
+/// Title, language, source, ISBN, hand-edited fields.
+type SeedRow = (
+    &'static str,
+    &'static str,
+    Option<&'static str>,
+    Option<&'static str>,
+    Option<&'static str>,
+);
+
 /// The "French to check" list: each row differs from a suspect by one fact.
 #[sqlx::test(migrations = "./migrations")]
 async fn french_to_check_lists_only_unconfirmed_french(pool: MySqlPool) {
@@ -69,7 +122,13 @@ async fn french_to_check_lists_only_unconfirmed_french(pool: MySqlPool) {
         .await
         .map(|id: i64| id as u64)
         .expect("a seeded genre");
-    let rows: [(&str, &str, Option<&str>, Option<&str>, Option<&str>); 11] = [
+    let rows: [SeedRow; 17] = [
+        ("suspect comic vine", "fr", Some("comic_vine"), None, None),
+        ("suspect omdb", "fr", Some("omdb"), None, None),
+        ("suspect musicbrainz", "fr", Some("musicbrainz"), None, None),
+        ("suspect bdgest", "fr", Some("bdgest"), None, None),
+        ("suspect empty source", "fr", Some(""), None, None),
+        ("tmdb", "fr", Some("tmdb"), None, None),
         ("suspect open library", "fr", Some("open_library"), Some("9780134685991"), None),
         ("suspect no source", "fr", None, None, None),
         ("suspect other field edited", "fr", Some("open_library"), None, Some(r#"["title"]"#)),
@@ -112,7 +171,34 @@ async fn french_to_check_lists_only_unconfirmed_french(pool: MySqlPool) {
     titles.sort_unstable();
     assert_eq!(
         titles,
-        ["suspect no source", "suspect open library", "suspect other field edited"]
+        [
+            "suspect bdgest",
+            "suspect comic vine",
+            "suspect empty source",
+            "suspect musicbrainz",
+            "suspect no source",
+            "suspect omdb",
+            "suspect open library",
+            "suspect other field edited",
+        ]
     );
-    assert_eq!(found.total_items, 3);
+    assert_eq!(found.total_items, 8);
+
+    // Librarian and above only. The HTMX answer is the result list alone
+    // (the full page also shows the recent additions).
+    let router = build_router(state_with_pool(pool.clone()));
+    let path = "/?filter=french_to_check";
+    seed_librarian(&pool, "french810").await;
+    let librarian = Browser::login(&router, "french810").await;
+    let html = body_string(librarian.send(&router, "GET", path, "", true).await).await;
+    assert!(html.contains("suspect open library"), "{html}");
+    assert!(!html.contains("set by hand"), "{html}");
+    // For an anonymous visitor the value is no filter at all.
+    let visitor = Browser::anonymous(&router).await;
+    let html = body_string(visitor.send(&router, "GET", path, "", true).await).await;
+    assert_eq!(
+        html.contains("suspect open library"),
+        html.contains("set by hand"),
+        "not narrowed: {html}"
+    );
 }
