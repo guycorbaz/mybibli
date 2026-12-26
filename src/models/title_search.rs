@@ -9,7 +9,7 @@ use crate::error::AppError;
 use crate::models::title::TitleModel;
 use crate::models::{DEFAULT_PAGE_SIZE, PaginatedList, title_search_terms};
 
-/// The main contributor of title `t`: an "Auteur" first, else the
+/// The main contributor of title `t`: a primary role (`is_primary`) first, else the
 /// oldest live junction row (live contributor and role). Same choice as
 /// the other title lists.
 const PRIMARY_CONTRIBUTOR_SUBQUERY: &str = "(SELECT c.name FROM title_contributors tc \
@@ -380,7 +380,7 @@ impl TitleModel {
     /// date the table shows.
     ///
     /// Single SQL round-trip — mirrors the projection used by `active_search`
-    /// (genre name, primary contributor subquery with "Auteur" preference,
+    /// (genre name, primary contributor subquery with the primary role (`is_primary`) first,
     /// volume count subquery) but drops the FULLTEXT/LIKE/filter/sort layers
     /// in favor of a fixed `ORDER BY t.created_at DESC LIMIT ?`. Role-agnostic;
     /// the same query is issued for Anonymous, Librarian, and Admin requests.

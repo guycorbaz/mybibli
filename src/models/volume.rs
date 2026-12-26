@@ -484,8 +484,8 @@ impl VolumeModel {
     /// `deleted_at IS NULL` clauses.
     ///
     /// The primary-contributor subquery mirrors `title.rs::list_recent_active`
-    /// (story 9-2): "Auteur" role wins; fallback to other roles in
-    /// insertion order if no Auteur is registered.
+    /// (story 9-2): the primary role (`is_primary`) wins; fallback to other roles in
+    /// insertion order without one.
     pub async fn list_unshelved(
         pool: &DbPool,
         limit: u32,

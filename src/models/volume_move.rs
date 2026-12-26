@@ -30,7 +30,7 @@ pub struct LockedVolume {
 }
 
 /// The columns of a [`MoveCandidate`] from the live title aliased `t`.
-/// The primary contributor follows the title lists' rule (an "Auteur"
+/// The primary contributor follows the title lists' rule (a primary role (`is_primary`)
 /// first, else the oldest live credit).
 const CANDIDATE_COLUMNS: &str = "t.id, t.title, t.isbn, \
     (SELECT c.name FROM title_contributors tc \

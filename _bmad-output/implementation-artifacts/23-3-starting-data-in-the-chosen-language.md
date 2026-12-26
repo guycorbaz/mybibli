@@ -26,7 +26,7 @@ No new lock. Each rename is the administration's own versioned `rename`.
 |---|---|
 | An administrator renames or deletes the row | Version refused, the row is left alone, the others are named |
 | A scan creates the first title | The genre is held by id: the title shows the new name |
-| Two completions | Versions refuse a second rename; both answers succeed, one date is kept |
+| Two completions | Versions refuse a second rename; both answers succeed, the last date written is kept |
 | A crash before the completion date is written | The next completion finishes the rest |
 
 ## Senior Developer Review (AI)
@@ -37,3 +37,7 @@ No new lock. Each rename is the administration's own versioned `rename`.
 - [Medium] A row changed meanwhile stopped the naming of all the others (`VersionMismatch`) → each row on its own, logged. Two completions could answer 409 → the date's version is read after the naming, a lost race succeeds.
 - [Low] Tests: French and Italian, a location in use, a failing rename, two completions, the author first in German. AC4 reworded.
 - For 23.13: the manual's configuration chapter says the starting genres are in French.
+
+### Pass 2 — 2026-12-26
+
+No High, no Medium. Two Lows, wording only (the date kept by two completions; comments naming the role "Auteur"), fixed.
