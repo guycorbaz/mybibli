@@ -187,8 +187,13 @@ pub async fn copy_cover(covers_dir: &Path, from: u64, to: u64) -> Result<String,
         Err(e) if e.kind() == ErrorKind::NotFound => return Err(StagingError::Missing),
         Err(e) => return Err(StagingError::Io(e)),
     };
-    write_aside(&bytes, covers_dir, &covers_dir.join(format!("{to}.jpg"))).await?;
-    Ok(format!("/covers/{to}.jpg"))
+    write_cover(covers_dir, to, &bytes).await
+}
+
+/// Write a cover already encoded as the one of title `id`; its public path.
+pub async fn write_cover(covers_dir: &Path, id: u64, jpeg: &[u8]) -> Result<String, StagingError> {
+    write_aside(jpeg, covers_dir, &covers_dir.join(format!("{id}.jpg"))).await?;
+    Ok(format!("/covers/{id}.jpg"))
 }
 
 /// Written aside, synced, then renamed: a failed write leaves the cover in

@@ -119,6 +119,16 @@ impl TitleMergeModel {
         .await?)
     }
 
+    /// Every credit row of two titles, removed ones included, read before the
+    /// merge's locks; each is then locked by primary key.
+    pub async fn credit_ids(pool: &DbPool, a: u64, b: u64) -> Result<Vec<u64>, AppError> {
+        Ok(sqlx::query_scalar("SELECT id FROM title_contributors WHERE title_id IN (?, ?) ORDER BY id")
+            .bind(a)
+            .bind(b)
+            .fetch_all(pool)
+            .await?)
+    }
+
     /// Credit a contributor on a title, bringing back a removed credit.
     pub async fn add_credit_in(
         conn: &mut MySqlConnection,

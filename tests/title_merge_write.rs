@@ -508,6 +508,60 @@ async fn a_merge_does_not_lock_another_title(pool: DbPool) {
     other.rollback().await.unwrap();
 }
 
+/// Rule #22 — while a merge runs, another title takes a credit at once.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_merge_does_not_lock_the_credits_of_another_title(pool: DbPool) {
+    let (kept, duplicate) = pair(&pool).await;
+    let next = title(&pool, "Next", "book", None, None).await;
+    let (person, role): (u64, u64) = sqlx::query_as("SELECT contributor_id, role_id FROM title_contributors LIMIT 1").fetch_one(&pool).await.unwrap();
+    let held = hold(&pool, "SELECT id FROM labels WHERE name = 'Moving label' FOR UPDATE".into()).await;
+    let shown = request(&pool, kept, duplicate, &[]).await;
+    let (p, who) = (pool.clone(), actor(&pool).await);
+    let mut merging = tokio::spawn(async move { merge(&p, Path::new("/nonexistent"), shown, who).await });
+    waits(&mut merging, "the merge").await;
+    tokio::time::timeout(Duration::from_secs(5), TitleContributorModel::add_to_title(&pool, next, person, role))
+        .await
+        .expect("no wait on the merge")
+        .unwrap();
+    held.commit().await.unwrap();
+    merged(merging.await.unwrap().unwrap());
+}
+
+/// I17 — a cover uploaded while the title is being changed: the change keeps
+/// its marks, and the image shown is the uploaded one.
+#[sqlx::test(migrations = "./migrations")]
+async fn an_uploaded_cover_keeps_the_marks_made_meanwhile(pool: DbPool) {
+    seed_librarian(&pool, "tm_librarian").await;
+    let id = title(&pool, "Cover", "book", None, None).await;
+    let covers = tempfile::tempdir().unwrap();
+    let router = mybibli::routes::build_router(state_with_pool(pool.clone()).with_covers_dir(covers.path()));
+    let librarian = Browser::login(&router, "tm_librarian").await;
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(60, 90).write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let mut body = b"--B\r\nContent-Disposition: form-data; name=\"file\"; filename=\"c.png\"\r\n\r\n".to_vec();
+    body.extend(png.into_inner());
+    body.extend(b"\r\n--B--\r\n");
+    let upload = axum::http::Request::post(format!("/title/{id}/cover"))
+        .header("content-type", "multipart/form-data; boundary=B")
+        .header("cookie", format!("session={}", librarian.cookie))
+        .header("X-CSRF-Token", &librarian.csrf)
+        .body(axum::body::Body::from(body))
+        .unwrap();
+
+    // The merge's own writes: the marks, then its cover file.
+    let mut held = hold(&pool, format!("SELECT id FROM titles WHERE id = {id} FOR UPDATE")).await;
+    let mut uploading = tokio::spawn(tower::ServiceExt::oneshot(router, upload));
+    waits(&mut uploading, "the upload").await;
+    let file = covers.path().join(format!("{id}.jpg"));
+    assert!(!file.exists(), "nothing written before the lock");
+    std::fs::write(&file, b"other").unwrap();
+    sqlx::query("UPDATE titles SET manually_edited_fields = '[\"title\"]' WHERE id = ?").bind(id).execute(&mut *held).await.unwrap();
+    held.commit().await.unwrap();
+    assert_eq!(uploading.await.unwrap().unwrap().status(), StatusCode::SEE_OTHER);
+    assert_eq!(stored(&pool, id).await.parsed_manually_edited_fields(), ["cover_image_url", "title"]);
+    assert_ne!(std::fs::read(&file).unwrap(), b"other");
+}
+
 #[sqlx::test(migrations = "./migrations")]
 async fn an_administrator_confirms_and_merges(pool: DbPool) {
     seed_admin(&pool, "tm_admin").await;

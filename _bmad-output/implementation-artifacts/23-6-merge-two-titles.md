@@ -25,7 +25,7 @@ A deadlock re-runs the whole merge, three attempts at most.
 
 The whole merge runs in a task that a closed tab does not stop, under one write permit: a restore waits for its end, or it never starts.
 
-**After the commit**, in the same task: the cover file is copied when the duplicate's was chosen, and each proposal pending on the duplicate gets the usual staleness check, one transaction each (proposal before title: inside the merge it would be the reverse order). A check that fails is logged: the title is in the Trash, so the acceptance finds the proposal outdated anyway.
+**After the commit**, in the same task: under the kept title's lock, the cover file is copied when the duplicate's was chosen, and each proposal pending on the duplicate gets the usual staleness check, one transaction each (proposal before title: inside the merge it would be the reverse order). A check that fails is logged: the title is in the Trash, so the acceptance finds the proposal outdated anyway.
 
 A chosen value is read from the locked rows. The form carries only field names and sides.
 
@@ -49,9 +49,14 @@ A chosen value is read from the locked rows. The form carries only field names a
 | I14 | A credit removed by hand during the merge | The removal waits, and is not undone |
 | I15 | A volume moved by hand during the merge (volume, then title: the reverse order) | Whoever loses the deadlock runs again; the volume ends under the kept title |
 | I16 | A restore started since the request, or during the merge once the client left | Nothing written; or the restore waits for the merge's end |
+| I17 | A cover uploaded by hand while the merge runs, or before its own cover is copied | The merge's marks stay; the uploaded image is the one shown |
 
 ## Senior Developer Review (AI)
 
 ### Pass 1 — 2026-12-26
 
-No High. Two Medium, fixed: credits and covers changed since the page were not seen (I13); the merge's task took no write permit (I16). Five Low, fixed: credits read without a lock (I14); a volume move could fail on a deadlock (I15); a cover upload could write back marks read before the merge (`title_cover_upload.rs` reads them again under the title's lock; no test of its own: the window is inside one request); the cover mark stayed when the address could not be written; tests added for a loan begun first, real acceptances (I7, I8), an omnibus and the kept ISBN.
+No High. Two Medium, fixed: credits and covers changed since the page were not seen (I13); the merge's task took no write permit (I16). Five Low, fixed: credits read without a lock (I14); a volume move could fail on a deadlock (I15); a cover upload could write back marks read before the merge; the cover mark stayed when the address could not be written; tests added for a loan begun first, real acceptances (I7, I8), an omnibus and the kept ISBN.
+
+### Pass 2 — 2026-12-26
+
+No High, no Medium. Four Low, fixed: a cover is written under the title's lock, by the upload and by the merge (I17, with its test); the credits are locked by primary key, not by range, with a lock-scope test; a failed address write leaves the file as it was.

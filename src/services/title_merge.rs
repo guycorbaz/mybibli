@@ -298,10 +298,15 @@ pub enum MergeOutcome {
 /// The committed part of a merge, with what is left to do.
 struct Committed {
     merged: Merged,
-    /// The cover file to copy from the duplicate.
-    copy_cover: bool,
-    /// Whether the kept cover was already marked as set by hand.
-    cover_was_hand_set: bool,
+    /// Set when the duplicate's cover file is to be copied.
+    copy_cover: Option<CoverBefore>,
+}
+
+/// The kept title's cover before the merge.
+struct CoverBefore {
+    address: Option<String>,
+    /// Already marked as set by hand.
+    hand_set: bool,
 }
 
 enum Attempt {
@@ -353,9 +358,8 @@ async fn merge_and_finish(
         }
     };
     let mut merged = committed.merged;
-    if committed.copy_cover {
-        merged.cover_failed =
-            !install_cover(pool, covers_dir, request, committed.cover_was_hand_set).await;
+    if let Some(before) = &committed.copy_cover {
+        merged.cover_failed = !install_cover(pool, covers_dir, request, before).await;
     }
     outdate_proposals(pool, request.duplicate_id).await;
     Ok(MergeOutcome::Merged(merged))
@@ -370,6 +374,7 @@ async fn merge_once(pool: &DbPool, request: &MergeRequest, actor: &Actor) -> Res
     // Before the transaction: a plain read inside it would fix what the later
     // ones see, before the locks are held.
     let series_ids = TitleMergeModel::series_ids(pool, duplicate_id).await?;
+    let credit_ids = TitleMergeModel::credit_ids(pool, kept_id, duplicate_id).await?;
 
     let mut tx = pool.begin().await?;
     let live_series: BTreeSet<u64> =
@@ -389,8 +394,9 @@ async fn merge_once(pool: &DbPool, request: &MergeRequest, actor: &Actor) -> Res
     }
     // The credits, before the first plain read: neither a removal by hand nor
     // a merge of contributors changes them from here on.
-    TitleContributorModel::lock_credits_in(&mut tx, kept_id.min(duplicate_id)).await?;
-    TitleContributorModel::lock_credits_in(&mut tx, kept_id.max(duplicate_id)).await?;
+    for id in credit_ids {
+        ContributorMergeModel::lock_credit_in(&mut tx, id).await?;
+    }
     let own_credits = TitleMergeModel::credits_in(&mut tx, kept_id).await?;
     let their_credits = TitleMergeModel::credits_in(&mut tx, duplicate_id).await?;
     let people = |rows: &[TitleCreditRow]| -> Credits { rows.iter().map(|c| (c.contributor_id, c.role_id)).collect() };
@@ -499,8 +505,10 @@ async fn merge_once(pool: &DbPool, request: &MergeRequest, actor: &Actor) -> Res
     tracing::info!(kept_id, duplicate_id, volumes, labels, "Titles merged");
     Ok(Attempt::Done(Committed {
         merged: Merged { kept_name, duplicate_name: duplicate.title, cover_failed: false },
-        copy_cover,
-        cover_was_hand_set: kept.parsed_manually_edited_fields().iter().any(|f| f == "cover_image_url"),
+        copy_cover: copy_cover.then(|| CoverBefore {
+            hand_set: kept.parsed_manually_edited_fields().iter().any(|f| f == "cover_image_url"),
+            address: kept.cover_image_url,
+        }),
     }))
 }
 
@@ -546,29 +554,49 @@ fn differing_fields(kept: &TitleModel, duplicate: &TitleModel) -> Result<BTreeSe
         .collect())
 }
 
-/// Copy the duplicate's cover file and record its address; `false` (logged)
-/// when either fails: the kept title then keeps the cover it had.
-async fn install_cover(pool: &DbPool, covers_dir: &Path, request: &MergeRequest, was_hand_set: bool) -> bool {
+/// Give the kept title the duplicate's cover; `false` (logged) when it
+/// fails: the kept title then keeps the cover it had.
+async fn install_cover(pool: &DbPool, covers_dir: &Path, request: &MergeRequest, before: &CoverBefore) -> bool {
     let kept_id = request.kept_id;
-    match cover_staging::copy_cover(covers_dir, request.duplicate_id, kept_id).await {
-        Ok(path) => {
-            let url =
-                crate::services::cover_acceptance::cache_busted(&path, chrono::Utc::now().timestamp());
-            match TitleModel::set_cover_url(pool, kept_id, &url).await {
-                Ok(true) => return true,
-                Ok(false) => tracing::warn!(kept_id, "Merged title gone before its cover was recorded"),
-                Err(e) => tracing::error!(kept_id, error = %e, "Merged cover copied but its address not recorded"),
-            }
-        }
+    match replace_cover(pool, covers_dir, request, before).await {
+        Ok(()) => return true,
         Err(e) => tracing::error!(kept_id, error = %e, "Merged cover not copied"),
     }
     // Without the mark, a download may still bring a cover.
-    if !was_hand_set
+    if !before.hand_set
         && let Err(e) = TitleModel::unmark_manually_edited(pool, kept_id, "cover_image_url").await
     {
         tracing::warn!(kept_id, error = %e, "Hand-set cover mark not removed");
     }
     false
+}
+
+/// The file and its address, under the title's lock like every cover write.
+/// A cover set by hand since the commit is the later decision: it stays.
+async fn replace_cover(
+    pool: &DbPool,
+    covers_dir: &Path,
+    request: &MergeRequest,
+    before: &CoverBefore,
+) -> Result<(), AppError> {
+    let kept_id = request.kept_id;
+    let mut tx = pool.begin().await?;
+    let kept = TitleModel::find_by_id_in(&mut tx, kept_id, true)
+        .await?
+        .ok_or_else(|| AppError::Internal("the merged title is gone".to_string()))?;
+    if kept.cover_image_url != before.address {
+        return Ok(());
+    }
+    let address = crate::services::cover_acceptance::cache_busted(
+        &format!("/covers/{kept_id}.jpg"),
+        chrono::Utc::now().timestamp(),
+    );
+    TitleModel::set_cover_url_in(&mut tx, kept_id, &address).await?;
+    cover_staging::copy_cover(covers_dir, request.duplicate_id, kept_id)
+        .await
+        .map_err(|e| AppError::Internal(e.to_string()))?;
+    tx.commit().await?;
+    Ok(())
 }
 
 /// Mark the proposals pending on the absorbed title outdated (D13), one
