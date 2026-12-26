@@ -140,7 +140,7 @@ mod tests {
     #[test]
     fn every_interface_language_has_its_names() {
         for locale in crate::i18n::SUPPORTED_LOCALES {
-            assert!(LANGUAGES.contains(locale), "{locale} has no starting data");
+            assert!(LANGUAGES.contains(&locale), "{locale} has no starting data");
         }
     }
 
