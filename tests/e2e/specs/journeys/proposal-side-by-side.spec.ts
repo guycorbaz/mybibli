@@ -140,6 +140,73 @@ test.describe("Story 11-20 — side-by-side view for metadata and covers", () =>
     await revokeProposeKey(page, key.label);
   });
 
+  // Story 23-7 (#589).
+  test("media type, genre, language and page count are named, corrected and accepted", async ({
+    page,
+    baseURL,
+  }) => {
+    const key = await newProposeKey(page, "side-class");
+    expect(baseURL, "baseURL must be configured").toBeTruthy();
+    const agent = await playwrightRequest.newContext({ baseURL: baseURL! });
+    try {
+      await page.context().clearCookies();
+      await loginAs(page, "librarian");
+      const titleId = await scanSettledTitle(page, agent, key.plaintext, "SB", 3);
+      const filed = await mcpCallTool(agent, key.plaintext, "propose_title_metadata", {
+        title_id: titleId,
+        fields: { media_type: "bd", language: "dut", page_count: 62 },
+        sources: [SOURCE],
+      });
+      expect(filed.isError, JSON.stringify(filed.content)).toBe(false);
+      const id = filed.structuredContent.proposal_id as number;
+
+      await page.goto(`/proposals/${id}`);
+      const lines = page.locator("#proposal-items > li");
+      await expect(lines).toHaveCount(3);
+      // The language is named in the page's language, its code kept.
+      await expect(lines.nth(1).locator("[data-proposed]")).toHaveText(
+        /^(Dutch|néerlandais|Niederländisch|olandese) \(nl\)$/,
+      );
+      await checkAccessibility(page);
+
+      // A refused value: the message says what is expected, nothing is saved.
+      const line = lines.nth(1);
+      await line.getByRole("button", { name: EDIT }).click();
+      const form = line.locator("[data-edit-slot] form");
+      await expectHtmxProcessed(form);
+      await form.locator("input[name='value']").fill("xy");
+      await form.getByRole("button", { name: SAVE }).click();
+      await expect(
+        page.locator("#feedback-list .feedback-entry").filter({
+          hasText: /two-letter language code|code de langue à deux lettres|Sprachcode aus zwei|codice lingua di due lettere/,
+        }),
+      ).toBeVisible({ timeout: 10000 });
+
+      // The media type is corrected from a list; the language keeps its name
+      // after the swap.
+      const media = lines.nth(0);
+      await media.getByRole("button", { name: EDIT }).click();
+      const mediaForm = media.locator("[data-edit-slot] form");
+      await expectHtmxProcessed(mediaForm);
+      await expect(mediaForm.locator("select[name='value']")).toHaveValue("bd");
+      await mediaForm.locator("select[name='value']").selectOption("magazine");
+      await mediaForm.getByRole("button", { name: SAVE }).click();
+      await expect(lines.nth(0).locator("[data-proposed]")).toHaveText(/Magazine|Zeitschrift|Rivista/, {
+        timeout: 10000,
+      });
+      await expect(lines.nth(1).locator("[data-proposed]")).toHaveText(/ \(nl\)$/);
+
+      await acceptFromDetail(page);
+      const title = (await mcpCallTool(agent, key.plaintext, "get_title", { id: titleId })).structuredContent;
+      expect(title.media_type).toBe("magazine");
+      expect(title.language).toBe("nl");
+      expect(title.page_count).toBe(62);
+    } finally {
+      await agent.dispose();
+    }
+    await revokeProposeKey(page, key.label);
+  });
+
   test("a cover is compared with the placeholder, then with the current cover", async ({
     page,
     baseURL,

@@ -74,6 +74,10 @@ pub enum AcceptConflict {
     /// Story 11-18 — a proposed contributor's role was deleted (the role
     /// name recorded at filing).
     RoleGone { role: String },
+    /// Story 23-7 — the proposed genre was deleted (its name at filing).
+    GenreGone { genre: String },
+    /// Story 23-7 — another title now has the proposed ISBN.
+    IsbnTaken { isbn: String, title: String },
     /// Story 11-18 — the title's cover changed since filing.
     CoverChanged,
     /// Story 13-9 — the proposed label was deleted (its name at filing).

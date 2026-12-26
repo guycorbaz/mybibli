@@ -20,6 +20,11 @@ pub struct ProposedFieldWrites<'a> {
     pub publisher: Option<&'a str>,
     pub publication_date: Option<NaiveDate>,
     pub dewey_code: Option<&'a str>,
+    pub media_type: Option<&'a str>,
+    pub genre_id: Option<u64>,
+    pub language: Option<&'a str>,
+    pub isbn: Option<&'a str>,
+    pub page_count: Option<i32>,
 }
 
 /// Matches the `titles` table schema exactly.
@@ -182,6 +187,23 @@ impl TitleModel {
             Some(r) => Ok(Some(row_to_title(r)?)),
             None => Ok(None),
         }
+    }
+
+    /// Story 23-7 — another live title than `title_id` carrying `isbn`: its
+    /// id and name.
+    pub async fn other_isbn_holder_in(
+        conn: &mut sqlx::MySqlConnection,
+        isbn: &str,
+        title_id: u64,
+    ) -> Result<Option<(u64, String)>, AppError> {
+        Ok(sqlx::query_as(
+            "SELECT id, title FROM titles \
+             WHERE isbn = ? AND id <> ? AND deleted_at IS NULL ORDER BY id LIMIT 1",
+        )
+        .bind(isbn)
+        .bind(title_id)
+        .fetch_optional(conn)
+        .await?)
     }
 
     /// Story 11-7 — every live title carrying `isbn`, oldest first.
@@ -347,47 +369,48 @@ impl TitleModel {
         fields: &ProposedFieldWrites<'_>,
         manually_edited_json: &str,
     ) -> Result<(), AppError> {
-        let mut sets: Vec<&str> = Vec::new();
-        if let Some(t) = fields.title {
-            if t.trim().is_empty() {
-                return Err(AppError::Internal(
-                    "a proposal never empties the title".to_string(),
-                ));
-            }
-            sets.push("title = ?");
+        if fields.title.is_some_and(|t| t.trim().is_empty()) {
+            return Err(AppError::Internal(
+                "a proposal never empties the title".to_string(),
+            ));
         }
-        if fields.subtitle.is_some() {
-            sets.push("subtitle = ?");
-        }
-        if fields.description.is_some() {
-            sets.push("description = ?");
-        }
-        if fields.publisher.is_some() {
-            sets.push("publisher = ?");
-        }
+        let texts = [
+            ("title", fields.title),
+            ("subtitle", fields.subtitle),
+            ("description", fields.description),
+            ("publisher", fields.publisher),
+            ("dewey_code", fields.dewey_code),
+            ("media_type", fields.media_type),
+            ("language", fields.language),
+            ("isbn", fields.isbn),
+        ];
+        let mut sets: Vec<&str> = texts.iter().filter(|(_, v)| v.is_some()).map(|(c, _)| *c).collect();
         if fields.publication_date.is_some() {
-            sets.push("publication_date = ?");
+            sets.push("publication_date");
         }
-        if fields.dewey_code.is_some() {
-            sets.push("dewey_code = ?");
+        if fields.genre_id.is_some() {
+            sets.push("genre_id");
+        }
+        if fields.page_count.is_some() {
+            sets.push("page_count");
         }
         let sql = format!(
             "UPDATE titles SET {}manually_edited_fields = ?, version = version + 1, \
              updated_at = NOW() WHERE id = ? AND deleted_at IS NULL",
-            sets.iter().map(|s| format!("{s}, ")).collect::<String>()
+            sets.iter().map(|c| format!("{c} = ?, ")).collect::<String>()
         );
         let mut q = sqlx::query(&sql);
-        for v in [fields.title, fields.subtitle, fields.description, fields.publisher]
-            .into_iter()
-            .flatten()
-        {
+        for v in texts.into_iter().filter_map(|(_, v)| v) {
             q = q.bind(v);
         }
         if let Some(d) = fields.publication_date {
             q = q.bind(d);
         }
-        if let Some(v) = fields.dewey_code {
-            q = q.bind(v);
+        if let Some(id) = fields.genre_id {
+            q = q.bind(id);
+        }
+        if let Some(n) = fields.page_count {
+            q = q.bind(n);
         }
         let done = q
             .bind(manually_edited_json)

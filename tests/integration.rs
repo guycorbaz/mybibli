@@ -78,6 +78,7 @@ mod mcp_endpoint;
 mod mcp_interop;
 mod mcp_label_proposals;
 mod mcp_metadata_proposals;
+mod metadata_proposal_fields;
 mod mcp_series_gaps_tools;
 mod mcp_series_proposals;
 mod mcp_skills;

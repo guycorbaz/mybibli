@@ -642,6 +642,17 @@ pub fn stale_why_of(kind: ProposalKind, cause: &StaleCause, loc: &str) -> String
                 locale = loc,
                 role = role.as_str()
             ),
+            AcceptConflict::GenreGone { genre } => t!(
+                "proposals.stale_why_genre_gone",
+                locale = loc,
+                genre = genre.as_str()
+            ),
+            AcceptConflict::IsbnTaken { isbn, title } => t!(
+                "proposals.stale_why_isbn_taken",
+                locale = loc,
+                isbn = isbn.as_str(),
+                title = title.as_str()
+            ),
             AcceptConflict::CoverChanged => t!("proposals.stale_why_cover_changed", locale = loc),
             AcceptConflict::LabelGone { label } => t!(
                 "proposals.stale_why_label_gone",
@@ -880,6 +891,8 @@ mod tests {
             AcceptConflict::RoleGone {
                 role: "Dessin".into(),
             },
+            AcceptConflict::GenreGone { genre: "Roman".into() },
+            AcceptConflict::IsbnTaken { isbn: "9782070360246".into(), title: "Dune".into() },
             AcceptConflict::CoverChanged,
         ];
         for loc in LOCALES {

@@ -558,6 +558,29 @@
         });
     }
 
+    // Story 23-7 — an element marked `data-language-code` holds a language
+    // code: the browser's own name of it, in the page's language, is added
+    // ("néerlandais (nl)"). A code it does not know stays as it is.
+    function nameLanguages() {
+        if (typeof Intl === "undefined" || !Intl.DisplayNames) return;
+        var names = null;
+        document.querySelectorAll("[data-language-code]").forEach(function (el) {
+            var code = el.textContent.trim();
+            el.removeAttribute("data-language-code");
+            try {
+                names = names || new Intl.DisplayNames([document.documentElement.lang || "en"], { type: "language" });
+                var name = names.of(code);
+                if (name && name !== code) el.textContent = name + " (" + code + ")";
+            } catch (_) {
+                // Not a language code.
+            }
+        });
+    }
+    function initLanguageNames() {
+        nameLanguages();
+        document.body.addEventListener("htmx:afterSettle", nameLanguages);
+    }
+
     // Story 20-2 (review passes 1–2) — full-page forms only: a POST form
     // marked `data-submit-once` (not an HTMX form) is sent once. Its
     // submit buttons are disabled on the first submit, so a double click
@@ -618,6 +641,7 @@
         initSeriesTypeToggle();
         initLocationsTreeToggle();
         initConfirmationNameValidation();
+        initLanguageNames();
         initOpacityResetCleanup();
         initAutoSubmitSelects();
     }

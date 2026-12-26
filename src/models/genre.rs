@@ -56,6 +56,23 @@ impl GenreModel {
         Ok(row.map(|r| r.0))
     }
 
+    /// Story 23-7 — whether genre `id` is live, its row share-locked by
+    /// primary key: a delete of the genre waits for the caller's commit.
+    pub async fn is_live_in(conn: &mut sqlx::MySqlConnection, id: u64) -> Result<bool, AppError> {
+        let row: Option<(u64,)> = sqlx::query_as(
+            "SELECT id FROM genres WHERE id = ? AND deleted_at IS NULL LOCK IN SHARE MODE",
+        )
+        .bind(id)
+        .fetch_optional(conn)
+        .await?;
+        Ok(row.is_some())
+    }
+
+    /// Story 23-7 — `(id, name)` of the live genres, by name.
+    pub async fn names(pool: &DbPool) -> Result<Vec<(u64, String)>, AppError> {
+        Ok(Self::list_active(pool).await?.into_iter().map(|g| (g.id, g.name)).collect())
+    }
+
     pub async fn list_active(pool: &DbPool) -> Result<Vec<GenreModel>, AppError> {
         Self::list_all(pool).await
     }

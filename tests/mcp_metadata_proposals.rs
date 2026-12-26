@@ -213,7 +213,7 @@ async fn invalid_fields_are_refused_field_by_field(pool: DbPool) {
             args(
                 t,
                 json!({
-                    "isbn": "9782070360246",
+                    "issn": "1234-5678",
                     "subtitle": "",
                     "publisher": "x".repeat(256),
                     "publication_year": 3000,
@@ -229,7 +229,7 @@ async fn invalid_fields_are_refused_field_by_field(pool: DbPool) {
         "{msg}"
     );
     for expected in [
-        "`isbn` cannot be proposed",
+        "`issn` cannot be proposed",
         "`subtitle` is empty",
         "`publisher` is longer than 255 characters",
         "`publication_year` must be a year between 1000 and",

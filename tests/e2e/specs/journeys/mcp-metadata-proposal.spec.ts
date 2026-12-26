@@ -85,13 +85,13 @@ test.describe("Story 11-13 — MCP metadata proposal tool", () => {
       // Invalid fields: every one named, nothing filed.
       const refused = await mcpCallTool(agent, key, "propose_title_metadata", {
         title_id: titleId,
-        fields: { isbn: "9782070360246", dewey_code: "abc", subtitle: "" },
+        fields: { issn: "1234-5678", dewey_code: "abc", subtitle: "" },
         sources: [SOURCE],
       });
       expect(refused.isError).toBe(true);
       const text: string = refused.content[0].text;
       expect(text).toContain("3 fields were refused, nothing was filed");
-      expect(text).toContain("`isbn` cannot be proposed");
+      expect(text).toContain("`issn` cannot be proposed");
       expect(text).toContain("`dewey_code` must be a Dewey class");
       expect(text).toContain("`subtitle` is empty");
     } finally {

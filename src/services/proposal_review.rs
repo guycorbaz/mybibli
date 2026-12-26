@@ -25,6 +25,8 @@ use crate::db::DbPool;
 use crate::error::AppError;
 use crate::models::PaginatedList;
 use crate::models::contributor_role::ContributorRoleModel;
+use crate::models::genre::GenreModel;
+use crate::models::media_type::MediaType;
 use crate::models::expected_tome::{ExpectedTomeModel, TomeSlot};
 use crate::models::proposal::{
     ProposalFilter, ProposalKind, ProposalModel, ProposalStatus, ProposalSummaryRow,
@@ -105,9 +107,23 @@ pub fn field_label(field: &str, loc: &str) -> String {
         "publication_year" => "proposals.field_publication_year",
         "dewey_code" => "proposals.field_dewey_code",
         "contributors" => "proposals.field_contributors",
+        // Story 23-7 — named as on the title's edit form.
+        "media_type" => "title.form.media_type",
+        "genre" => "metadata.field.genre",
+        "language" => "metadata.field.language",
+        "isbn" => "metadata.field.isbn",
+        "page_count" => "metadata.field.page_count",
         other => return other.to_string(),
     };
     rust_i18n::t!(key, locale = loc).to_string()
+}
+
+/// Localized name of a media type; an unknown code is shown as is.
+pub fn media_type_label(code: &str, loc: &str) -> String {
+    match code.parse::<MediaType>() {
+        Ok(m) => rust_i18n::t!(format!("media_type.{m}"), locale = loc).to_string(),
+        Err(_) => code.to_string(),
+    }
 }
 
 /// What a proposal is about, as the page names it.
@@ -367,6 +383,9 @@ pub struct LineView {
     pub current: Option<String>,
     pub current_date: Option<String>,
     pub proposed: String,
+    /// Story 23-7 — the proposed value as stored (a genre's id, a media
+    /// type's code): the edit form's selection.
+    pub proposed_raw: String,
     pub current_truncated: bool,
     pub contributors_current: Vec<ContributorView>,
     pub contributors_proposed: Vec<ContributorView>,
@@ -618,6 +637,14 @@ fn unknown(values: &Value) -> LineView {
 /// Parse one item by the shape contracts (pure; names are filled later).
 pub fn parse_line(target: Option<ProposalTarget>, values: &Value, loc: &str) -> LineView {
     let s = |k: &str| values.get(k);
+    // Story 23-7 — a genre by its name, a media type by its label.
+    let shown = |field: &str, key: &str| match field {
+        "genre" => text_of(s(&format!("{key}_name")))
+            .filter(|n| !n.is_empty())
+            .or_else(|| text_of(s(key)).map(|id| format!("#{id}"))),
+        "media_type" => text_of(s(key)).map(|code| media_type_label(&code, loc)),
+        _ => text_of(s(key)),
+    };
     let target_of = |table: ProposalTargetTable| target.filter(|t| t.table == table).map(|t| t.id);
     let parsed = match s("line").and_then(Value::as_str) {
         Some("series") => match target_of(ProposalTargetTable::Series) {
@@ -706,13 +733,14 @@ pub fn parse_line(target: Option<ProposalTarget>, values: &Value, loc: &str) -> 
                     }
                 }
                 Some(field) => text_of(s("proposed")).map(|proposed| LineView {
+                    proposed_raw: proposed.clone(),
                     line: "field",
                     target_id: id,
                     field: field.to_string(),
                     field_label: field_label(field, loc),
-                    current: text_of(s("current")),
+                    current: shown(field, "current"),
                     current_date: text_of(s("current_date")),
-                    proposed,
+                    proposed: shown(field, "proposed").unwrap_or(proposed),
                     current_truncated: s("current_truncated")
                         .and_then(Value::as_bool)
                         .unwrap_or(false),
@@ -771,6 +799,8 @@ pub struct ReviewDetail {
     /// live roles, plus any proposed role no longer live (so the form
     /// shows it; saving it is refused as an unknown role).
     pub roles: Vec<(u64, String)>,
+    /// Story 23-7 — the genres the edit form offers, on the same rule.
+    pub genres: Vec<(u64, String)>,
     /// Whether the cover route will serve an image: a pending cover
     /// proposal whose well-formed staged file is on disk
     /// (`servable_staged_name` + an existence check).
@@ -934,6 +964,19 @@ pub async fn review_detail(
     } else {
         Vec::new()
     };
+    let genre_line = lines.iter().find(|l| l.line == "field" && l.field == "genre");
+    let genres = match genre_line.filter(|_| can_edit) {
+        Some(line) => {
+            let mut genres = GenreModel::names(pool).await?;
+            if let Ok(id) = line.proposed_raw.parse::<u64>()
+                && !genres.iter().any(|(gid, _)| *gid == id)
+            {
+                genres.push((id, line.proposed.clone()));
+            }
+            genres
+        }
+        None => Vec::new(),
+    };
     // A decided proposal's staged file is discarded (reject, stale) or
     // promoted (accept, 11-18): only a pending one has an image to show,
     // and only while its file is on disk.
@@ -948,6 +991,7 @@ pub async fn review_detail(
         removed,
         can_edit,
         roles,
+        genres,
         has_staged_cover,
     }))
 }

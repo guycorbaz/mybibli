@@ -7,8 +7,9 @@ use serde_json::{Map, Value, json};
 use super::args;
 use super::proposal_args::{filed_document, sources_property, tool_error};
 use crate::mcp::tool::{McpTool, ToolContext, ToolError, ToolFuture};
+use crate::models::media_type::MediaType;
 use crate::services::metadata_proposals::{
-    MAX_CONTRIBUTORS, MAX_DESCRIPTION_CHARS, MAX_DEWEY_CHARS, MAX_PUBLISHER_CHARS,
+    MAX_CONTRIBUTORS, MAX_DESCRIPTION_CHARS, MAX_DEWEY_CHARS, MAX_PAGE_COUNT, MAX_PUBLISHER_CHARS,
     MAX_SUBTITLE_CHARS, MAX_TITLE_CHARS, MetadataProposalRequest, MetadataProposalService,
 };
 
@@ -55,7 +56,8 @@ impl McpTool for ProposeTitleMetadata {
         "Propose values for a title's missing or wrong information: `title` (a correction \
          of the main title — spelling, punctuation, capitalisation, or the real title of a \
          record that only carries its ISBN as a title; cite the page that shows it), \
-         `subtitle`, `description`, `publisher`, `publication_year`, `dewey_code`, and `contributors` \
+         `subtitle`, `description`, `publisher`, `publication_year`, `dewey_code`, `media_type`, `genre` (one of the \
+         library's, by its exact name), `language`, `isbn`, `page_count`, and `contributors` \
          to add (each with its name and one of the library's contributor roles, as get_title \
          shows them, e.g. \"Auteur\"). Read the title with get_title first and pass its \
          `version`. Every proposal needs `sources`: the http(s) URLs where you found the \
@@ -67,12 +69,15 @@ impl McpTool for ProposeTitleMetadata {
          `unchanged_fields`. Refused with an explanation when: the title id is unknown or \
          deleted, or its `version` no longer matches (read it again); every proposed value \
          is already the title's; `fields` is empty. Refused field by field, every bad field \
-         named at once and nothing filed, when: a field is not one of the seven above; a value \
+         named at once and nothing filed, when: a field is not one of the twelve above; a value \
          is not of the expected type, or empty (a proposal completes a title, it never \
          erases a value); `title` or `subtitle` exceeds 500 characters, `publisher` 255, `description` \
          10000, `dewey_code` 32; a single-line value contains a control character (line \
          breaks and tabs are allowed in `description` only); `dewey_code` is not made of \
          digits, '.' and '/' with at least one digit; `publication_year` is before 1000 or after next year; \
+         `media_type`, `genre` or `language` is unknown (the message lists the media types and \
+         the genres); `isbn` is not valid or is already another title's; `page_count` is not \
+         between 1 and 99999; \
          `contributors` is empty, holds more than 50 entries, repeats a name and role, has a \
          blank name or one over 255 characters, or a role the library does not define (the \
          message lists the valid roles). Also refused: a source that is not an http(s) URL; a \
@@ -134,6 +139,32 @@ impl McpTool for ProposeTitleMetadata {
                             "maxLength": MAX_DEWEY_CHARS,
                             "pattern": "^[0-9./]*[0-9][0-9./]*$",
                             "description": "Dewey Decimal Classification class (e.g. \"843.914\")."
+                        },
+                        "media_type": {
+                            "type": "string",
+                            "enum": MediaType::ALL.map(|m| m.to_string()),
+                            "description": "Media type of the record."
+                        },
+                        "genre": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "One of the library's genres, spelled exactly as the library writes it (get_title shows a title's genre; an unknown name is refused with the list)."
+                        },
+                        "language": {
+                            "type": "string",
+                            "minLength": 2,
+                            "description": "Language of this edition, as an ISO 639 code (e.g. \"fr\"); stored as its two-letter code."
+                        },
+                        "isbn": {
+                            "type": "string",
+                            "minLength": 10,
+                            "description": "ISBN of this edition (ISBN-13 or ISBN-10, hyphens allowed); stored as its ISBN-13."
+                        },
+                        "page_count": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": MAX_PAGE_COUNT,
+                            "description": "Number of pages of this edition."
                         },
                         "contributors": {
                             "type": "array",
