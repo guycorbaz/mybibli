@@ -32,6 +32,7 @@ SET @t = LAST_INSERT_ID();
 INSERT INTO titles (title, media_type, genre_id, deleted_at) VALUES ('RT trashed title', 'bd', @g, '2026-01-02 03:04:05');
 INSERT INTO contributors (name) VALUES ('Zoé Ålund');
 SET @c = LAST_INSERT_ID();
+INSERT INTO contributor_remembered_names (name, contributor_id) VALUES ('RT, Éric', @c);
 INSERT INTO contributors (name, deleted_at) VALUES ('Zoé Ålund', '2026-03-04 05:06:07');
 INSERT INTO contributor_roles (name) VALUES ('RT role');
 SET @r = LAST_INSERT_ID();
