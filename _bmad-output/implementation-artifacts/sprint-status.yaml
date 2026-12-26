@@ -449,7 +449,7 @@ development_status:
   epic-23: in-progress
   23-1-clean-author-names-from-sources: done
   23-2-every-text-in-the-readers-language: done
-  23-3-starting-data-in-the-chosen-language: backlog
+  23-3-starting-data-in-the-chosen-language: in-progress
   23-4-merge-two-contributors: backlog
   23-5-merge-two-titles-comparison: backlog
   23-6-merge-two-titles: backlog

@@ -50,6 +50,7 @@ pub mod series_update_acceptance;
 pub mod series_update_edit;
 pub mod series_update_proposals;
 pub mod setup;
+pub mod starting_data;
 pub mod startup;
 pub mod soft_delete;
 pub mod title;
