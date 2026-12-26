@@ -20,16 +20,18 @@ async function newTitle(page: Page, isbn: string, vcode: string): Promise<string
   await scanTitleAndVolume(page, isbn, vcode);
   await page.goto(`/scan?code=${isbn}`);
   await page.waitForURL(/\/title\/\d+/);
-  return page.url().match(/\/title\/(\d+)/)![1]!;
-}
-
-/** Empty a title's ISBN by hand, once its metadata arrived: a fetch ending
- * while the form is open would refuse the save. */
-async function clearIsbn(page: Page, id: string): Promise<void> {
+  const id = page.url().match(/\/title\/(\d+)/)![1]!;
+  // Its metadata arrived: a fetch ending later would change the record.
   await expect(async () => {
     await page.goto(`/title/${id}`);
     await expect(page.locator("#title-metadata h1")).toContainText("Test Title", { timeout: 500 });
   }).toPass({ timeout: 15000 });
+  return id;
+}
+
+/** Empty a title's ISBN by hand. */
+async function clearIsbn(page: Page, id: string): Promise<void> {
+  await page.goto(`/title/${id}`);
   await page.locator(`button[hx-get="/title/${id}/edit"]`).click();
   await expectHtmxProcessed(page.locator("#edit-title-submit"));
   await page.locator("#edit-isbn").fill("");
@@ -76,8 +78,10 @@ test("an administrator compares two titles, then merges them", async ({ page }) 
   await isbnKept.focus();
   await page.keyboard.press("ArrowRight");
   await expect(page.locator("#merge-isbn-duplicate")).toBeChecked();
+  await page.keyboard.press("ArrowLeft");
+  await expect(isbnKept).toBeChecked();
 
-  // Confirmed: the volume and the ISBN are the kept title's.
+  // Confirmed: the volume joins the kept title, which keeps its ISBN.
   await expectHtmxProcessed(page.locator("#merge-form"));
   await page.locator("#merge-submit").click();
   await confirmModal(page);
@@ -87,6 +91,7 @@ test("an administrator compares two titles, then merges them", async ({ page }) 
   await page.waitForURL(new RegExp(`/title/${kept}$`));
   await expect(page.locator("#title-volumes-list")).toContainText(vcode);
   await expect(page.locator("#title-volumes-list")).toContainText(specVcode("TM", 0));
+  await expect(page.locator("#title-metadata")).toContainText(specIsbn("TM", 1));
   expect((await page.request.get(`/title/${duplicate}`)).status()).toBe(404);
 });
 

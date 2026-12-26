@@ -23,7 +23,7 @@ use crate::models::loan::LoanModel;
 use crate::models::media_type::MediaType;
 use crate::models::series::{TitleSeriesAssignment, TitleSeriesModel};
 use crate::models::title::TitleModel;
-use crate::models::title_merge::TitleMergeModel;
+use crate::models::title_merge::{TitleCreditRow, TitleMergeModel};
 use crate::models::title_tome::TitleTomeModel;
 use crate::models::volume::VolumeModel;
 use crate::services::cover_consistency::{Actor, local_cover_id};
@@ -101,7 +101,7 @@ impl Record {
     }
 
     /// Who is credited, in which role.
-    fn credits(&self) -> BTreeSet<(u64, u64)> {
+    fn credits(&self) -> Credits {
         self.contributors.iter().map(|c| (c.contributor_id, c.role_id)).collect()
     }
 }
@@ -113,6 +113,9 @@ pub struct MovingVolume {
     pub location: Option<String>,
     pub borrower: Option<String>,
 }
+
+/// Who is credited, in which role: `(contributor, role)`.
+pub type Credits = BTreeSet<(u64, u64)>;
 
 /// Both titles side by side.
 #[derive(Debug, Clone)]
@@ -128,6 +131,11 @@ pub struct Comparison {
 }
 
 impl Comparison {
+    /// What the page posts back, see [`shown_state`].
+    pub fn shown_state(&self) -> String {
+        shown_state((&self.kept.title, &self.kept.credits()), (&self.duplicate.title, &self.duplicate.credits()))
+    }
+
     /// The same people in the same roles, whatever the order.
     pub fn same_contributors(&self) -> bool {
         self.kept.credits() == self.duplicate.credits()
@@ -252,7 +260,20 @@ pub struct MergeRequest {
     pub kept_version: i32,
     pub duplicate_id: u64,
     pub duplicate_version: i32,
+    /// [`shown_state`] of the page: what has a choice and moves no version.
+    pub shown: String,
     pub choices: Choices,
+}
+
+/// The credits and the covers of both titles, as the page shows them (pure).
+/// A credit added or removed, a cover stored by the background fetch: none
+/// of them moves the title's version, yet each one changes the choices.
+pub fn shown_state(kept: (&TitleModel, &Credits), duplicate: (&TitleModel, &Credits)) -> String {
+    use sha2::{Digest, Sha256};
+    let side = |(title, credits): (&TitleModel, &Credits)| {
+        serde_json::json!([title.cover_image_url.as_deref().unwrap_or_default(), credits]).to_string()
+    };
+    format!("{:x}", Sha256::digest(format!("{}{}", side(kept), side(duplicate))))
 }
 
 /// What a merge did, for the message.
@@ -312,6 +333,11 @@ async fn merge_and_finish(
     request: &MergeRequest,
     actor: &Actor,
 ) -> Result<MergeOutcome, AppError> {
+    // Held to the end, the cover and the proposals included: a restore waits
+    // for the merge, even once the request is gone, or the merge never starts.
+    let Some(_permit) = crate::services::maintenance::write_permit() else {
+        return Err(AppError::Internal("title merge refused: a restore started".to_string()));
+    };
     let mut attempt = 0;
     let committed = loop {
         attempt += 1;
@@ -361,6 +387,16 @@ async fn merge_once(pool: &DbPool, request: &MergeRequest, actor: &Actor) -> Res
     if let Some(refusal) = refusal(&kept, &duplicate) {
         return Ok(Attempt::Stopped(MergeOutcome::Refused(refusal)));
     }
+    // The credits, before the first plain read: neither a removal by hand nor
+    // a merge of contributors changes them from here on.
+    TitleContributorModel::lock_credits_in(&mut tx, kept_id.min(duplicate_id)).await?;
+    TitleContributorModel::lock_credits_in(&mut tx, kept_id.max(duplicate_id)).await?;
+    let own_credits = TitleMergeModel::credits_in(&mut tx, kept_id).await?;
+    let their_credits = TitleMergeModel::credits_in(&mut tx, duplicate_id).await?;
+    let people = |rows: &[TitleCreditRow]| -> Credits { rows.iter().map(|c| (c.contributor_id, c.role_id)).collect() };
+    if shown_state((&kept, &people(&own_credits)), (&duplicate, &people(&their_credits))) != request.shown {
+        return changed;
+    }
     let places = TitleMergeModel::places_in(&mut tx, duplicate_id).await?;
     if places.iter().any(|p| !series_ids.contains(&p.series_id)) {
         return changed;
@@ -406,7 +442,7 @@ async fn merge_once(pool: &DbPool, request: &MergeRequest, actor: &Actor) -> Res
         }
     }
 
-    merge_credits(&mut tx, request).await?;
+    merge_credits(&mut tx, request, &own_credits, &their_credits).await?;
 
     let differing = differing_fields(&kept, &duplicate)?;
     let chosen = |field: &str| request.choices.get(field).copied();
@@ -469,14 +505,18 @@ async fn merge_once(pool: &DbPool, request: &MergeRequest, actor: &Actor) -> Res
 }
 
 /// The contributors, chosen as a whole list (D11).
-async fn merge_credits(conn: &mut sqlx::MySqlConnection, request: &MergeRequest) -> Result<(), AppError> {
+async fn merge_credits(
+    conn: &mut sqlx::MySqlConnection,
+    request: &MergeRequest,
+    own: &[TitleCreditRow],
+    theirs: &[TitleCreditRow],
+) -> Result<(), AppError> {
     let choice = request.choices.get("contributors").copied().unwrap_or(Choice::Kept);
     if choice == Choice::Kept {
         return Ok(());
     }
-    let theirs = TitleMergeModel::credits_in(conn, request.duplicate_id).await?;
     if choice == Choice::Duplicate {
-        for c in TitleMergeModel::credits_in(conn, request.kept_id).await? {
+        for c in own {
             if !theirs.iter().any(|t| (t.contributor_id, t.role_id) == (c.contributor_id, c.role_id)) {
                 ContributorMergeModel::set_credit_live_in(conn, c.id, false).await?;
             }
@@ -520,14 +560,13 @@ async fn install_cover(pool: &DbPool, covers_dir: &Path, request: &MergeRequest,
                 Err(e) => tracing::error!(kept_id, error = %e, "Merged cover copied but its address not recorded"),
             }
         }
-        Err(e) => {
-            tracing::error!(kept_id, error = %e, "Merged cover not copied");
-            if !was_hand_set
-                && let Err(e) = TitleModel::unmark_manually_edited(pool, kept_id, "cover_image_url").await
-            {
-                tracing::warn!(kept_id, error = %e, "Hand-set cover mark not removed");
-            }
-        }
+        Err(e) => tracing::error!(kept_id, error = %e, "Merged cover not copied"),
+    }
+    // Without the mark, a download may still bring a cover.
+    if !was_hand_set
+        && let Err(e) = TitleModel::unmark_manually_edited(pool, kept_id, "cover_image_url").await
+    {
+        tracing::warn!(kept_id, error = %e, "Hand-set cover mark not removed");
     }
     false
 }

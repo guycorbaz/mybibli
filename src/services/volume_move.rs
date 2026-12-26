@@ -65,6 +65,9 @@ pub fn move_refusal(
     }
 }
 
+/// Attempts of a move on a deadlock.
+const MOVE_MAX_ATTEMPTS: usize = 3;
+
 /// A move that went through.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VolumeMoved {
@@ -87,8 +90,32 @@ impl VolumeService {
     /// already deleted) are out of this guarantee. The UPDATE is
     /// optimistic (`WHERE version = ?`). Refusals — no target,
     /// same title, deleted/unknown target, deleted volume, stale version —
-    /// write nothing and carry a localized message.
+    /// write nothing and carry a localized message. Story 23-6: the merge of
+    /// two titles locks them before their volumes, the reverse order; a move
+    /// that loses the deadlock runs again.
     pub async fn move_to_title(
+        pool: &DbPool,
+        volume_id: u64,
+        version: i32,
+        target: Option<u64>,
+        user_id: Option<u64>,
+        loc: &str,
+    ) -> Result<VolumeMoved, AppError> {
+        let mut attempt = 0;
+        loop {
+            attempt += 1;
+            match Self::move_to_title_once(pool, volume_id, version, target, user_id, loc).await {
+                Err(AppError::Database(e))
+                    if attempt < MOVE_MAX_ATTEMPTS && crate::services::acceptance::is_deadlock(&e) =>
+                {
+                    tracing::warn!(volume_id, attempt, "Volume move deadlocked; retrying");
+                }
+                other => return other,
+            }
+        }
+    }
+
+    async fn move_to_title_once(
         pool: &DbPool,
         volume_id: u64,
         version: i32,

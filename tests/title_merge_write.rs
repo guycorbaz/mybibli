@@ -8,11 +8,14 @@ use axum::http::StatusCode;
 use mybibli::db::DbPool;
 use mybibli::error::AppError;
 use mybibli::metadata::provider::MetadataResult;
+use mybibli::models::contributor::TitleContributorModel;
 use mybibli::models::title::TitleModel;
+use mybibli::services::acceptance::AcceptOutcome;
 use mybibli::services::cover_consistency::Actor;
 use mybibli::services::loans::LoanService;
+use mybibli::services::maintenance::{Maintenance, scoped};
 use mybibli::services::title::TitleService;
-use mybibli::services::title_merge::{MergeOutcome, MergeRequest, Merged, Refusal, merge, parse_choices};
+use mybibli::services::title_merge::{MergeOutcome, MergeRequest, Merged, Refusal, compare, merge, parse_choices};
 use mybibli::services::volume::VolumeService;
 use mybibli::tasks::metadata_fetch::{do_update, store_fetched_cover};
 
@@ -36,6 +39,7 @@ async fn request(pool: &DbPool, kept: u64, duplicate: u64, choices: &[(&str, &st
         kept_version: stored(pool, kept).await.version,
         duplicate_id: duplicate,
         duplicate_version: stored(pool, duplicate).await.version,
+        shown: compare(pool, kept, duplicate).await.unwrap().unwrap().shown_state(),
         choices: parse_choices(choices.iter().copied()).unwrap(),
     }
 }
@@ -131,10 +135,14 @@ async fn insert_key(pool: &DbPool) -> u64 {
     insert(pool, "INSERT INTO api_keys (label, key_hash, key_prefix, scope) VALUES ('tm', 'h', 'mybibli_pr_x', 'propose')").await
 }
 
-async fn pending_cover(pool: &DbPool, key: u64, title: u64) -> u64 {
-    let p = insert(pool, &format!("INSERT INTO proposals (kind, api_key_id, sources) VALUES ('cover', {key}, '[]')")).await;
-    insert(pool, &format!("INSERT INTO proposal_items (proposal_id, target_table, target_id, target_version, proposed_values) VALUES ({p}, 'titles', {title}, 1, '{{\"line\":\"cover\"}}')")).await;
+async fn proposal(pool: &DbPool, key: u64, kind: &str, title: u64, values: &str) -> u64 {
+    let p = insert(pool, &format!("INSERT INTO proposals (kind, api_key_id, sources) VALUES ('{kind}', {key}, '[]')")).await;
+    insert(pool, &format!("INSERT INTO proposal_items (proposal_id, target_table, target_id, target_version, proposed_values) VALUES ({p}, 'titles', {title}, 1, '{values}')")).await;
     p
+}
+
+async fn pending_cover(pool: &DbPool, key: u64, title: u64) -> u64 {
+    proposal(pool, key, "cover", title, r#"{"line":"cover"}"#).await
 }
 
 /// The duplicate's list replaces the kept one; a field without a posted
@@ -308,6 +316,181 @@ async fn of_two_opposite_merges_one_is_refused(pool: DbPool) {
     assert_eq!(audits(&pool).await, 1);
 }
 
+/// I13 — what has a choice but moves no version: a credit added or removed by
+/// hand, the author a fetch credits, the cover it stores.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_credit_or_a_cover_changed_since_the_page_refuses_the_merge(pool: DbPool) {
+    let (kept, duplicate) = pair(&pool).await;
+    let versions = (stored(&pool, kept).await.version, stored(&pool, duplicate).await.version);
+    let (person, role): (u64, u64) = sqlx::query_as("SELECT contributor_id, role_id FROM title_contributors WHERE title_id = ?")
+        .bind(duplicate)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    // Added by hand (the background author goes through the same table).
+    let shown = request(&pool, kept, duplicate, &[("contributors", "duplicate")]).await;
+    TitleContributorModel::add_to_title(&pool, kept, person, role).await.unwrap();
+    assert_eq!(run(&pool, shown).await, MergeOutcome::Changed);
+    // Removed by hand.
+    let shown = request(&pool, kept, duplicate, &[]).await;
+    let credit: u64 = sqlx::query_scalar("SELECT id FROM title_contributors WHERE title_id = ? AND contributor_id = ?")
+        .bind(kept)
+        .bind(person)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    TitleContributorModel::remove_from_title(&pool, credit).await.unwrap();
+    assert_eq!(run(&pool, shown).await, MergeOutcome::Changed);
+    // The duplicate's cover arrives.
+    let covers = tempfile::tempdir().unwrap();
+    let shown = request(&pool, kept, duplicate, &[]).await;
+    assert!(store_fetched_cover(&pool, duplicate, covers.path(), b"jpeg").await.unwrap());
+    assert_eq!(run(&pool, shown).await, MergeOutcome::Changed);
+
+    assert_eq!((stored(&pool, kept).await.version, stored(&pool, duplicate).await.version), versions);
+    assert_eq!(credited(&pool, kept).await, ["Kept Author"]);
+    merged(run(&pool, request(&pool, kept, duplicate, &[]).await).await);
+}
+
+/// I14 — a credit removed during the merge waits: it is not brought back.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_credit_removed_during_the_merge_stays_removed(pool: DbPool) {
+    let (kept, duplicate) = pair(&pool).await;
+    let own: u64 = sqlx::query_scalar("SELECT id FROM title_contributors WHERE title_id = ?").bind(kept).fetch_one(&pool).await.unwrap();
+    let held = hold(&pool, "SELECT id FROM labels WHERE name = 'Moving label' FOR UPDATE".into()).await;
+    let shown = request(&pool, kept, duplicate, &[("contributors", "both")]).await;
+    let (p, who) = (pool.clone(), actor(&pool).await);
+    let mut merging = tokio::spawn(async move { merge(&p, Path::new("/nonexistent"), shown, who).await });
+    waits(&mut merging, "the merge").await;
+    let p = pool.clone();
+    let mut removing = tokio::spawn(async move { TitleContributorModel::remove_from_title(&p, own).await });
+    waits(&mut removing, "the removal").await;
+    held.commit().await.unwrap();
+    merged(merging.await.unwrap().unwrap());
+    removing.await.unwrap().unwrap();
+    assert_eq!(credited(&pool, kept).await, ["Other Author"]);
+}
+
+/// I15 — a volume moved by hand locks the volume, then the title: the reverse
+/// of the merge. Whoever loses the deadlock runs again.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_volume_move_crossing_the_merge_never_fails_on_the_deadlock(pool: DbPool) {
+    let (kept, duplicate) = pair(&pool).await;
+    let (volume, version): (u64, i32) = sqlx::query_as("SELECT id, version FROM volumes WHERE label = 'V7001'").fetch_one(&pool).await.unwrap();
+    // Both titles locked, the volumes not yet.
+    let held = hold(&pool, format!("SELECT id FROM title_contributors WHERE title_id = {duplicate} FOR UPDATE")).await;
+    let shown = request(&pool, kept, duplicate, &[]).await;
+    let (p, who) = (pool.clone(), actor(&pool).await);
+    let mut merging = tokio::spawn(async move { merge(&p, Path::new("/nonexistent"), shown, who).await });
+    waits(&mut merging, "the merge").await;
+    let p = pool.clone();
+    let mut moving = tokio::spawn(async move { VolumeService::move_to_title(&p, volume, version, Some(kept), None, "en").await });
+    waits(&mut moving, "the move").await;
+    held.commit().await.unwrap();
+    merged(merging.await.unwrap().unwrap());
+    // Moved first, or refused because the merge had moved it.
+    let moved = moving.await.unwrap();
+    assert!(matches!(moved, Ok(_) | Err(AppError::Conflict(_))), "{moved:?}");
+    assert_eq!(live_volumes(&pool, kept).await, ["V7001"]);
+}
+
+/// I16 — a restore started since the request: nothing is written. A restore
+/// begun during the merge waits for it.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_merge_and_a_restore_never_cross(pool: DbPool) {
+    let (kept, duplicate) = pair(&pool).await;
+    let maintenance = std::sync::Arc::new(Maintenance::new());
+    let shown = request(&pool, kept, duplicate, &[]).await;
+    let (m, p, r, who) = (maintenance.clone(), pool.clone(), shown.clone(), actor(&pool).await);
+    let late = scoped(&maintenance, async move {
+        let restore = m.begin(Duration::from_secs(1)).await.unwrap();
+        drop(restore);
+        merge(&p, Path::new("/nonexistent"), r, who).await
+    });
+    assert!(matches!(late.await, Err(AppError::Internal(_))));
+    assert_eq!(audits(&pool).await, 0);
+
+    let held = hold(&pool, "SELECT id FROM labels WHERE name = 'Moving label' FOR UPDATE".into()).await;
+    let (p, who) = (pool.clone(), actor(&pool).await);
+    let mut merging = tokio::spawn(scoped(&maintenance, async move { merge(&p, Path::new("/nonexistent"), shown, who).await }));
+    waits(&mut merging, "the merge").await;
+    // The client leaves: its request ends, the merge goes on.
+    merging.abort();
+    let _ = merging.await;
+    let m = maintenance.clone();
+    let mut restoring = tokio::spawn(async move { m.begin(Duration::from_secs(10)).await.is_ok() });
+    waits(&mut restoring, "the restore").await;
+    assert_eq!(audits(&pool).await, 0);
+    held.commit().await.unwrap();
+    assert!(restoring.await.unwrap());
+    assert_eq!(audits(&pool).await, 1, "the merge ended before the restore began");
+}
+
+/// I3 — the other order: the loan has its volume before the merge.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_loan_begun_before_the_merge_follows_its_volume(pool: DbPool) {
+    let (kept, duplicate) = pair(&pool).await;
+    let free = insert(&pool, &format!("INSERT INTO volumes (title_id, label) VALUES ({duplicate}, 'V7005')")).await;
+    let borrower: u64 = sqlx::query_scalar("SELECT id FROM borrowers").fetch_one(&pool).await.unwrap();
+    // The statements of `LoanService::register_loan`, stopped before its commit.
+    let mut lending = pool.begin().await.unwrap();
+    sqlx::query("UPDATE volumes SET location_id = NULL WHERE id = ?").bind(free).execute(&mut *lending).await.unwrap();
+    sqlx::query("INSERT INTO loans (volume_id, borrower_id) VALUES (?, ?)").bind(free).bind(borrower).execute(&mut *lending).await.unwrap();
+    let shown = request(&pool, kept, duplicate, &[]).await;
+    let (p, who) = (pool.clone(), actor(&pool).await);
+    let mut merging = tokio::spawn(async move { merge(&p, Path::new("/nonexistent"), shown, who).await });
+    waits(&mut merging, "the merge").await;
+    lending.commit().await.unwrap();
+    merged(merging.await.unwrap().unwrap());
+    assert_eq!(live_volumes(&pool, kept).await, ["V7001", "V7005"]);
+    assert_eq!(count(&pool, "SELECT COUNT(*) FROM loans WHERE returned_at IS NULL AND deleted_at IS NULL").await, 2);
+}
+
+/// I7, I8 — a proposal really accepted: before the merge on the kept title,
+/// after it on the absorbed one, should its mark have failed.
+#[sqlx::test(migrations = "./migrations")]
+async fn an_acceptance_around_the_merge(pool: DbPool) {
+    seed_librarian(&pool, "tm_librarian").await;
+    let user: u64 = sqlx::query_scalar("SELECT id FROM users WHERE username = 'tm_librarian'").fetch_one(&pool).await.unwrap();
+    let (kept, duplicate) = pair(&pool).await;
+    let key = insert_key(&pool).await;
+    let version = |p: u64| format!("SELECT CAST(version AS SIGNED) FROM proposals WHERE id = {p}");
+
+    let subtitle = proposal(&pool, key, "metadata", kept, r#"{"line":"field","field":"subtitle","current":null,"proposed":"Roman"}"#).await;
+    let shown = request(&pool, kept, duplicate, &[]).await;
+    let v = count(&pool, &version(subtitle)).await as i32;
+    let accepted = mybibli::services::metadata_acceptance::accept(&pool, subtitle, user, v).await.unwrap();
+    assert!(matches!(accepted, AcceptOutcome::Accepted(_)), "{accepted:?}");
+    assert_eq!(run(&pool, shown).await, MergeOutcome::Changed);
+
+    let label = insert(&pool, "INSERT INTO labels (name) VALUES ('Proposed')").await;
+    let attach = proposal(&pool, key, "label_attach", duplicate, &format!(r#"{{"line":"label","label_id":{label},"label_name":"Proposed"}}"#)).await;
+    merged(run(&pool, request(&pool, kept, duplicate, &[]).await).await);
+    sqlx::query("UPDATE proposals SET status = 'pending', decided_at = NULL WHERE id = ?").bind(attach).execute(&pool).await.unwrap();
+    let v = count(&pool, &version(attach)).await as i32;
+    let outcome = mybibli::services::label_acceptance::accept(&pool, attach, user, v).await.unwrap();
+    assert!(matches!(outcome, AcceptOutcome::Stale(_)), "{outcome:?}");
+    assert_eq!(count(&pool, &format!("SELECT COUNT(*) FROM title_labels WHERE label_id = {label}")).await, 0);
+}
+
+/// An omnibus keeps its range in the series it moves to.
+#[sqlx::test(migrations = "./migrations")]
+async fn an_omnibus_place_moves_whole(pool: DbPool) {
+    let kept = title(&pool, "Omnibus", "bd", None, None).await;
+    let duplicate = title(&pool, "Omnibus", "bd", None, None).await;
+    let series = insert(&pool, "INSERT INTO series (name) VALUES ('Range')").await;
+    for n in [4, 5, 6] {
+        insert(&pool, &format!("INSERT INTO title_series (title_id, series_id, position_number, is_omnibus) VALUES ({duplicate}, {series}, {n}, TRUE)")).await;
+    }
+    merged(run(&pool, request(&pool, kept, duplicate, &[]).await).await);
+    let places: Vec<(i32, bool)> = sqlx::query_as("SELECT position_number, is_omnibus FROM title_series WHERE title_id = ? AND deleted_at IS NULL ORDER BY position_number")
+        .bind(kept)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(places, [(4, true), (5, true), (6, true)]);
+}
+
 /// Rule #22 — a merge locks its own two titles, no other.
 #[sqlx::test(migrations = "./migrations")]
 async fn a_merge_does_not_lock_another_title(pool: DbPool) {
@@ -334,14 +517,14 @@ async fn an_administrator_confirms_and_merges(pool: DbPool) {
     let covers = tempfile::tempdir().unwrap();
     let router = mybibli::routes::build_router(state_with_pool(pool.clone()).with_covers_dir(covers.path()));
     let (page, r) = (format!("/title/{kept}/merge"), request(&pool, kept, duplicate, &[]).await);
-    let form = format!("duplicate={duplicate}&kept_version={}&duplicate_version={}", r.kept_version, r.duplicate_version);
+    let form = format!("duplicate={duplicate}&kept_version={}&duplicate_version={}&shown={}", r.kept_version, r.duplicate_version, r.shown);
 
     let librarian = Browser::login(&router, "tm_librarian").await;
     assert_eq!(librarian.post_form(&router, &page, &form).await.0, StatusCode::FORBIDDEN);
 
     let admin = Browser::login(&router, "tm_admin").await;
     let shown = admin.get(&router, &format!("{page}?duplicate={duplicate}")).await.1;
-    assert!(shown.contains(r#"id="merge-submit""#));
+    assert!(shown.contains(r#"id="merge-submit""#) && shown.contains(&r.shown));
     for bad in ["genre_id=kept", "title=other", "title=both", "deleted_at=kept"] {
         let (status, _) = admin.post_form(&router, &page, &format!("{form}&{bad}")).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");

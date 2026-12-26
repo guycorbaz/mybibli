@@ -24,7 +24,7 @@ pub struct SettledTomeRow {
     pub position: i32,
 }
 
-/// A live credit on a title, of a live contributor.
+/// A live credit on a title, as its page lists it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::FromRow)]
 pub struct TitleCreditRow {
     pub id: u64,
@@ -111,6 +111,7 @@ impl TitleMergeModel {
         Ok(sqlx::query_as(
             "SELECT tc.id, tc.contributor_id, tc.role_id FROM title_contributors tc \
              JOIN contributors c ON c.id = tc.contributor_id AND c.deleted_at IS NULL \
+             JOIN contributor_roles r ON r.id = tc.role_id AND r.deleted_at IS NULL \
              WHERE tc.title_id = ? AND tc.deleted_at IS NULL ORDER BY tc.id",
         )
         .bind(title_id)

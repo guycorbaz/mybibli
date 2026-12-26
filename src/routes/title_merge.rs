@@ -48,6 +48,7 @@ pub struct CompareView {
     pub duplicate_id: u64,
     pub kept_version: i32,
     pub duplicate_version: i32,
+    pub shown: String,
     pub submit_label: String,
     pub kept_heading: String,
     pub duplicate_heading: String,
@@ -246,6 +247,7 @@ fn compare_view(c: &Comparison, loc: &str) -> CompareView {
         duplicate_id: c.duplicate.title.id,
         kept_version: c.kept.title.version,
         duplicate_version: c.duplicate.title.version,
+        shown: c.shown_state(),
         submit_label: t("merge.confirm", loc),
         kept_heading: format!("{} — #{}", t("merge.kept", loc), c.kept.title.id),
         duplicate_heading: format!("{} — #{}", t("merge.absorbed", loc), c.duplicate.title.id),
@@ -318,20 +320,21 @@ pub async fn merge_search(
     Ok(Json(found.iter().map(|c| serde_json::json!({"id": c.id, "name": option_name(c)})).collect()))
 }
 
-/// The posted fields: the duplicate, both versions, then one side for each
+/// The posted fields: the duplicate, both versions, the state shown, then one side for each
 /// field with a choice. A map, so an unknown field is seen and refused.
 type Posted = BTreeMap<String, String>;
 
 /// The request a form asks for; `None` when a field, a side or a number is
 /// not one the page can post.
 fn read_request(kept_id: u64, posted: &Posted) -> Option<MergeRequest> {
-    const OWN: [&str; 4] = ["duplicate", "kept_version", "duplicate_version", "_csrf_token"];
+    const OWN: [&str; 5] = ["duplicate", "kept_version", "duplicate_version", "shown", "_csrf_token"];
     let choices = posted.iter().map(|(k, v)| (k.as_str(), v.as_str())).filter(|(k, _)| !OWN.contains(k));
     Some(MergeRequest {
         kept_id,
         kept_version: posted.get("kept_version")?.parse().ok()?,
         duplicate_id: posted.get("duplicate")?.parse().ok()?,
         duplicate_version: posted.get("duplicate_version")?.parse().ok()?,
+        shown: posted.get("shown")?.clone(),
         choices: title_merge::parse_choices(choices)?,
     })
 }
@@ -364,6 +367,7 @@ pub async fn merge_modal(
         ("duplicate", request.duplicate_id.to_string()),
         ("kept_version", request.kept_version.to_string()),
         ("duplicate_version", request.duplicate_version.to_string()),
+        ("shown", request.shown.clone()),
     ];
     fields.extend(request.choices.iter().map(|(field, choice)| (*field, choice.as_str().to_string())));
     let template = MergeModalTemplate {

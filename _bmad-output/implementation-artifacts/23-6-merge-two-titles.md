@@ -18,12 +18,14 @@ Acceptance criteria: `epics.md`, story 23.6. Decisions: D1, D2, D3, D5, D11, D12
 
 1. the duplicate's series, by id;
 2. the two titles, lowest id first. Every insert naming a title (volume, credit, series place, label) needs a share lock on it, so it waits;
-3. the checks: both live, both versions as shown, the refusal rules (D5, D12), no series place outside step 1 (else: changed);
+3. the checks: both live, both versions as shown, the refusal rules (D5, D12), then, with the credits of both locked, the same credits and covers as on the page (`shown_state`: they move no version), no series place outside step 1 (else: changed);
 4. the duplicate's volumes, one by one; its series places; the expected tomes it settled; its labels; its credits.
 
 A deadlock re-runs the whole merge, three attempts at most.
 
-**After the commit**, in a task that a closed tab does not stop: the cover file is copied when the duplicate's was chosen, and each proposal pending on the duplicate gets the usual staleness check, one transaction each (proposal before title: inside the merge it would be the reverse order). A check that fails is logged: the title is in the Trash, so the acceptance finds the proposal outdated anyway.
+The whole merge runs in a task that a closed tab does not stop, under one write permit: a restore waits for its end, or it never starts.
+
+**After the commit**, in the same task: the cover file is copied when the duplicate's was chosen, and each proposal pending on the duplicate gets the usual staleness check, one transaction each (proposal before title: inside the merge it would be the reverse order). A check that fails is logged: the title is in the Trash, so the acceptance finds the proposal outdated anyway.
 
 A chosen value is read from the locked rows. The form carries only field names and sides.
 
@@ -43,3 +45,13 @@ A chosen value is read from the locked rows. The form carries only field names a
 | I10 | Two opposite merges at the same time | One succeeds, the other is refused as changed; one live title holds every volume |
 | I11 | The cover file cannot be copied | The merge stays; the kept title keeps its cover and its mark; the message says so |
 | I12 | A code changed so that the pair is now two editions | Version moved: refused; a forged request with the right versions is refused by the rule |
+| I13 | A credit added or removed by hand, an author or a cover stored by a background fetch, since the page | Refused as changed: none of them moves the version |
+| I14 | A credit removed by hand during the merge | The removal waits, and is not undone |
+| I15 | A volume moved by hand during the merge (volume, then title: the reverse order) | Whoever loses the deadlock runs again; the volume ends under the kept title |
+| I16 | A restore started since the request, or during the merge once the client left | Nothing written; or the restore waits for the merge's end |
+
+## Senior Developer Review (AI)
+
+### Pass 1 — 2026-12-26
+
+No High. Two Medium, fixed: credits and covers changed since the page were not seen (I13); the merge's task took no write permit (I16). Five Low, fixed: credits read without a lock (I14); a volume move could fail on a deadlock (I15); a cover upload could write back marks read before the merge (`title_cover_upload.rs` reads them again under the title's lock; no test of its own: the window is inside one request); the cover mark stayed when the address could not be written; tests added for a loan begun first, real acceptances (I7, I8), an omnibus and the kept ISBN.

@@ -185,14 +185,13 @@ pub async fn upload_cover(
     // Persist the new URL + mark cover as manually-edited so future
     // re-fetches don't overwrite it (idempotent — adding "cover_image_url"
     // to the set when already present is a no-op).
-    let mut edited: std::collections::HashSet<String> = title
-        .parsed_manually_edited_fields()
-        .into_iter()
-        .collect();
-    edited.insert("cover_image_url".to_string());
-    let mut v: Vec<String> = edited.into_iter().collect();
-    v.sort();
-    let edited_json = serde_json::to_string(&v).unwrap_or_default();
+    // Story 23-6: the marks are read again under the title's lock, or a
+    // change made while the image was encoded (a merge, an edit) loses its own.
+    let mut tx = pool.begin().await?;
+    let edited_json = TitleModel::find_by_id_in(&mut tx, id, true)
+        .await?
+        .ok_or_else(|| AppError::NotFound(rust_i18n::t!("error.not_found", locale = loc).to_string()))?
+        .manually_edited_with(&["cover_image_url"]);
 
     sqlx::query(
         "UPDATE titles SET cover_image_url = ?, manually_edited_fields = ?, \
@@ -202,8 +201,9 @@ pub async fn upload_cover(
     .bind(&cover_url)
     .bind(&edited_json)
     .bind(id)
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
 
     if let Err(e) = crate::models::admin_audit::AdminAuditModel::create(
         pool,
