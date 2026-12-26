@@ -1,6 +1,6 @@
 # Story hotfix-815: the setup wizard pre-selects the reader's language
 
-Status: in-progress
+Status: review
 
 GitHub issue: #815 (closes), P1. Outside any epic; ships in patch v1.31.2 with #816 and #811 (decided 2026-12-26).
 
@@ -14,7 +14,7 @@ As someone installing mybibli in a language other than French, I want the wizard
 - **D2** Label: "Default language of the interface and of new titles" / "Langue par défaut de l'interface et des nouveaux titres" / "Standardsprache der Oberfläche und neuer Titel" / "Lingua predefinita dell'interfaccia e dei nuovi titoli".
 - **D3** The help of the step says when each use applies (four languages, `help.setup.step_preferences_text`).
 
-Approval: **pending** (project lead).
+Approved by the project lead on 2026-12-26 (D2 and D3 in the four languages), before the first review pass.
 
 ## Acceptance Criteria
 
