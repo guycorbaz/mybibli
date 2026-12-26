@@ -17,7 +17,7 @@ const PRIMARY_CONTRIBUTOR_SUBQUERY: &str = "(SELECT c.name FROM title_contributo
      JOIN contributor_roles cr ON tc.role_id = cr.id \
      WHERE tc.title_id = t.id AND tc.deleted_at IS NULL \
        AND c.deleted_at IS NULL AND cr.deleted_at IS NULL \
-     ORDER BY CASE WHEN cr.name = 'Auteur' THEN 0 ELSE 1 END, tc.id ASC \
+     ORDER BY cr.is_primary DESC, tc.id ASC \
      LIMIT 1)";
 
 /// Search result row for as-you-type search.

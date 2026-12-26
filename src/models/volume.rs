@@ -498,7 +498,7 @@ impl VolumeModel {
                      JOIN contributor_roles cr ON tc.role_id = cr.id \
                      WHERE tc.title_id = t.id AND tc.deleted_at IS NULL \
                        AND c.deleted_at IS NULL AND cr.deleted_at IS NULL \
-                     ORDER BY CASE WHEN cr.name = 'Auteur' THEN 0 ELSE 1 END, tc.id ASC \
+                     ORDER BY cr.is_primary DESC, tc.id ASC \
                      LIMIT 1) AS primary_contributor \
              FROM volumes v \
              JOIN titles t ON v.title_id = t.id AND t.deleted_at IS NULL \
@@ -878,7 +878,7 @@ impl VolumeModel {
                      JOIN contributors c ON tc.contributor_id = c.id \
                      JOIN contributor_roles cr ON tc.role_id = cr.id \
                      WHERE tc.title_id = t.id AND tc.deleted_at IS NULL AND c.deleted_at IS NULL AND cr.deleted_at IS NULL \
-                     ORDER BY CASE WHEN cr.name = 'Auteur' THEN 0 ELSE 1 END, tc.id ASC \
+                     ORDER BY cr.is_primary DESC, tc.id ASC \
                      LIMIT 1) as primary_contributor, \
                     (CASE WHEN l.id IS NOT NULL THEN 1 ELSE 0 END) as is_on_loan, \
                     t.dewey_code \

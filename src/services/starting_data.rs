@@ -82,13 +82,16 @@ async fn is_new_library(pool: &DbPool) -> Result<bool, AppError> {
     Ok(!used.0)
 }
 
-/// Whether a rename was done; a name already taken, or a row changed or
-/// deleted meanwhile, leaves the row as it is.
-fn renamed<T>(result: Result<T, AppError>) -> Result<bool, AppError> {
+/// 1 when the rename was done. A name already taken, or a row changed or
+/// deleted meanwhile, leaves the row as it is; so does any other error, which
+/// must not cost the other rows their name (nothing runs again afterwards).
+fn renamed<T>(seeded: &str, result: Result<T, AppError>) -> usize {
     match result {
-        Ok(_) => Ok(true),
-        Err(AppError::Conflict(_) | AppError::NotFound(_)) => Ok(false),
-        Err(e) => Err(e),
+        Ok(_) => 1,
+        Err(e) => {
+            tracing::warn!(name = %seeded, error = %e, "Starting data: name left as it is");
+            0
+        }
     }
 }
 
@@ -101,22 +104,22 @@ pub async fn name_in(pool: &DbPool, language: &str) -> Result<usize, AppError> {
     let mut count = 0;
     for row in GenreModel::list_all(pool).await? {
         if let Some(name) = new_name(GENRES, &row.name, language) {
-            count += usize::from(renamed(GenreModel::rename(pool, row.id, row.version, name).await)?);
+            count += renamed(&row.name, GenreModel::rename(pool, row.id, row.version, name).await);
         }
     }
     for row in VolumeStateModel::list_all(pool).await? {
         if let Some(name) = new_name(CONDITIONS, &row.name, language) {
-            count += usize::from(renamed(VolumeStateModel::rename(pool, row.id, row.version, name).await)?);
+            count += renamed(&row.name, VolumeStateModel::rename(pool, row.id, row.version, name).await);
         }
     }
     for row in ContributorRoleModel::list_all(pool).await? {
         if let Some(name) = new_name(ROLES, &row.name, language) {
-            count += usize::from(renamed(ContributorRoleModel::rename(pool, row.id, row.version, name).await)?);
+            count += renamed(&row.name, ContributorRoleModel::rename(pool, row.id, row.version, name).await);
         }
     }
     for row in LocationNodeTypeModel::list_all(pool).await? {
         if let Some(name) = new_name(LOCATION_TYPES, &row.name, language) {
-            count += usize::from(renamed(LocationNodeTypeModel::rename(pool, row.id, row.version, name).await)?);
+            count += renamed(&row.name, LocationNodeTypeModel::rename(pool, row.id, row.version, name).await);
         }
     }
     Ok(count)

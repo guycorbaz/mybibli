@@ -910,6 +910,80 @@ async fn completing_in_german_names_the_starting_data_and_scans_still_work(pool:
             .await
             .unwrap();
     assert_eq!(primary, "Autor");
+
+    // The author is shown first, also when credited after the translator.
+    for (name, role) in [("Translator first", "Übersetzer"), ("Author last", "Autor")] {
+        sqlx::query(
+            "INSERT INTO title_contributors (title_id, contributor_id, role_id) \
+             VALUES (?, ?, (SELECT id FROM contributor_roles WHERE name = ?))",
+        )
+        .bind(title.id)
+        .bind(
+            sqlx::query("INSERT INTO contributors (name) VALUES (?)")
+                .bind(name)
+                .execute(&pool)
+                .await
+                .unwrap()
+                .last_insert_id(),
+        )
+        .bind(role)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let shown = mybibli::models::volume_move::find_candidate(&pool, title.id).await.unwrap().unwrap();
+    assert_eq!(shown.primary_contributor.as_deref(), Some("Author last"));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn completing_in_french_names_the_location_types_only(pool: DbPool) {
+    let before = names(&pool, "genres").await;
+    complete_in(&pool, "fr").await;
+    assert_eq!(names(&pool, "genres").await, before);
+    let mut types = names(&pool, "location_node_types").await;
+    types.sort();
+    assert_eq!(types, ["Boîte", "Meuble", "Pièce", "Étagère"]);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn completing_in_italian_names_the_starting_data(pool: DbPool) {
+    complete_in(&pool, "it").await;
+    for (table, name) in [
+        ("genres", "Non classificato"),
+        ("volume_states", "Danneggiato"),
+        ("contributor_roles", "Autore"),
+        ("location_node_types", "Ripiano"),
+    ] {
+        assert!(names(&pool, table).await.iter().any(|n| n == name), "{table}: {name}");
+    }
+}
+
+/// A row that cannot be renamed costs neither the others their name nor the
+/// administrator the end of the wizard.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_failing_rename_stops_neither_the_others_nor_the_wizard(pool: DbPool) {
+    // Text protocol: a trigger cannot be created by a prepared statement.
+    let mut conn = pool.acquire().await.unwrap();
+    sqlx::Executor::execute(
+        &mut *conn,
+        "CREATE TRIGGER no_rename BEFORE UPDATE ON genres FOR EACH ROW \
+         IF OLD.name = 'Policier' THEN SIGNAL SQLSTATE '45000'; END IF",
+    )
+    .await
+    .unwrap();
+    drop(conn);
+    complete_in(&pool, "de").await;
+    let genres = names(&pool, "genres").await;
+    assert!(genres.iter().any(|n| n == "Policier") && genres.iter().any(|n| n == "Nicht zugeordnet"), "{genres:?}");
+    assert!(names(&pool, "contributor_roles").await.iter().any(|n| n == "Autor"));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn two_completions_at_once_both_succeed(pool: DbPool) {
+    tokio::join!(complete_in(&pool, "de"), complete_in(&pool, "de"));
+    let genres = names(&pool, "genres").await;
+    assert_eq!(genres.len(), 11);
+    assert!(genres.iter().any(|n| n == "Krimi") && !genres.iter().any(|n| n == "Policier"), "{genres:?}");
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -957,6 +1031,20 @@ async fn a_library_in_use_or_a_finished_wizard_keeps_its_names(pool: DbPool) {
         .execute(&pool)
         .await
         .unwrap();
+    complete_in(&pool, "de").await;
+    assert_eq!(names(&pool, "genres").await, before);
+}
+
+/// Not finished, no title ever, but a location.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_library_with_a_location_keeps_its_names(pool: DbPool) {
+    let before = names(&pool, "genres").await;
+    for sql in [
+        "INSERT INTO storage_locations (name, node_type, label) VALUES ('Salon', 'Room', 'L9001')",
+        "UPDATE settings SET setting_value = '' WHERE setting_key = 'setup_completed_at'",
+    ] {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    }
     complete_in(&pool, "de").await;
     assert_eq!(names(&pool, "genres").await, before);
 }

@@ -510,8 +510,14 @@ pub async fn complete_setup(state: &AppState) -> Result<(), AppError> {
         }
     }
 
+    // Read again: another tab may have completed the wizard meanwhile. Its
+    // date stands, and this completion succeeds as well.
+    let stored = fetch_setting_value_and_version(&state.pool, KEY_SETUP_COMPLETED_AT).await?;
     if let Some((_current, version)) = stored {
-        save_setting(&state.pool, KEY_SETUP_COMPLETED_AT, &value, version).await?;
+        match save_setting(&state.pool, KEY_SETUP_COMPLETED_AT, &value, version).await {
+            Ok(_) | Err(AppError::VersionMismatch { .. }) => {}
+            Err(e) => return Err(e),
+        }
     } else {
         // Row missing — the migration normally seeds it, but a manual
         // DB intervention could remove it. Race-safe upsert via

@@ -1276,7 +1276,7 @@ impl TitleModel {
               JOIN contributors c ON tc.contributor_id = c.id AND c.deleted_at IS NULL \
               JOIN contributor_roles cr ON tc.role_id = cr.id AND cr.deleted_at IS NULL \
               WHERE tc.title_id = u.id AND tc.deleted_at IS NULL \
-              ORDER BY CASE WHEN cr.name = 'Auteur' THEN 0 ELSE 1 END, tc.id ASC \
+              ORDER BY cr.is_primary DESC, tc.id ASC \
               LIMIT 1) AS primary_contributor \
              FROM ({union_sql}) AS u \
              GROUP BY u.id, u.title, u.media_type, u.cover_image_url \
