@@ -148,6 +148,24 @@ Chaque release mybibli publie une page GitHub Release avec :
 Lisez les notes avant de mettre à jour. Les breaking changes
 portent une étiquette \emph{Breaking} bien visible.
 
+\section{Nouveautés de la 1.31.1}\label{sec:whats-new-1.31.1}
+
+La version 1.31.1 corrige un bogue signalé par un utilisateur. Aucune
+migration, aucune nouvelle variable d'environnement.
+
+\begin{itemize}
+  \item \textbf{La langue des nouveaux titres.} Un titre dont la source ou
+        le formulaire ne donnait pas la langue était enregistré en
+        français, quelle que soit la langue par défaut. Il prend désormais
+        la \emph{Langue par défaut} réglée dans Admin \texttt{→} Système.
+  \item \textbf{Open Library.} La langue de sa notice est maintenant lue,
+        quand la notice en indique une.
+  \item \textbf{Titres déjà enregistrés.} Le filtre \emph{Français à
+        vérifier} de la page d'accueil (bibliothécaire et plus) liste les
+        titres à corriger à la main. Rien n'est modifié à votre place
+        (section~\ref{sec:title-language}).
+\end{itemize}
+
 \section{Nouveautés de la 1.31.0}\label{sec:whats-new-1.31.0}
 
 La version 1.31.0 clôt l'epic 22 : les quatre bogues de première

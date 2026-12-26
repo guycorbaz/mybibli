@@ -139,6 +139,24 @@ Every mybibli release publishes a GitHub Release page with:
 Read the notes before upgrading. Breaking changes are tagged with a
 prominent \emph{Breaking} label.
 
+\section{What's new in 1.31.1}\label{sec:whats-new-1.31.1}
+
+Version 1.31.1 fixes a bug reported by a user. No migration and no new
+environment variable.
+
+\begin{itemize}
+  \item \textbf{The language of new titles.} A title whose source or form
+        gave no language was saved as French, whatever the default
+        language. It now takes the \emph{Default language} set in Admin
+        \texttt{→} System.
+  \item \textbf{Open Library.} The language of its record is now read,
+        when the record names one.
+  \item \textbf{Titles already saved.} The \emph{French to check} filter
+        on the home page (Librarian and above) lists the titles to correct
+        by hand. Nothing is changed for you
+        (section~\ref{sec:title-language}).
+\end{itemize}
+
 \section{What's new in 1.31.0}\label{sec:whats-new-1.31.0}
 
 Version 1.31.0 closes epic 22: the four open first-priority bugs

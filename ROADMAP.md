@@ -32,16 +32,14 @@ mybibli follows [Semantic Versioning](https://semver.org/) 2.0.
 
 ## Now
 
-**Current stable: [`v1.31.0`](https://github.com/guycorbaz/mybibli/releases/tag/v1.31.0)**
-(2026-12-24) — epic 22: the four first-priority bugs, and a bug and a
-request from a user of another library — the default genre can be
-renamed, the series field of the title page is searched instead of
-scrolled and creates a missing series, Library of Congress records are
-read more closely, a search or a restore never shows a half-truth.
-**Two migrations, no new variable.** The section below has the detail;
-every release before it has its own section further down, and this is
-the file that carries them — the README carries no version, and the
-website tells the same story for a different audience.
+**Current stable: [`v1.31.1`](https://github.com/guycorbaz/mybibli/releases/tag/v1.31.1)**
+(2026-12-26) — a fix on v1.31.0: a new title takes the language its
+source gives, else your default language, instead of French; a filter on
+the home page lists the titles to correct. **No migration, no new
+variable.** The section below has the detail; every release before it has
+its own section further down, and this is the file that carries them — the
+README carries no version, and the website tells the same story for a
+different audience.
 
 **Next:** the major dependency upgrades (sqlx 0.9 first) and, around
 February 2027, htmx 4, unless a bug comes first. Later candidates,
@@ -50,6 +48,27 @@ shelving plan for comics ([#655](https://github.com/guycorbaz/mybibli/issues/655
 ([#589](https://github.com/guycorbaz/mybibli/issues/589)) and merging duplicates ([#591](https://github.com/guycorbaz/mybibli/issues/591)). The base-path setting
 for reverse proxies ([#492](https://github.com/guycorbaz/mybibli/issues/492)) comes later. Everything else open lives
 in the issue tracker.
+
+## v1.31.1 — the language of new titles *(shipped)*
+
+Shipped 2026-12-26. A patch on v1.31.0, outside any epic: a
+first-priority bug reported by a user,
+[@aplaceforallmystuff](https://github.com/aplaceforallmystuff). **No
+migration, no new variable** — back up, pull the image and recreate the
+container (`docker compose up -d`).
+
+- [#810](https://github.com/guycorbaz/mybibli/issues/810) — **new titles are no longer saved as French by default.**
+  `fr` was written whenever the source or the form gave no language. The
+  *Default language* (*Admin → System*) is used instead, and the new
+  title form is filled in with it.
+- **Open Library's language is read.** The record often names it; mybibli
+  ignored it.
+- **A "French to check" filter** on the home page (Librarian and above)
+  lists the titles saved as French with nothing to confirm it. They are
+  corrected by hand: a wrong `fr` cannot be told apart from a right one,
+  so nothing is rewritten.
+- **Manual** (EN + FR): *The language of a title* in chapter 5, *What's
+  new in 1.31.1* in chapter 8.
 
 ## v1.31.0 — first-priority bugs, and two requests from another library *(shipped)*
 
