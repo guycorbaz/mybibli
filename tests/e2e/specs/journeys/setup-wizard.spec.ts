@@ -88,7 +88,7 @@ test.describe("Story 8-8 — First-launch setup wizard", () => {
 
     // The administrator exists now: another browser is sent to the login page,
     // while this one, signed in by Step 1, goes on.
-    const other = await browser.newContext({ baseURL });
+    const other = await browser.newContext({ baseURL: baseURL ?? "http://localhost:8080" });
     const visitor = await other.newPage();
     await visitor.goto("/setup");
     await expect(visitor).toHaveURL(/\/login\?next=%2Fsetup$/);
