@@ -1,6 +1,6 @@
 # Story hotfix-810: a new title takes its source's language, else the default one
 
-Status: review
+Status: done
 
 GitHub issue: #810 (closes), reported by a user, P1. Outside any epic; ships in patch v1.31.1 (decided 2026-12-26).
 
