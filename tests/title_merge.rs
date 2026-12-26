@@ -8,11 +8,11 @@ use mybibli::services::title_merge::{Refusal, compare};
 use crate::common::state::state_with_pool;
 use crate::common::web::{Browser, seed_admin, seed_librarian};
 
-async fn insert(pool: &DbPool, sql: &str) -> u64 {
+pub(crate) async fn insert(pool: &DbPool, sql: &str) -> u64 {
     sqlx::query(sql).execute(pool).await.unwrap_or_else(|e| panic!("{sql}: {e}")).last_insert_id()
 }
 
-async fn title(pool: &DbPool, name: &str, media_type: &str, isbn: Option<&str>, publisher: Option<&str>) -> u64 {
+pub(crate) async fn title(pool: &DbPool, name: &str, media_type: &str, isbn: Option<&str>, publisher: Option<&str>) -> u64 {
     sqlx::query(
         "INSERT INTO titles (title, media_type, isbn, publisher, genre_id) \
          VALUES (?, ?, ?, ?, (SELECT MIN(id) FROM genres WHERE deleted_at IS NULL))",
@@ -43,7 +43,7 @@ async fn credit(pool: &DbPool, title: u64, name: &str) {
 /// A kept title and its duplicate, which holds a loaned volume, a removed
 /// one, two series places (one in a series of the kept title) and two labels
 /// (one the kept title has).
-async fn pair(pool: &DbPool) -> (u64, u64) {
+pub(crate) async fn pair(pool: &DbPool) -> (u64, u64) {
     let kept = title(pool, "Le <Phare>", "book", None, Some("Dupuis")).await;
     let duplicate = title(pool, "Le phare", "bd", Some("9782070360246"), None).await;
     credit(pool, kept, "Kept Author").await;
@@ -173,7 +173,7 @@ async fn an_administrator_compares_and_nothing_is_written(pool: DbPool) {
     assert!(moving.contains("V7001 — On loan to Alice"));
     assert!(moving.contains("Moving series") && moving.contains("Moving label"));
     assert!(!moving.contains("Shared") && !moving.contains("V7002"));
-    assert!(!html.contains("merge-submit"), "the button comes with story 23-6");
+    assert!(html.contains(r#"id="merge-submit""#));
 
     // Refused pairs: the reason, and nothing to choose.
     sqlx::query("UPDATE titles SET isbn = '9782070612758' WHERE id = ?").bind(kept).execute(&pool).await.unwrap();

@@ -1,4 +1,4 @@
-//! Story 23-5 (#591) — compare two titles before a merge (administrators, D3).
+//! Stories 23-5, 23-6 (#591) — merge two titles (administrators, D3).
 //!
 //! - `GET /title/{id}/merge` — a search field for the duplicate, then
 //!   (`?duplicate=<id>`) both records side by side, a choice for each field
@@ -6,26 +6,32 @@
 //!   that is never merged (D5, D12) shows the reason and no choice.
 //! - `GET /title/{id}/merge/search` — the search field's answers, by name,
 //!   ISBN or `#<id>`, without the kept title.
-//!
-//! Nothing is written: the merge itself is story 23-6.
+//! - `GET /title/{id}/merge/modal` — the confirmation, with the choices.
+//! - `POST /title/{id}/merge` — the merge (`services::title_merge::merge`).
+
+use std::collections::BTreeMap;
 
 use askama::Template;
-use axum::extract::{OriginalUri, Path, Query, State};
-use axum::response::Html;
+use axum::extract::{Form, OriginalUri, Path, Query, State};
+use axum::response::{Html, IntoResponse, Response};
 use axum::{Extension, Json};
 
 use crate::AppState;
 use crate::error::AppError;
 use crate::middleware::auth::{Role, Session};
+use crate::middleware::htmx::{HtmxResponse, HxRequest};
 use crate::middleware::locale::Locale;
 use crate::models::contributor::TitleContributorModel;
 use crate::models::title::TitleModel;
 use crate::models::volume_move::{self, MoveCandidate};
-use crate::routes::contributor_merge::{MergePageQuery, SearchQuery};
+use crate::routes::contributor_merge::{
+    MergeModalTemplate, MergePageQuery, SearchQuery, changed, done_panel, hidden_inputs,
+};
 use crate::routes::merge_view::{FieldView, ImageAlts, MergeSearch};
 use crate::routes::volume_move::{bounded_query, candidate_display};
 use crate::services::title_id_search::parse_title_id;
-use crate::services::title_merge::{self, Comparison, MovingVolume, Record, Refusal};
+use crate::services::cover_consistency::Actor;
+use crate::services::title_merge::{self, Comparison, MergeOutcome, MergeRequest, MovingVolume, Record, Refusal};
 
 fn t(key: &str, loc: &str) -> String {
     rust_i18n::t!(key, locale = loc).to_string()
@@ -39,6 +45,10 @@ pub struct MovingGroup {
 }
 
 pub struct CompareView {
+    pub duplicate_id: u64,
+    pub kept_version: i32,
+    pub duplicate_version: i32,
+    pub submit_label: String,
     pub kept_heading: String,
     pub duplicate_heading: String,
     pub choose_values: String,
@@ -66,14 +76,14 @@ fn media_label(media_type: &str, loc: &str) -> String {
     t(&format!("title.media_types.{media_type}"), loc)
 }
 
-fn refusal_text(refusal: Refusal, c: &Comparison, loc: &str) -> String {
+fn refusal_text(refusal: Refusal, kept: &TitleModel, duplicate: &TitleModel, loc: &str) -> String {
     match refusal {
         Refusal::Code(code) => rust_i18n::t!("merge.refused_code", locale = loc, code = code),
         Refusal::Media => rust_i18n::t!(
             "merge.refused_media",
             locale = loc,
-            a = media_label(&c.kept.title.media_type, loc),
-            b = media_label(&c.duplicate.title.media_type, loc)
+            a = media_label(&kept.media_type, loc),
+            b = media_label(&duplicate.media_type, loc)
         ),
     }
     .to_string()
@@ -233,11 +243,15 @@ fn compare_view(c: &Comparison, loc: &str) -> CompareView {
         moving.retain(|g| !g.lines.is_empty());
     }
     CompareView {
+        duplicate_id: c.duplicate.title.id,
+        kept_version: c.kept.title.version,
+        duplicate_version: c.duplicate.title.version,
+        submit_label: t("merge.confirm", loc),
         kept_heading: format!("{} — #{}", t("merge.kept", loc), c.kept.title.id),
         duplicate_heading: format!("{} — #{}", t("merge.absorbed", loc), c.duplicate.title.id),
         choose_values: t("merge.choose_values", loc),
         empty_value: t("merge.empty_value", loc),
-        refusal: c.refusal.map(|r| refusal_text(r, c, loc)),
+        refusal: c.refusal.map(|r| refusal_text(r, &c.kept.title, &c.duplicate.title, loc)),
         fields: field_views(c, loc),
         will_move: t("merge.will_move", loc),
         moving,
@@ -302,6 +316,113 @@ pub async fn merge_search(
         None => volume_move::search_candidates(&state.pool, q, id).await?,
     };
     Ok(Json(found.iter().map(|c| serde_json::json!({"id": c.id, "name": option_name(c)})).collect()))
+}
+
+/// The posted fields: the duplicate, both versions, then one side for each
+/// field with a choice. A map, so an unknown field is seen and refused.
+type Posted = BTreeMap<String, String>;
+
+/// The request a form asks for; `None` when a field, a side or a number is
+/// not one the page can post.
+fn read_request(kept_id: u64, posted: &Posted) -> Option<MergeRequest> {
+    const OWN: [&str; 4] = ["duplicate", "kept_version", "duplicate_version", "_csrf_token"];
+    let choices = posted.iter().map(|(k, v)| (k.as_str(), v.as_str())).filter(|(k, _)| !OWN.contains(k));
+    Some(MergeRequest {
+        kept_id,
+        kept_version: posted.get("kept_version")?.parse().ok()?,
+        duplicate_id: posted.get("duplicate")?.parse().ok()?,
+        duplicate_version: posted.get("duplicate_version")?.parse().ok()?,
+        choices: title_merge::parse_choices(choices)?,
+    })
+}
+
+fn bad_request(loc: &str) -> AppError {
+    AppError::BadRequest(t("error.bad_request", loc))
+}
+
+pub async fn merge_modal(
+    State(state): State<AppState>,
+    session: Session,
+    Extension(locale): Extension<Locale>,
+    HxRequest(is_htmx): HxRequest,
+    Path(id): Path<u64>,
+    Query(posted): Query<Posted>,
+) -> Result<Response, AppError> {
+    let loc = locale.0;
+    session.require_role_with_return(Role::Admin, &format!("/title/{id}/merge"), loc)?;
+    if !is_htmx {
+        return Ok(axum::http::StatusCode::METHOD_NOT_ALLOWED.into_response());
+    }
+    let request = read_request(id, &posted).ok_or_else(|| bad_request(loc))?;
+    let (Some(kept), Some(duplicate)) = (
+        TitleModel::find_by_id(&state.pool, id).await?,
+        TitleModel::find_by_id(&state.pool, request.duplicate_id).await?,
+    ) else {
+        return Err(changed(loc));
+    };
+    let mut fields = vec![
+        ("duplicate", request.duplicate_id.to_string()),
+        ("kept_version", request.kept_version.to_string()),
+        ("duplicate_version", request.duplicate_version.to_string()),
+    ];
+    fields.extend(request.choices.iter().map(|(field, choice)| (*field, choice.as_str().to_string())));
+    let template = MergeModalTemplate {
+        title: rust_i18n::t!("merge.modal_title", locale = loc, name = duplicate.title, kept = kept.title)
+            .to_string(),
+        body_html: format!("<p>{}</p>", crate::utils::html_escape(&t("merge.modal_body", loc))),
+        confirm_label: t("merge.confirm", loc),
+        cancel_label: t("common.cancel", loc),
+        action_url: format!("/title/{id}/merge"),
+        csrf_token: session.csrf_token.clone(),
+        inner_form_html: hidden_inputs(&fields),
+    };
+    template
+        .render()
+        .map(|html| Html(html).into_response())
+        .map_err(|_| AppError::TemplateRenderFailed { template: "merge_modal" })
+}
+
+pub async fn merge_submit(
+    State(state): State<AppState>,
+    session: Session,
+    Extension(locale): Extension<Locale>,
+    Path(id): Path<u64>,
+    Form(posted): Form<Posted>,
+) -> Result<Response, AppError> {
+    let loc = locale.0;
+    session.require_role_with_return(Role::Admin, &format!("/title/{id}/merge"), loc)?;
+    let request = read_request(id, &posted).ok_or_else(|| bad_request(loc))?;
+    let duplicate_id = request.duplicate_id;
+    let user_id =
+        session.user_id.ok_or_else(|| AppError::Internal("title merge without a user".to_string()))?;
+    let username = crate::models::user::UserModel::actor_username(&state.pool, user_id).await?;
+    let actor = Actor { user_id, username, role: session.role.to_string() };
+    match title_merge::merge(&state.pool, &state.covers_dir, request, actor).await? {
+        MergeOutcome::Merged(m) => {
+            let (variant, message) = if m.cover_failed {
+                ("warning", t("merge.cover_failed", loc))
+            } else {
+                let done =
+                    rust_i18n::t!("merge.done", locale = loc, name = m.duplicate_name, kept = m.kept_name);
+                ("success", done.to_string())
+            };
+            Ok(HtmxResponse {
+                main: done_panel(variant, &format!("/title/{id}"), &m.kept_name, &message),
+                oob: vec![],
+            }
+            .into_response_with_hx_trigger_after_swap("modal-close"))
+        }
+        MergeOutcome::Changed => Err(changed(loc)),
+        MergeOutcome::Refused(refusal) => {
+            let (Some(kept), Some(duplicate)) = (
+                TitleModel::find_by_id(&state.pool, id).await?,
+                TitleModel::find_by_id(&state.pool, duplicate_id).await?,
+            ) else {
+                return Err(changed(loc));
+            };
+            Err(AppError::Conflict(refusal_text(refusal, &kept, &duplicate, loc)))
+        }
+    }
 }
 
 #[cfg(test)]

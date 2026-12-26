@@ -378,6 +378,7 @@ merge:
   changed: "Nothing was merged: one of the two records changed in the meantime. Reload the page, check them, then try again."
   title_search: "Title, ISBN or #number of the duplicate"
   title_choose: "Choose a title from the list."
+  cover_failed: "The titles were merged, but the duplicate’s cover could not be copied. Add the cover on the title’s page."
   contributors_both: "Keep both lists"
   will_move: "Moved to the kept title"
   refused_code: "These titles cannot be merged: their %{code} differ, so they are different editions."
