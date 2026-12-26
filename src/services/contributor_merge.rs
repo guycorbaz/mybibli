@@ -11,7 +11,8 @@
 //! **Locks (Rule #22):** the two contributors by primary key, lowest id
 //! first, before anything is read. A credit naming either of them cannot be
 //! inserted meanwhile: its foreign key needs a share lock on the
-//! contributor. A deadlock re-runs the whole merge.
+//! contributor. Then each credit, by primary key: the duplicate's, and the
+//! kept contributor's own one. A deadlock re-runs the whole merge.
 
 use serde_json::json;
 

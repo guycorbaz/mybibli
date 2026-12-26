@@ -191,6 +191,20 @@ async fn a_name_the_sources_no_longer_give_is_not_remembered(pool: DbPool) {
     assert_eq!(merged.remembered, None);
     assert!(RememberedNameModel::list(&pool, kept).await.unwrap().is_empty());
     assert_eq!(resolve(&pool, "Seron").await, kept);
+    // The agent may still send the comma: no duplicate comes back.
+    assert_eq!(resolve(&pool, "Seron,").await, kept);
+}
+
+/// A live namesake comes before a remembered name, with the comma too.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_live_namesake_wins_over_the_remembered_name(pool: DbPool) {
+    let kept = contributor(&pool, "Pierre Seron", None).await;
+    let duplicate = contributor(&pool, "Seron,", None).await;
+    let admin = admin_id(&pool).await;
+    merge(&pool, request(kept, duplicate), admin).await.unwrap();
+    let namesake = contributor(&pool, "Seron", None).await;
+    assert_eq!(resolve(&pool, "Seron").await, namesake);
+    assert_eq!(resolve(&pool, "Seron,").await, namesake);
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -408,6 +422,43 @@ async fn of_two_opposite_merges_one_is_refused(pool: DbPool) {
     assert_eq!(outcomes.iter().filter(|o| matches!(o, MergeOutcome::Merged(_))).count(), 1, "{outcomes:?}");
     assert_eq!(outcomes.iter().filter(|o| **o == MergeOutcome::Changed).count(), 1, "{outcomes:?}");
     assert!(is_live(&pool, a).await != is_live(&pool, b).await);
+}
+
+/// A metadata acceptance locks the title's credits, then the contributor;
+/// the merge does the reverse. The merge, the lighter one, is the victim:
+/// it runs again once the acceptance is done.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_merge_deadlocked_by_an_acceptance_runs_again(pool: DbPool) {
+    let kept = contributor(&pool, "Kept", None).await;
+    let duplicate = contributor(&pool, "Other", None).await;
+    let shared = title(&pool, "Shared").await;
+    let author = role(&pool, "Auteur").await;
+    let its_credit = credit(&pool, shared, duplicate, author, true).await;
+    let admin = admin_id(&pool).await;
+    let mut accepting = pool.begin().await.unwrap();
+    for n in 0..50 {
+        sqlx::query("INSERT INTO contributors (name) VALUES (?)")
+            .bind(format!("Weight {n}"))
+            .execute(&mut *accepting)
+            .await
+            .unwrap();
+    }
+    sqlx::query("SELECT id FROM title_contributors WHERE id = ? FOR UPDATE")
+        .bind(its_credit)
+        .execute(&mut *accepting)
+        .await
+        .unwrap();
+    let p = pool.clone();
+    let mut merging = tokio::spawn(async move { merge(&p, request(kept, duplicate), admin).await });
+    assert!(tokio::time::timeout(Duration::from_millis(300), &mut merging).await.is_err(), "the merge waits");
+    sqlx::query("SELECT id FROM contributors WHERE id = ? LOCK IN SHARE MODE")
+        .bind(duplicate)
+        .execute(&mut *accepting)
+        .await
+        .expect("the acceptance is not the victim");
+    accepting.commit().await.unwrap();
+    assert!(matches!(merging.await.unwrap().unwrap(), MergeOutcome::Merged(_)));
+    assert_eq!(credits(&pool, kept).await, [(shared, author)]);
 }
 
 /// Rule #22 — a merge locks its two contributors, no other.

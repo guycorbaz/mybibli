@@ -21,7 +21,7 @@ As in `epics.md`, story 23.4, and:
 
 ## Interleavings (Rule #22)
 
-Locks: the two contributors, by primary key, in id order; then the credits of the duplicate by contributor, then the remembered names. A credit writer share-locks the contributor by primary key and inserts its credit in the same transaction (`add_to_title`, the background author credit and the metadata acceptance), so it is wholly before or wholly after a merge.
+Locks: the two contributors, by primary key, in id order; then each credit by primary key (the duplicate's, then the kept contributor's own), then the remembered names. A credit writer share-locks the contributor by primary key and inserts its credit in the same transaction (`add_to_title`, the background author credit and the metadata acceptance), so it is wholly before or wholly after a merge.
 
 | Meanwhile | Outcome | Test |
 |---|---|---|
@@ -34,7 +34,7 @@ Locks: the two contributors, by primary key, in id order; then the credits of th
 | Two opposite merges | One succeeds, the other is refused | `of_two_opposite_merges_one_is_refused` |
 | Confirmed twice | The second is refused | `only_an_administrator_sees_and_merges` |
 | Work on a third contributor of the same title | No wait | `a_merge_does_not_lock_another_contributor` |
-| A deadlock with an acceptance holding a title | Retried on deadlock only, three attempts; nothing half done | the shared rule of `acceptance` |
+| A deadlock with an acceptance holding a title | Retried on deadlock only, three attempts; nothing half done | `a_merge_deadlocked_by_an_acceptance_runs_again` |
 
 ## Dev notes
 
@@ -55,3 +55,10 @@ No High. Found before it by the new scan test: "Seron," was remembered with its 
 - [Medium] A hand credit, now one transaction, could deadlock (proved by a test, retries were not enough) → the insert goes first, and a deadlock is retried.
 - [Medium] Cancel looked effective on a running merge → `data-modal-lock-while-busy`.
 - [Low] The audit row names the administrator; a remembered name a live contributor has is not listed; a librarian's name in a proposal is taken as typed; the search button says "Next" (existing text); long names wrap; the refusal in the dialog and the page's accessibility are in the E2E spec.
+
+### Pass 2 — 2026-12-26
+
+No High, no Medium.
+
+- [Low] The agent's "Seron," finds the live "Seron" before a remembered name, and is created without its comma; lock paragraph corrected; the acceptance deadlock has its test.
+- Accepted: with a third live contributor already named "Seron", the box offers to remember a name that this contributor keeps for now; it takes effect once that one is merged too.

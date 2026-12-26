@@ -5,6 +5,7 @@ use crate::models::contributor::{
     ContributorModel, ContributorRoleModel, ContributorSearchRow, ContributorUpdate,
     TitleContributorModel,
 };
+use crate::services::contributor_merge::source_form;
 use crate::models::contributor_merge::{ContributorMergeModel, RememberedNameModel};
 use crate::models::title::TitleModel;
 
@@ -74,16 +75,21 @@ impl ContributorService {
         name: &str,
     ) -> Result<ContributorModel, AppError> {
         let trimmed = Self::checked_name(name)?;
-        if let Some(existing) = ContributorModel::find_by_name_exact_in(conn, trimmed).await?
-            && let Some(live) = ContributorModel::live_locked_in(conn, existing.id, Some(trimmed)).await?
-        {
-            return Ok(live);
+        let given = source_form(trimmed);
+        // The agent's names are not cleaned as the sources' are: "Seron," is
+        // that contributor, else the live "Seron", before a remembered name.
+        for candidate in [Some(trimmed), Some(given).filter(|g| *g != trimmed)].into_iter().flatten() {
+            if let Some(existing) = ContributorModel::find_by_name_exact_in(conn, candidate).await?
+                && let Some(live) = ContributorModel::live_locked_in(conn, existing.id, Some(candidate)).await?
+            {
+                return Ok(live);
+            }
         }
-        if let Some(kept) = RememberedNameModel::resolve_in(conn, crate::services::contributor_merge::source_form(trimmed)).await? {
+        if let Some(kept) = RememberedNameModel::resolve_in(conn, given).await? {
             tracing::debug!(name = %trimmed, kept = %kept.name, "Remembered name credited to the kept contributor");
             return Ok(kept);
         }
-        ContributorModel::find_or_create_in(conn, trimmed).await
+        ContributorModel::find_or_create_in(conn, given).await
     }
 
     /// Add a contributor to a title with a specific role.
