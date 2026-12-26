@@ -148,6 +148,8 @@ impl SearchService {
         no_volumes_only: bool,
         // CR #355 — title without a cover image.
         no_cover_only: bool,
+        // #810 — saved as French with nothing to confirm it.
+        french_to_check_only: bool,
         // Story 13-7 (#586) — only titles added at or after this UTC
         // instant. Like the genre filter, it narrows the text search, not
         // an exact V-code / ISBN hit.
@@ -162,6 +164,7 @@ impl SearchService {
             && volume_state.is_none()
             && !no_volumes_only
             && !no_cover_only
+            && !french_to_check_only
             && added_since.is_none()
         {
             return Ok(SearchOutcome::Results(PaginatedList::new(
@@ -186,6 +189,7 @@ impl SearchService {
                 page,
                 no_volumes_only,
                 no_cover_only,
+                french_to_check_only,
                 added_since,
             )
             .await;
@@ -236,6 +240,7 @@ impl SearchService {
                             page,
                             no_volumes_only,
                             no_cover_only,
+                            french_to_check_only,
                             added_since,
                         )
                         .await
@@ -259,6 +264,7 @@ impl SearchService {
                             page,
                             no_volumes_only,
                             no_cover_only,
+                            french_to_check_only,
                             added_since,
                         )
                         .await
@@ -291,6 +297,7 @@ impl SearchService {
                             page,
                             no_volumes_only,
                             no_cover_only,
+                            french_to_check_only,
                             added_since,
                         )
                         .await
@@ -308,6 +315,7 @@ impl SearchService {
                     page,
                     no_volumes_only,
                     no_cover_only,
+                    french_to_check_only,
                     added_since,
                 )
                 .await
@@ -380,6 +388,7 @@ impl SearchService {
             page,
             false,
             search.no_cover_only,
+            false,
             search.media_type.as_deref(),
             search.added_since,
         )
@@ -410,6 +419,7 @@ impl SearchService {
         page: u32,
         no_volumes_only: bool,
         no_cover_only: bool,
+        french_to_check_only: bool,
         added_since: Option<chrono::NaiveDateTime>,
     ) -> Result<SearchOutcome, AppError> {
         let results = TitleModel::active_search(
@@ -422,6 +432,7 @@ impl SearchService {
             page,
             no_volumes_only,
             no_cover_only,
+            french_to_check_only,
             None,
             added_since,
         )

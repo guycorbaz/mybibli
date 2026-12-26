@@ -195,6 +195,10 @@ pub struct HomeTemplate {
     pub show_no_cover_chip: bool,
     pub no_cover_filter_active: bool,
     pub label_no_cover_filter: String,
+    // #810 — "French to check" filter chip, Librarian+ only.
+    pub show_french_to_check_chip: bool,
+    pub french_to_check_filter_active: bool,
+    pub label_french_to_check: String,
 }
 
 /// One row of the "By genre" dashboard section.
@@ -348,9 +352,13 @@ pub async fn home(
     // CR #355 — `?filter=no_cover` short-circuit, same shape as no_volumes.
     let no_cover_filter_active = params.filter.as_deref() == Some("no_cover")
         && session.role >= crate::middleware::auth::Role::Librarian;
+    // #810 — `?filter=french_to_check` short-circuit, same shape.
+    let french_to_check_filter_active = params.filter.as_deref() == Some("french_to_check")
+        && session.role >= crate::middleware::auth::Role::Librarian;
     let (genre_id, volume_state) = if parsed_indicator.is_some()
         || no_volumes_filter_active
         || no_cover_filter_active
+        || french_to_check_filter_active
     {
         (None, None)
     } else if params.filter.as_deref() == Some("uncategorized") {
@@ -410,6 +418,7 @@ pub async fn home(
             page,
             no_volumes_filter_active,
             no_cover_filter_active,
+            french_to_check_filter_active,
             super::home_added_since::lower_bound(added_since_date, state.time_zone()),
         )
         .await?;
@@ -974,6 +983,9 @@ pub async fn home(
         show_no_cover_chip: session.role >= crate::middleware::auth::Role::Librarian,
         no_cover_filter_active,
         label_no_cover_filter: rust_i18n::t!("home.filter.no_cover", locale = loc).to_string(),
+        show_french_to_check_chip: session.role >= crate::middleware::auth::Role::Librarian,
+        french_to_check_filter_active,
+        label_french_to_check: rust_i18n::t!("home.filter.french_to_check", locale = loc).to_string(),
     };
     match template.render() {
         Ok(html) => Ok(Html(html).into_response()),
@@ -1420,6 +1432,9 @@ pub(crate) mod tests {
             show_no_cover_chip: false,
             no_cover_filter_active: false,
             label_no_cover_filter: "Titles without cover".to_string(),
+            show_french_to_check_chip: false,
+            french_to_check_filter_active: false,
+            label_french_to_check: "French to check".to_string(),
         }
     }
 

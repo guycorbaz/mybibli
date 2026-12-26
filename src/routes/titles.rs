@@ -669,7 +669,8 @@ pub struct TitleEditForm {
     pub description: Option<String>,
     #[serde(default)]
     pub publisher: Option<String>,
-    #[serde(default = "default_language")]
+    /// Blank or absent: the instance default language (#810).
+    #[serde(default)]
     pub language: String,
     #[serde(default)]
     pub genre_id: u64,
@@ -715,10 +716,6 @@ pub struct TitleEditForm {
     // strings bounce as 400 with i18n'd copy.
     #[serde(default)]
     pub media_type: Option<String>,
-}
-
-fn default_language() -> String {
-    "fr".to_string()
 }
 
 pub(crate) fn non_empty(s: &Option<String>) -> Option<String> {
@@ -874,6 +871,8 @@ pub async fn update_title(
             .ok()
     });
 
+    let language = TitleService::language_or_default(pool, &form.language).await?;
+
     // Detect which fields changed. NOTE: `resolved_genre_id` is
     // deliberately not passed — genre is a mybibli-only classification
     // and the metadata-fetch chain never returns it, so it must not be
@@ -884,7 +883,7 @@ pub async fn update_title(
         subtitle.as_deref(),
         description.as_deref(),
         publisher.as_deref(),
-        &form.language,
+        &language,
         publication_date,
         dewey_code.as_deref(),
         form.page_count,
@@ -927,7 +926,7 @@ pub async fn update_title(
         subtitle.as_deref(),
         description.as_deref(),
         publisher.as_deref(),
-        &form.language,
+        &language,
         resolved_genre_id,
         publication_date,
         dewey_code.as_deref(),

@@ -24,7 +24,7 @@ enum Found {
 
 /// The web search, with a genre filter the title does not match.
 async fn search(pool: &DbPool, query: &str, genre_id: Option<u64>) -> Found {
-    match SearchService::search(pool, query, genre_id, None, &None, &None, 1, false, true, None)
+    match SearchService::search(pool, query, genre_id, None, &None, &None, 1, false, true, false, None)
         .await
         .expect("search")
     {

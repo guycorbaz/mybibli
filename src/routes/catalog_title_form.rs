@@ -46,6 +46,8 @@ struct TitleFormTemplate {
     mt_report: String,
     genres: Vec<GenreOption>,
     required_error: String,
+    /// Pre-fills the language field: the instance default language (#810).
+    default_language: String,
 }
 
 pub async fn title_form_page(
@@ -86,6 +88,7 @@ pub async fn title_form_page(
         mt_report: rust_i18n::t!("title.media_types.report", locale = loc).to_string(),
         genres,
         required_error: rust_i18n::t!("validation.required", locale = loc).to_string(),
+        default_language: state.default_language(),
     };
 
     match template.render() {

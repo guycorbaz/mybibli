@@ -131,7 +131,7 @@ Columns: `method | path | role | csrf | note`. `csrf` is `—` for GET (the midd
 | method | path | role | csrf | note |
 |---|---|---|---|---|
 | GET | `/admin/system` | Admin | — | System settings panel (3 forms: Loans, Providers, Language). |
-| POST | `/admin/system/language` | Admin | no | Save default language (FR / EN); reloads cache; takes effect on next anonymous fresh-visitor request. |
+| POST | `/admin/system/language` | Admin | no | Save default language; reloads cache; takes effect on the next fresh anonymous visitor and the next new title without a language. |
 | POST | `/admin/system/loans` | Admin | no | Save overdue threshold; reloads `AppSettings` cache. |
 | POST | `/admin/system/log-level` | Admin | no |  |
 | POST | `/admin/system/proposals` | Admin | no | 11-15 — resubmission delay for rejected proposals (days, 0..=3650) |

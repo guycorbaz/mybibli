@@ -92,6 +92,22 @@ impl TitleService {
         check_digit == digits[11]
     }
 
+    /// The language given to a title whose source or form names none (#810):
+    /// the instance default language (Admin → System), read on each use.
+    pub async fn default_language(pool: &DbPool) -> Result<String, AppError> {
+        Ok(crate::config::AppSettings::load_from_db(pool)
+            .await?
+            .default_language)
+    }
+
+    /// The language typed in a form, or the default one when blank (#810).
+    pub async fn language_or_default(pool: &DbPool, typed: &str) -> Result<String, AppError> {
+        match typed.trim() {
+            "" => Self::default_language(pool).await,
+            language => Ok(language.to_string()),
+        }
+    }
+
     /// Create a new title from a scanned ISBN.
     /// Returns (title, is_new) where is_new indicates if it was just created.
     /// Note: There is a theoretical TOCTOU race between find_by_isbn and create,
@@ -120,12 +136,13 @@ impl TitleService {
 
         // The default genre, found by its id (story 22-2)
         let genre_id = Self::find_default_genre_id(pool).await?;
+        let language = Self::default_language(pool).await?;
 
         let new_title = NewTitle {
             title: isbn.to_string(),
             media_type: "book".to_string(),
             genre_id,
-            language: "fr".to_string(),
+            language,
             subtitle: None,
             publisher: None,
             publication_date: None,
@@ -198,6 +215,7 @@ impl TitleService {
         }
 
         let genre_id = Self::find_default_genre_id(pool).await?;
+        let language = Self::default_language(pool).await?;
 
         let (isbn, issn, upc) = match code_type {
             CodeType::Isbn => (Some(code.to_string()), None, None),
@@ -209,7 +227,7 @@ impl TitleService {
             title: code.to_string(),
             media_type: media_type.to_string(),
             genre_id,
-            language: "fr".to_string(),
+            language,
             subtitle: None,
             publisher: None,
             publication_date: None,
@@ -284,11 +302,7 @@ impl TitleService {
             ));
         }
 
-        let language = if form.language.trim().is_empty() {
-            "fr".to_string()
-        } else {
-            form.language.clone()
-        };
+        let language = Self::language_or_default(pool, &form.language).await?;
 
         let publication_date = match &form.publication_date {
             Some(date_str) => {
@@ -533,7 +547,8 @@ pub struct TitleForm {
     pub title: String,
     pub media_type: String,
     pub genre_id: u64,
-    #[serde(default = "default_language")]
+    /// Blank or absent: the instance default language (#810).
+    #[serde(default)]
     pub language: String,
     #[serde(default)]
     pub subtitle: Option<String>,
@@ -736,10 +751,6 @@ impl TitleService {
             _ => String::new(),
         }
     }
-}
-
-fn default_language() -> String {
-    "fr".to_string()
 }
 
 fn non_empty_option(s: &Option<String>) -> Option<String> {

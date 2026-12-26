@@ -59,7 +59,7 @@
             <label for="language-field" class="block text-sm font-medium text-stone-700 dark:text-stone-300 mb-1">
                 {{ label_language }} <span class="text-red-500" aria-hidden="true">*</span>
             </label>
-            <input type="text" id="language-field" name="language" value="fr" required
+            <input type="text" id="language-field" name="language" value="{{ default_language }}" required
                    aria-required="true"
                    maxlength="10"
                    data-required-error="{{ required_error }}"

@@ -157,6 +157,7 @@ home:
     uncategorized: "Ohne Kategorie"
     no_volumes: "Titel ohne Exemplar"
     no_cover: "Titel ohne Cover"
+    french_to_check: "Französisch prüfen"
   genre_filter_no_longer_exists: "Dieses Genre existiert nicht mehr — alle Titel werden angezeigt."
 catalog:
   title: Katalog
@@ -1244,7 +1245,7 @@ admin:
     provider_key_not_set: "Nicht gesetzt"
     provider_key_clear_label: "Diesen Schlüssel beim Speichern löschen"
     default_language_label: "Standardsprache"
-    default_language_help: "Wird für neue anonyme Besucher ohne Cookie und ohne passenden Accept-Language-Eintrag verwendet."
+    default_language_help: "Wird für neue anonyme Besucher ohne Cookie und ohne passenden Accept-Language-Eintrag verwendet sowie als Sprache neuer Titel, wenn weder die Quelle noch das Formular eine angibt."
     btn_save_loans: "Ausleihe-Einstellungen speichern"
     btn_save_providers: "Anbieter-Schlüssel speichern"
     btn_save_language: "Spracheinstellungen speichern"

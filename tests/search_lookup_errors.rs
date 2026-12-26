@@ -13,7 +13,7 @@ async fn search(
     pool: &MySqlPool,
     query: &str,
 ) -> Result<SearchOutcome, mybibli::error::AppError> {
-    SearchService::search(pool, query, None, None, &None, &None, 1, false, false, None).await
+    SearchService::search(pool, query, None, None, &None, &None, 1, false, false, false, None).await
 }
 
 async fn catalog(

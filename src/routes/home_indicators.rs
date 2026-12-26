@@ -246,7 +246,8 @@ pub(crate) fn role_gated_indicator_filter(
 /// chips — fix #205 / #417). `parse_indicator_filter` must ignore them
 /// silently: they are neither typos nor stale links, and WARN-logging
 /// every chip click erodes the signal value of WARN (issue #417).
-const SEARCH_SIDE_BARE_FILTERS: &[&str] = &["uncategorized", "no_volumes", "no_cover"];
+const SEARCH_SIDE_BARE_FILTERS: &[&str] =
+    &["uncategorized", "no_volumes", "no_cover", "french_to_check"];
 
 /// Parse the bare-name closed-enum indicator filter from `?filter=…`.
 ///
@@ -343,7 +344,7 @@ mod tests {
     #[test]
     #[tracing_test::traced_test]
     fn parse_indicator_filter_search_side_names_silently_ignored() {
-        for v in ["uncategorized", "no_volumes", "no_cover"] {
+        for v in ["uncategorized", "no_volumes", "no_cover", "french_to_check"] {
             assert_eq!(
                 parse_indicator_filter(&Some(v.to_string())),
                 None,
