@@ -27,7 +27,7 @@ Acceptance criteria: `epics.md`, story 23.7. Decision: D15 of epic 23.
 | I3 | Another proposal on the title is pending when an ISBN or a media type is accepted | It stays acceptable | `the_five_fields_are_reviewed_and_written` |
 | I4 | Two titles receive the same ISBN at the same instant | Both keep it: no unique key, no lock on an absent row; accepted, as on the edit form | — |
 
-## Copy to approve before the merge (Rule #25)
+## Copy, approved by the project lead on 2026-12-27 (Rule #25)
 
 | Key | EN | FR | DE | IT |
 |---|---|---|---|---|
