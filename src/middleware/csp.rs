@@ -50,13 +50,14 @@ object-src 'none'; \
 base-uri 'self'; \
 form-action 'self'";
 
-/// `Permissions-Policy` value — all sensor APIs explicitly denied.
+/// `Permissions-Policy` value — sensor APIs denied, except the camera for
+/// this origin only.
 ///
-/// `camera=()` is the minimum-surface default. The current scanner is
-/// USB-HID (keyboard-wedge), not `getUserMedia`. Flip to `camera=(self)`
-/// only when story 7.5 / UX-DR25 ships a webcam-based scanner fallback;
-/// cite this story in the PR that flips it.
-pub const PERMISSIONS_POLICY: &str = "camera=(), microphone=(), geolocation=(), payment=()";
+/// `camera=(self)`: the camera scan (`static/js/camera-scan.js`) reads
+/// barcodes with `getUserMedia` on mybibli's own pages, next to the USB-HID
+/// scanner; no other origin (and no frame — `frame-src 'none'`) may use it.
+/// Microphone, geolocation and payment stay denied.
+pub const PERMISSIONS_POLICY: &str = "camera=(self), microphone=(), geolocation=(), payment=()";
 
 /// Other hardening header values.
 const X_CONTENT_TYPE_OPTIONS: &str = "nosniff";
@@ -245,10 +246,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_permissions_policy_denies_camera() {
-        // Regression guard: today's scanner is USB-HID. If story 7.5 ships
-        // a webcam scanner this assertion flips to `camera=(self)`. Until
-        // then, `camera=()` (empty allowlist) is the locked-down default.
+    async fn test_permissions_policy_allows_the_camera_to_this_origin_only() {
+        // The camera scan needs `camera=(self)`: never `*`, never another
+        // origin, and the other sensors stay denied.
         let res = fetch(router(false), "/x").await;
         let pp = res
             .headers()
@@ -257,9 +257,13 @@ mod tests {
             .to_str()
             .unwrap();
         assert!(
-            pp.contains("camera=()"),
-            "expected `camera=()` denial in Permissions-Policy, got: {pp}"
+            pp.contains("camera=(self)"),
+            "expected `camera=(self)` in Permissions-Policy, got: {pp}"
         );
+        for denied in ["microphone=()", "geolocation=()", "payment=()"] {
+            assert!(pp.contains(denied), "expected `{denied}`, got: {pp}");
+        }
+        assert!(!pp.contains('*'), "no wildcard allowlist: {pp}");
     }
 
     #[tokio::test]

@@ -1919,3 +1919,16 @@ maintenance:
   title: "Maintenance"
   text: "mybibli is restoring a backup. This takes a minute or two: reload this page then. Everyone will need to log in again."
   stuck: "mybibli could not restore a backup nor put the library back. Ask the person who installed mybibli to restore the backup %{safety} by hand (see the manual, “Restoring by hand”)."
+
+# Camera scan (camera scan) — static/js/camera-scan.js, through the JS i18n bundle.
+camera_scan:
+  button: "Camera"
+  title: "Scan with the camera"
+  hint: "Hold the barcode flat across the red line, about a hand's width from the camera. It is read as soon as it is sharp."
+  close: "Close"
+  starting: "Opening the camera…"
+  scanning: "Looking for a barcode…"
+  error_denied: "The camera could not be opened: this browser does not let mybibli use it. Allow the camera for this site in the browser's settings, then try again."
+  error_no_camera: "No camera was found on this device. Connect one, or type the code or use a barcode scanner."
+  error_busy: "The camera could not be opened: another app may be using it. Close that app, then try again."
+  error_failed: "The camera stopped unexpectedly. Close this window and try again; if it happens again, type the code instead."
