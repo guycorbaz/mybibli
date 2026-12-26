@@ -1,6 +1,6 @@
 # Story 23.3: Starting data in the chosen language (closes #819)
 
-Status: in-progress
+Status: done
 
 ## Story
 
@@ -41,3 +41,7 @@ No new lock. Each rename is the administration's own versioned `rename`.
 ### Pass 2 — 2026-12-26
 
 No High, no Medium. Two Lows, wording only (the date kept by two completions; comments naming the role "Auteur"), fixed.
+
+### Local gates — 2026-12-27
+
+Clippy 0. Rust: 2162 unit and 1177 integration tests passed. Browser suite: 562 passed, 2 skipped. Setup wizard: passed.
