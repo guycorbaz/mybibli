@@ -597,13 +597,14 @@ test.describe("Location Hierarchy CRUD (Story 2-1)", () => {
   });
 
   // Story 23-10 (#802) — the real CSRF refusal of an expired session.
-  test("a session expired at the Confirm is said although the modal was closed", async ({ page }) => {
+  for (const closing of [true, false]) test(`a session expired at the Confirm is said (modal ${closing ? "closed meanwhile" : "left open"})`, async ({ page }) => {
+    const name = closing ? "LO-802-Session" : "LO-802-Waiting";
     await page.goto("/locations");
     await page.locator("#add-root-summary").click();
-    await page.locator("#new-name").fill("LO-802-Session");
-    await page.locator("#new-lcode").fill("L5722");
+    await page.locator("#new-name").fill(name);
+    await page.locator("#new-lcode").fill(closing ? "L5722" : "L5723");
     await page.locator("#add-root-submit").click();
-    const row = rowOf(page, "LO-802-Session");
+    const row = rowOf(page, name);
     await expect(row).toBeVisible({ timeout: 5000 });
     let received!: () => void;
     let release!: () => void;
@@ -621,12 +622,15 @@ test.describe("Location Hierarchy CRUD (Story 2-1)", () => {
     await page.context().clearCookies();
     await confirmModal(page);
     await asked;
-    await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
+    if (closing) {
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+    }
     release();
     const entries = page.locator("#feedback-list .feedback-entry");
     await expect(entries).toContainText([/Session expired|Session expirée/], { timeout: 5000 });
     await expect(entries).toHaveCount(1);
+    await expect(dialog).toHaveCount(0);
   });
 
   // AC9: Node type dropdown has options

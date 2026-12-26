@@ -356,7 +356,8 @@
                 // body and mybibli.js leaves this request to the modal, so
                 // returning would leave the modal open with no message.
                 // The csrf-rejected 403 never comes here: its trigger
-                // closed the modal first.
+                // closed the modal first, and mybibli.js shows its entry
+                // in the page (initClosedModalErrors).
                 var xhr = detail.xhr || { responseText: "", status: 0 };
                 var region = state.dialog.querySelector("[data-modal-error]");
                 if (!region) return;

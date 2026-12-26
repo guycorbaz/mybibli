@@ -356,6 +356,31 @@ test.describe("polish-1 — admin ref-data modal lifecycle (Pattern B, #admin-mo
     await expect(modal).toHaveCount(0);
   });
 
+  test("a session expired at the ref-data Confirm is said in the page", async ({ page }) => {
+    const genreName = `ML-genre-expired-${Date.now()}`;
+    await page.goto("/admin?tab=reference_data");
+    await page.locator('[data-action="inline-form-add-toggle"][data-slot="admin-ref-genres-add"]').click();
+    await page.locator('#admin-ref-genres-add input[name="name"]').fill(genreName);
+    await page
+      .locator("#admin-ref-genres-add")
+      .getByRole("button", { name: /Save|Enregistrer/i })
+      .click();
+    const genreRow = page.locator("#admin-ref-genres-list li").filter({ hasText: genreName });
+    await expect(genreRow).toBeVisible({ timeout: 5000 });
+    await genreRow
+      .getByRole("button", { name: new RegExp(`Delete.*${genreName}|Supprimer.*${genreName}`, "i") })
+      .click();
+    const modal = page.locator("#admin-modal-slot dialog[open]");
+    await expect(modal).toBeVisible({ timeout: 5000 });
+    await page.context().clearCookies();
+    await confirmAdminModal(page);
+    await expect(
+      page.locator("#feedback-list .feedback-entry").filter({ hasText: /Session expired|Session expirée/ }),
+    ).toHaveCount(1, { timeout: 5000 });
+    await expect(modal).toHaveCount(0);
+    await expect(genreRow).toBeVisible();
+  });
+
   test("AC2 ref-data delete: HX-Trigger: modal-close closes admin-modal-slot on success", async ({
     page,
   }) => {

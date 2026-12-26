@@ -254,10 +254,15 @@
                 if (xhr.readyState === 4) gone = !document.contains(elt);
             });
             xhr.addEventListener("loadend", function () {
-                if (!gone || (xhr.status >= 200 && xhr.status < 400)) return;
-                // The CSRF refusal too: htmx looks for its HX-Retarget from
-                // the Confirm's root, which is no longer the page, and gives
-                // up before csrf.js can let it in.
+                // The CSRF refusal closes the modal itself (`csrf-rejected`,
+                // modal.js and inline-form.js) before htmx looks for its
+                // HX-Retarget, from the Confirm's root: no longer the page,
+                // so htmx gives up before csrf.js can let the entry in.
+                var refused = xhr.status === 403
+                    && /csrf-rejected/.test(xhr.getResponseHeader("HX-Trigger") || "")
+                    && !document.contains(elt);
+                if (!gone && !refused) return;
+                if (xhr.status >= 200 && xhr.status < 400) return;
                 var entry = window.mybibliFeedback.entryOf(xhr.responseText);
                 if (entry) injectServerFeedback(entry);
                 else injectErrorFeedback(window.mybibliFeedback.genericErrorText(xhr.status));
