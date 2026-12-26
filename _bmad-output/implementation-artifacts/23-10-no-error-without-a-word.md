@@ -39,4 +39,8 @@ One Medium, four Low, all fixed: the CSRF refusal of a closed modal was still sh
 
 ### Pass 2 — 2026-12-27
 
-One Medium, older than the story, fixed: with the modal left open, the refusal of an expired session closed it without a word (S3e, both slots). Low: a comment. Kept: in the admin slot, the late success of a delete still empties the slot out of band, so it can close the confirmation opened meanwhile; nothing typed is lost there. A third pass reads this fix (Rule #6).
+One Medium, older than the story, fixed: with the modal left open, the refusal of an expired session closed it without a word (S3e, both slots). Low: a comment. Kept: in the admin slot, the late success of a delete still empties the slot out of band, so it can close the confirmation opened meanwhile; nothing typed is lost there. 
+
+### Pass 3 — 2026-12-27
+
+The last fix read again: no finding.
