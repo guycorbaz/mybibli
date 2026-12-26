@@ -2,7 +2,8 @@
 //! refused, what each record holds, and what follows the kept title. Then
 //! (story 23-6) merge them: see [`merge`].
 //!
-//! **Locks (Rule #22), each by primary key:** the duplicate's series, then
+//! **Locks (Rule #22), each by primary key:** the proposal the merge accepts,
+//! if any (story 23-11), the duplicate's series, then
 //! both titles, lowest id first (the order of the series proposals), then
 //! what belongs to the duplicate. A volume, a credit, a place or a label
 //! cannot be added to a locked title: its foreign key waits. A deadlock
@@ -28,7 +29,7 @@ use crate::models::title_tome::TitleTomeModel;
 use crate::models::volume::VolumeModel;
 use crate::services::cover_consistency::{Actor, local_cover_id};
 use crate::services::cover_staging;
-use crate::services::proposals::ProposalService;
+use crate::services::merge_proposals::{self, Answered, MergeTable, Pair};
 use crate::services::soft_delete::SoftDeleteService;
 
 /// Why two titles are never merged.
@@ -263,6 +264,8 @@ pub struct MergeRequest {
     /// [`shown_state`] of the page: what has a choice and moves no version.
     pub shown: String,
     pub choices: Choices,
+    /// Story 23-11 — the proposal this merge accepts, in its transaction.
+    pub proposal: Option<Answered>,
 }
 
 /// The credits and the covers of both titles, as the page shows them (pure).
@@ -361,7 +364,7 @@ async fn merge_and_finish(
     if let Some(before) = &committed.copy_cover {
         merged.cover_failed = !install_cover(pool, covers_dir, request, before).await;
     }
-    outdate_proposals(pool, request.duplicate_id).await;
+    merge_proposals::outdate_proposals_on(pool, MergeTable::Titles, request.duplicate_id).await;
     Ok(MergeOutcome::Merged(merged))
 }
 
@@ -377,6 +380,12 @@ async fn merge_once(pool: &DbPool, request: &MergeRequest, actor: &Actor) -> Res
     let credit_ids = TitleMergeModel::credit_ids(pool, kept_id, duplicate_id).await?;
 
     let mut tx = pool.begin().await?;
+    if let Some(answered) = request.proposal {
+        let pair = Pair { table: MergeTable::Titles, kept: kept_id, duplicate: duplicate_id };
+        if !merge_proposals::lock_in(&mut tx, answered, pair).await? {
+            return changed;
+        }
+    }
     let live_series: BTreeSet<u64> =
         ExpectedTomeModel::lock_series_ids_in(&mut tx, &series_ids).await?.into_iter().map(|s| s.id).collect();
     let first = TitleModel::find_by_id_in(&mut tx, kept_id.min(duplicate_id), true).await?;
@@ -387,6 +396,7 @@ async fn merge_once(pool: &DbPool, request: &MergeRequest, actor: &Actor) -> Res
     };
     let (kept, duplicate) = if first.id == kept_id { (first, second) } else { (second, first) };
     if kept.version != request.kept_version || duplicate.version != request.duplicate_version {
+        merge_proposals::commit_if_outdated(tx, request.proposal).await?;
         return changed;
     }
     if let Some(refusal) = refusal(&kept, &duplicate) {
@@ -401,6 +411,13 @@ async fn merge_once(pool: &DbPool, request: &MergeRequest, actor: &Actor) -> Res
     let their_credits = TitleMergeModel::credits_in(&mut tx, duplicate_id).await?;
     let people = |rows: &[TitleCreditRow]| -> Credits { rows.iter().map(|c| (c.contributor_id, c.role_id)).collect() };
     if shown_state((&kept, &people(&own_credits)), (&duplicate, &people(&their_credits))) != request.shown {
+        return changed;
+    }
+    // Nothing is written yet: an outdated proposal is all this commits.
+    if let Some(answered) = request.proposal
+        && !merge_proposals::accept_in(&mut tx, answered, actor.user_id).await?
+    {
+        tx.commit().await?;
         return changed;
     }
     let places = TitleMergeModel::places_in(&mut tx, duplicate_id).await?;
@@ -605,30 +622,6 @@ async fn replace_cover(
         .map_err(|e| AppError::Internal(e.to_string()))?;
     tx.commit().await?;
     Ok(())
-}
-
-/// Mark the proposals pending on the absorbed title outdated (D13), one
-/// transaction each: a decision locks the proposal before the title, the
-/// reverse of the merge. One that fails is found outdated when it is decided.
-async fn outdate_proposals(pool: &DbPool, duplicate_id: u64) {
-    let ids = match TitleMergeModel::pending_proposals(pool, duplicate_id).await {
-        Ok(ids) => ids,
-        Err(e) => {
-            tracing::warn!(duplicate_id, error = %e, "Proposals of a merged title not read");
-            return;
-        }
-    };
-    for id in ids {
-        if let Err(e) = outdate_proposal(pool, id).await {
-            tracing::warn!(proposal_id = id, error = %e, "Proposal of a merged title not marked outdated");
-        }
-    }
-}
-
-async fn outdate_proposal(pool: &DbPool, id: u64) -> Result<(), String> {
-    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
-    ProposalService::check_staleness_in(&mut tx, id).await.map_err(|e| e.to_string())?;
-    tx.commit().await.map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

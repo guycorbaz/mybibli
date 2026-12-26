@@ -184,17 +184,4 @@ impl TitleMergeModel {
         .await?;
         Ok(())
     }
-
-    /// The pending proposals with a line on a title, from the target index.
-    pub async fn pending_proposals(pool: &DbPool, title_id: u64) -> Result<Vec<u64>, AppError> {
-        Ok(sqlx::query_scalar(
-            "SELECT DISTINCT p.id FROM proposal_items i FORCE INDEX (idx_proposal_items_target) \
-             STRAIGHT_JOIN proposals p ON p.id = i.proposal_id \
-             WHERE i.target_table = 'titles' AND i.target_id = ? AND i.deleted_at IS NULL \
-               AND p.status = 'pending' AND p.deleted_at IS NULL ORDER BY p.id",
-        )
-        .bind(title_id)
-        .fetch_all(pool)
-        .await?)
-    }
 }

@@ -4,15 +4,21 @@
  * will move, confirms. A pair with two ISBNs, and a record changed meanwhile,
  * are refused with their reason.
  *
+ * Story 23-11: the agent proposes the pair; a librarian reads both records and
+ * why only an administrator decides; the administrator chooses and merges from
+ * the proposal's page.
+ *
  * Spec ID "TM". Asserts only on its own titles (Rule #23).
  */
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, request as playwrightRequest, type Page } from "@playwright/test";
 import { checkAccessibility } from "../../helpers/accessibility";
 import { loginAs } from "../../helpers/auth";
 import { expectHtmxProcessed } from "../../helpers/htmx";
 import { specIsbn } from "../../helpers/isbn";
 import { scanTitleAndVolume } from "../../helpers/loans";
+import { mcpCallTool } from "../../helpers/mcp";
 import { confirmModal } from "../../helpers/modal";
+import { newProposeKey, revokeProposeKey } from "../../helpers/proposals";
 import { specVcode } from "../../helpers/vcode";
 
 /** Scan a title with one volume; its number. */
@@ -120,4 +126,57 @@ test("a librarian has no merge", async ({ page }) => {
   await expect(page.locator("#title-merge")).toHaveCount(0);
   const answer = await page.request.get(`/title/${id}/merge`);
   expect(answer.status()).toBe(403);
+});
+
+test("the agent proposes a merge, an administrator accepts it", async ({ page, baseURL }) => {
+  test.setTimeout(90000);
+  const key = await newProposeKey(page, "title-merge");
+  const agent = await playwrightRequest.newContext({ baseURL: baseURL! });
+  try {
+    const vcode = specVcode("TM", 6);
+    const kept = await newTitle(page, specIsbn("TM", 6), specVcode("TM", 5));
+    const duplicate = await newTitle(page, specIsbn("TM", 7), vcode);
+    const propose = () =>
+      mcpCallTool(agent, key.plaintext, "propose_title_merge", {
+        kept_id: Number(kept),
+        duplicate_id: Number(duplicate),
+        note: "Same edition, entered twice",
+        sources: ["https://example.org/notice-tm"],
+      });
+    // Two ISBNs: refused to the agent as on the page.
+    expect((await propose()).isError).toBe(true);
+    await clearIsbn(page, duplicate);
+    const filed = await propose();
+    expect(filed.isError, JSON.stringify(filed.content)).toBe(false);
+    const proposal = `/proposals/${filed.structuredContent.proposal_id as number}`;
+
+    await page.context().clearCookies();
+    await loginAs(page, "librarian");
+    await page.goto(proposal);
+    await expect(page.locator("#proposal-merge-admin-only")).toContainText(
+      /only an administrator|seul un administrateur|Nur ein Administrator|solo un amministratore/,
+    );
+    await expect(page.locator("#merge-form")).toContainText(specIsbn("TM", 6));
+    await expect(page.locator("#merge-submit, #proposal-reject-button, #merge-form input[type=radio]")).toHaveCount(0);
+    await checkAccessibility(page);
+
+    await page.context().clearCookies();
+    await loginAs(page, "admin");
+    await page.goto(proposal);
+    await expect(page.locator("[data-merge-note]")).toHaveText("Same edition, entered twice");
+    await expect(page.locator("#merge-isbn-kept")).toBeChecked();
+    await checkAccessibility(page);
+    await expectHtmxProcessed(page.locator("#merge-form"));
+    await page.locator("#merge-submit").click();
+    await confirmModal(page);
+    await expect(page.locator("#merge-done-link")).toBeFocused();
+    await page.locator("#merge-done-link").click();
+    await page.waitForURL(new RegExp(`/title/${kept}$`));
+    await expect(page.locator("#title-volumes-list")).toContainText(vcode);
+    await page.goto(proposal);
+    await expect(page.locator("#proposal-detail-body")).toHaveAttribute("data-proposal-status", "accepted");
+  } finally {
+    await agent.dispose();
+    await revokeProposeKey(page, key.label);
+  }
 });

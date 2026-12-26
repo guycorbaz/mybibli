@@ -1850,6 +1850,8 @@ proposals:
   stale_why_label_target_gone: "Der markierte Titel oder das markierte Exemplar wurde nach dem Einreichen des Vorschlags gelöscht."
   # Story 15-5 — volume value proposals
   kind_volume_value: "Wert eines Exemplars"
+  kind_merge: "Dublette zum Zusammenführen"
+  merge_admin_only: "Eine Zusammenführung ist endgültig: Nur ein Administrator kann diesen Vorschlag annehmen oder ablehnen."
   summary_current_value: "Aktueller Wert %{amount}"
   summary_list_price: "Listenpreis bei Erscheinen %{amount}"
   accept_modal_current_value: "Beim Annehmen wird der aktuelle Wert von %{target} auf %{amount} gesetzt, mit heutigem Datum."

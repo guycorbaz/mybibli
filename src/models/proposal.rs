@@ -35,10 +35,13 @@ pub enum ProposalKind {
     /// Story 15-5 (#564) — a volume's current value and, when it has no
     /// purchase price, its list price at publication.
     VolumeValue,
+    /// Story 23-11 (#591) — two titles or two contributors are the same;
+    /// decided by an administrator only.
+    Merge,
 }
 
 impl ProposalKind {
-    pub const ALL: [ProposalKind; 7] = [
+    pub const ALL: [ProposalKind; 8] = [
         ProposalKind::SeriesCreate,
         ProposalKind::SeriesAttach,
         ProposalKind::Metadata,
@@ -46,6 +49,7 @@ impl ProposalKind {
         ProposalKind::LabelAttach,
         ProposalKind::SeriesUpdate,
         ProposalKind::VolumeValue,
+        ProposalKind::Merge,
     ];
 
     pub fn as_str(&self) -> &'static str {
@@ -57,6 +61,7 @@ impl ProposalKind {
             ProposalKind::LabelAttach => "label_attach",
             ProposalKind::SeriesUpdate => "series_update",
             ProposalKind::VolumeValue => "volume_value",
+            ProposalKind::Merge => "merge",
         }
     }
 
@@ -116,13 +121,16 @@ pub enum ProposalTargetTable {
     Series,
     /// Story 13-9 (#581) — a label proposal on a volume.
     Volumes,
+    /// Story 23-11 (#591) — a merge of two contributors.
+    Contributors,
 }
 
 impl ProposalTargetTable {
-    pub const ALL: [ProposalTargetTable; 3] = [
+    pub const ALL: [ProposalTargetTable; 4] = [
         ProposalTargetTable::Titles,
         ProposalTargetTable::Series,
         ProposalTargetTable::Volumes,
+        ProposalTargetTable::Contributors,
     ];
 
     pub fn as_str(&self) -> &'static str {
@@ -130,6 +138,7 @@ impl ProposalTargetTable {
             ProposalTargetTable::Titles => "titles",
             ProposalTargetTable::Series => "series",
             ProposalTargetTable::Volumes => "volumes",
+            ProposalTargetTable::Contributors => "contributors",
         }
     }
 
@@ -139,6 +148,7 @@ impl ProposalTargetTable {
             ProposalTargetTable::Titles => "title",
             ProposalTargetTable::Series => "series",
             ProposalTargetTable::Volumes => "volume",
+            ProposalTargetTable::Contributors => "contributor",
         }
     }
 
@@ -1208,7 +1218,7 @@ impl ProposalModel {
                    FROM proposal_items \
                    WHERE proposal_id IN ({placeholders}) AND deleted_at IS NULL) i \
              WHERE line IN ('series', 'field', 'credit', 'cover', 'label', 'series_update', 'current_value', \
-                            'list_price') \
+                            'list_price', 'merge_kept', 'merge_duplicate') \
              ORDER BY proposal_id, id"
         );
         let mut q = sqlx::query(&sql);
@@ -1420,6 +1430,45 @@ impl ProposalModel {
         .fetch_optional(&mut *conn)
         .await?;
         Ok(found)
+    }
+
+    /// Story 23-11 — the oldest live pending `merge` proposal naming both
+    /// records, whichever is kept. Starts from the target index; plain read.
+    pub async fn pending_merge(
+        conn: &mut MySqlConnection,
+        table: ProposalTargetTable,
+        a: u64,
+        b: u64,
+    ) -> Result<Option<u64>, AppError> {
+        Ok(sqlx::query_scalar(
+            "SELECT p.id FROM proposal_items i FORCE INDEX (idx_proposal_items_target) \
+             STRAIGHT_JOIN proposals p ON p.id = i.proposal_id \
+             STRAIGHT_JOIN proposal_items other ON other.proposal_id = p.id \
+             WHERE i.target_table = ? AND i.target_id = ? AND i.deleted_at IS NULL \
+               AND other.target_table = i.target_table AND other.target_id = ? AND other.deleted_at IS NULL \
+               AND p.kind = 'merge' AND p.status = 'pending' AND p.deleted_at IS NULL \
+             ORDER BY p.id ASC LIMIT 1",
+        )
+        .bind(table.as_str())
+        .bind(a)
+        .bind(b)
+        .fetch_optional(&mut *conn)
+        .await?)
+    }
+
+    /// Every live pending proposal on a record (story 23-6, D13). Starts from
+    /// the target index; plain read.
+    pub async fn pending_on(pool: &DbPool, table: ProposalTargetTable, id: u64) -> Result<Vec<u64>, AppError> {
+        Ok(sqlx::query_scalar(
+            "SELECT DISTINCT p.id FROM proposal_items i FORCE INDEX (idx_proposal_items_target) \
+             STRAIGHT_JOIN proposals p ON p.id = i.proposal_id \
+             WHERE i.target_table = ? AND i.target_id = ? AND i.deleted_at IS NULL \
+               AND p.status = 'pending' AND p.deleted_at IS NULL ORDER BY p.id",
+        )
+        .bind(table.as_str())
+        .bind(id)
+        .fetch_all(pool)
+        .await?)
     }
 
     /// Story 15-5 — the oldest live pending `volume_value` proposal on a

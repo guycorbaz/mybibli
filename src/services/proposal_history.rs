@@ -19,7 +19,9 @@
 //!   story 12-2): a rejection blocks only the same image; a cover filed
 //!   before has the legacy key `cover:titles/{id}` and blocks nothing new;
 //! - `label_attach` (story 13-9) — the target (title or volume) and the
-//!   label id: `label:titles/{id}:{label_id}` / `label:volumes/{id}:{label_id}`.
+//!   label id: `label:titles/{id}:{label_id}` / `label:volumes/{id}:{label_id}`;
+//! - `merge` (story 23-11) — the two records, whichever is kept:
+//!   `merge:titles/{lowest}+{highest}` / `merge:contributors/…`.
 //!
 //! The subject is read from the items as filed (the shapes documented in
 //! `series_proposals`, `metadata_proposals`, `cover_proposals`) and
@@ -53,6 +55,7 @@ use crate::models::proposal::{
     ProposalTargetTable, SubjectLineRow,
 };
 use crate::services::metadata_proposals::fold_name;
+use crate::services::merge_proposals::{MergeTable, Pair};
 use crate::services::proposals::{NewProposal, ProposalError};
 
 /// The `settings` key of the delay.
@@ -205,6 +208,12 @@ pub enum ProposalSubject {
         volume_id: u64,
         fingerprint: String,
     },
+    /// Story 23-11 — two records said to be the same, with their names at
+    /// filing (the kept one's first).
+    Merge {
+        pair: Pair,
+        names: (String, String),
+    },
 }
 
 /// Story 15-4 (D4) — the SHA-256 (hex) of a series change in canonical
@@ -320,6 +329,14 @@ impl ProposalSubject {
                 }),
             // Story 16-3 — a list price may be filed without a value, and
             // then carries the fingerprint.
+            ProposalKind::Merge => {
+                let line = |name: &str| lines.iter().find(|l| l.line == Some(name));
+                let (kept, duplicate) = (line("merge_kept")?, line("merge_duplicate")?);
+                Some(ProposalSubject::Merge {
+                    pair: Pair::of(kept.target, duplicate.target)?,
+                    names: (kept.name?.to_string(), duplicate.name?.to_string()),
+                })
+            }
             ProposalKind::VolumeValue => lines
                 .iter()
                 .find(|l| l.line == Some("current_value"))
@@ -383,6 +400,12 @@ impl ProposalSubject {
                 volume_id,
                 fingerprint,
             } => format!("volume_value:volumes/{volume_id}:{fingerprint}"),
+            ProposalSubject::Merge { pair, .. } => format!(
+                "merge:{}/{}+{}",
+                pair.table.target().as_str(),
+                pair.kept.min(pair.duplicate),
+                pair.kept.max(pair.duplicate)
+            ),
         };
         key.chars().take(MAX_EQUIVALENCE_KEY_CHARS).collect()
     }
@@ -404,6 +427,14 @@ impl ProposalSubject {
             },
             ProposalSubject::SeriesUpdate { series_id, .. } => json!({ "series_id": series_id }),
             ProposalSubject::VolumeValue { volume_id, .. } => json!({ "volume_id": volume_id }),
+            ProposalSubject::Merge { pair, .. } => match pair.table {
+                MergeTable::Titles => {
+                    json!({ "kept_title_id": pair.kept, "duplicate_title_id": pair.duplicate })
+                }
+                MergeTable::Contributors => {
+                    json!({ "kept_contributor_id": pair.kept, "duplicate_contributor_id": pair.duplicate })
+                }
+            },
         }
     }
 
@@ -436,6 +467,12 @@ impl ProposalSubject {
             ProposalSubject::VolumeValue { volume_id, .. } => {
                 format!("these amounts for volume {volume_id}")
             }
+            ProposalSubject::Merge { pair, .. } => format!(
+                "a merge of the {}s {} and {}",
+                pair.table.target().noun(),
+                pair.kept,
+                pair.duplicate
+            ),
         }
     }
 }
@@ -1002,6 +1039,21 @@ mod tests {
                 vec![item(title(7), json!({"line": "field", "field": "cover"}))]
             )
         );
+    }
+
+    // Story 23-11 — a merge is keyed by its pair, in either direction.
+    #[test]
+    fn merge_key_is_the_unordered_pair() {
+        let contributor = |id| Some(ProposalTarget { table: ProposalTargetTable::Contributors, id });
+        let merge = |kept, duplicate| {
+            let line = |line: &str| json!({"line": line, "name": "N"});
+            key_of(ProposalKind::Merge, vec![item(kept, line("merge_kept")), item(duplicate, line("merge_duplicate"))])
+        };
+        assert_eq!(merge(title(12), title(9)).as_deref(), Some("merge:titles/9+12"));
+        assert_eq!(merge(title(9), title(12)), merge(title(12), title(9)));
+        assert_eq!(merge(contributor(9), contributor(12)).as_deref(), Some("merge:contributors/9+12"));
+        assert_eq!(merge(title(9), contributor(12)), None);
+        assert_eq!(merge(title(9), title(9)), None);
     }
 
     // Story 13-9 — a label proposal is keyed by its target and its label.

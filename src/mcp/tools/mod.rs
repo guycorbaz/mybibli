@@ -15,6 +15,7 @@ mod list_volumes_to_value;
 mod proposal_args;
 mod propose_cover;
 mod propose_label;
+mod propose_merge;
 mod propose_series_attach;
 mod propose_series_create;
 mod propose_series_update;
@@ -53,18 +54,22 @@ pub fn registry() -> ToolRegistry {
         .with(list_labels::ListLabels)
         .with(propose_label::ProposeLabel)
         .with(propose_volume_value::ProposeVolumeValue)
+        .with(propose_merge::ProposeTitleMerge)
+        .with(propose_merge::ProposeContributorMerge)
         .with(list_volumes_to_value::ListVolumesToValue)
         .with(get_skill::GetSkill)
 }
 
 /// The tools that file proposals (story 11-12 on); every other tool reads.
 #[cfg(test)]
-const PROPOSE_TOOLS: [&str; 7] = [
+const PROPOSE_TOOLS: [&str; 9] = [
+    "propose_contributor_merge",
     "propose_cover",
     "propose_label",
     "propose_series_attach",
     "propose_series_create",
     "propose_series_update",
+    "propose_title_merge",
     "propose_title_metadata",
     "propose_volume_value",
 ];
@@ -217,11 +222,13 @@ mod tests {
                 "list_titles_with_incomplete_metadata",
                 "list_titles_without_cover",
                 "list_volumes_to_value",
+                "propose_contributor_merge",
                 "propose_cover",
                 "propose_label",
                 "propose_series_attach",
                 "propose_series_create",
                 "propose_series_update",
+                "propose_title_merge",
                 "propose_title_metadata",
                 "propose_volume_value",
                 "search_contributors",

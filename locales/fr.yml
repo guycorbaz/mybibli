@@ -1862,6 +1862,8 @@ proposals:
   stale_why_label_target_gone: "le titre ou le volume qu'elle marque a été supprimé après le dépôt de la proposition."
   # Story 15-5 — volume value proposals
   kind_volume_value: "Valeur d'un volume"
+  kind_merge: "Doublon à fusionner"
+  merge_admin_only: "Une fusion est définitive : seul un administrateur peut accepter ou refuser cette proposition."
   summary_current_value: "Valeur actuelle %{amount}"
   summary_list_price: "Prix catalogue à la parution %{amount}"
   accept_modal_current_value: "Accepter fixe la valeur actuelle de %{target} à %{amount}, datée d'aujourd'hui."

@@ -22,6 +22,23 @@ impl std::fmt::Display for ContributorModel {
 }
 
 impl ContributorModel {
+    /// Names of the live contributors among `ids`.
+    pub async fn live_names_in(
+        conn: &mut MySqlConnection,
+        ids: &[u64],
+    ) -> Result<std::collections::HashMap<u64, String>, AppError> {
+        if ids.is_empty() {
+            return Ok(Default::default());
+        }
+        let placeholders = vec!["?"; ids.len()].join(", ");
+        let sql = format!("SELECT id, name FROM contributors WHERE id IN ({placeholders}) AND deleted_at IS NULL");
+        let mut q = sqlx::query_as::<_, (u64, String)>(&sql);
+        for id in ids {
+            q = q.bind(id);
+        }
+        Ok(q.fetch_all(conn).await?.into_iter().collect())
+    }
+
     pub async fn find_by_id(pool: &DbPool, id: u64) -> Result<Option<ContributorModel>, AppError> {
         tracing::debug!(id = id, "Looking up contributor by ID");
 

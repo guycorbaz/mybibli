@@ -649,6 +649,7 @@ async fn a_correction_and_a_merge_of_its_contributor_both_finish(pool: DbPool) {
             name: Side::Kept,
             biography: Side::Kept,
             remember: true,
+            proposal: None,
         };
         let ((_, body), merged) = tokio::join!(accept(&f, &pool, id), merge(&pool, request, &actor));
         assert!(matches!(merged.unwrap(), MergeOutcome::Merged(_)), "round {round}");

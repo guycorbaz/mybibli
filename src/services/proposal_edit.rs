@@ -407,7 +407,7 @@ pub fn keep_of(kind: ProposalKind, line: &LineView, live_lines: usize) -> Option
         "series_new" | "series_target" | "series_update" => Some(Keep::SeriesLine),
         "cover" => Some(Keep::Cover),
         _ if kind == ProposalKind::Cover => Some(Keep::Cover),
-        _ if kind == ProposalKind::LabelAttach => Some(Keep::LastLine),
+        _ if matches!(kind, ProposalKind::LabelAttach | ProposalKind::Merge) => Some(Keep::LastLine),
         // Story 15-5 (D6) — the current value is what the proposal is for.
         "current_value" => Some(Keep::LastLine),
         // Story 16-3 — a list price filed without a current value.
@@ -435,7 +435,7 @@ fn keep_reason(kind: ProposalKind, values: &Value, live_lines: usize) -> Option<
         Some("cover") => Some(Keep::Cover),
         _ if kind == ProposalKind::Cover => Some(Keep::Cover),
         // Story 13-9 — a label proposal's single line.
-        _ if kind == ProposalKind::LabelAttach => Some(Keep::LastLine),
+        _ if matches!(kind, ProposalKind::LabelAttach | ProposalKind::Merge) => Some(Keep::LastLine),
         Some("current_value") => Some(Keep::LastLine),
         // Story 16-3 — a list price filed without a current value.
         Some("list_price") if live_lines <= 1 => Some(Keep::LastLine),
@@ -869,7 +869,7 @@ async fn edit_line_in(
         // A label proposal is accepted or rejected as it is (story 13-9).
         // Story 15-5 (D6) — amounts are accepted, rejected or (the list
         // price) removed, never retyped here.
-        ProposalKind::Cover | ProposalKind::LabelAttach | ProposalKind::VolumeValue => {
+        ProposalKind::Cover | ProposalKind::LabelAttach | ProposalKind::VolumeValue | ProposalKind::Merge => {
             return Err(EditError::NotEditable);
         }
         ProposalKind::SeriesCreate | ProposalKind::SeriesAttach => {
@@ -1038,7 +1038,8 @@ pub fn has_lines_to_apply(kind: ProposalKind, lines: &[LineView]) -> bool {
         ProposalKind::SeriesCreate
         | ProposalKind::Cover
         | ProposalKind::LabelAttach
-        | ProposalKind::VolumeValue => true,
+        | ProposalKind::VolumeValue
+        | ProposalKind::Merge => true,
         // Story 15-4 — a field change or a removal.
         ProposalKind::SeriesUpdate => lines
             .iter()

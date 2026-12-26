@@ -41,6 +41,7 @@ async fn request(pool: &DbPool, kept: u64, duplicate: u64, choices: &[(&str, &st
         duplicate_version: stored(pool, duplicate).await.version,
         shown: compare(pool, kept, duplicate).await.unwrap().unwrap().shown_state(),
         choices: parse_choices(choices.iter().copied()).unwrap(),
+        proposal: None,
     }
 }
 
