@@ -142,8 +142,16 @@ fn parse_musicbrainz_response(
         .and_then(|v| v.as_str())
         .map(|mbid| format!("https://coverartarchive.org/release/{mbid}/front-250"));
 
+    // The language of the release's titles (#817): `{"language": "eng"}`.
+    let language = release
+        .get("text-representation")
+        .and_then(|v| v.get("language"))
+        .and_then(|v| v.as_str())
+        .and_then(super::language::language_code);
+
     Ok(Some(MetadataResult {
         title,
+        language,
         authors,
         publisher,
         publication_date,
@@ -206,6 +214,24 @@ mod tests {
                 .unwrap()
                 .contains("coverartarchive.org")
         );
+    }
+
+    /// #817 — the release names its language; it was not read.
+    #[test]
+    fn the_language_of_the_release_is_read() {
+        let language = |representation: serde_json::Value| {
+            let release = serde_json::json!({ "title": "T", "text-representation": representation });
+            parse_musicbrainz_response(&serde_json::json!({ "releases": [release] }))
+                .unwrap()
+                .unwrap()
+                .language
+        };
+        let named = |code: &str| serde_json::json!({ "language": code, "script": "Latn" });
+        assert_eq!(language(named("eng")).as_deref(), Some("en"));
+        assert_eq!(language(named("fra")).as_deref(), Some("fr"));
+        assert_eq!(language(named("mul")), None, "several languages");
+        assert_eq!(language(serde_json::json!({ "language": null })), None);
+        assert_eq!(language(serde_json::Value::Null), None);
     }
 
     #[test]

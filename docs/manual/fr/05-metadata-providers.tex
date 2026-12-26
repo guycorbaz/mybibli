@@ -227,6 +227,12 @@ donc contenir de vrais titres français, y compris des nouveaux : laissez-les
 tels quels, ils restent dans la liste. Un livre étranger dont l'ISBN est en 978-2 ou 979-10 n'y
 figure pas.
 
+Une langue est enregistrée sous son code à deux lettres (\texttt{fr},
+\texttt{nl}) quand elle en a un, quoi qu'écrive la source. Jusqu'à la version 1.31.1, certaines
+sources laissaient leur code à trois lettres (\texttt{fre}, \texttt{dut}) :
+le premier démarrage de la version 1.31.2 les remplace, sauf sur les titres
+dont la langue a été modifiée à la main.
+
 \section{Clés d'API}
 
 Trois fournisseurs requièrent une clé d'API :
@@ -293,6 +299,14 @@ de chapitre.
         \emph{usage personnel / non-commercial}.
   \item Collez la clé dans mybibli.
 \end{enumerate}
+
+mybibli demande à TMDb les titres et les résumés des films dans la
+langue par défaut de l'instance (\emph{Admin → Système}). Quand un film
+n'a pas de résumé dans cette langue, son résumé anglais est repris ; de
+même son titre anglais, quand le seul autre est dans une écriture non
+latine. OMDb, qui répond en anglais, est interrogé en premier : TMDb sert
+pour les films qu'OMDb ne trouve pas, ou pour tous quand seule la clé TMDb
+est renseignée.
 
 \section{Où vivent les clés}
 

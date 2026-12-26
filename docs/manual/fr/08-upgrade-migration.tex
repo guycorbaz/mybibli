@@ -148,6 +148,38 @@ Chaque release mybibli publie une page GitHub Release avec :
 Lisez les notes avant de mettre à jour. Les breaking changes
 portent une étiquette \emph{Breaking} bien visible.
 
+\section{Nouveautés de la 1.31.2}\label{sec:whats-new-1.31.2}
+
+La version 1.31.2 corrige une faiblesse de sécurité de l'assistant
+d'installation et plusieurs bogues de langue et de recherche. Une petite
+migration automatique, aucune nouvelle variable d'environnement.
+
+\begin{itemize}
+  \item \textbf{Sécurité : l'assistant d'installation.} Dès qu'un
+        administrateur existe, un assistant non terminé ne répond plus qu'à
+        cet administrateur connecté. Auparavant, toute personne pouvant
+        joindre l'instance pouvait s'en servir pour prendre le contrôle du
+        compte. Pour savoir si la vôtre était exposée, ouvrez
+        \texttt{/setup} avant la mise à jour : une réponse « introuvable »
+        signifie que l'assistant est terminé et que l'instance n'était pas
+        concernée.
+  \item \textbf{Votre langue.} L'allemand et l'italien sont maintenant
+        conservés avec votre compte, comme le français et l'anglais. Si vous
+        utilisez l'une de ces langues, choisissez-la une nouvelle fois après
+        la mise à jour ; si le sélecteur l'affiche déjà, passez d'abord par
+        une autre. L'assistant propose comme langue par défaut celle dans
+        laquelle vous le lisez.
+  \item \textbf{Recherche.} Un mot à trait d'union
+        (\texttt{Saint-Germain}, \texttt{J.-K. Huysmans}) est trouvé tel
+        qu'il s'écrit (section~\ref{sec:search}).
+  \item \textbf{La langue des titres.} Les films et les CD prennent la
+        langue que donne leur source. Toutes les sources donnent désormais
+        le même code à deux lettres, et les codes à trois lettres déjà
+        enregistrés sont remplacés au premier démarrage
+        (section~\ref{sec:title-language}). Les titres et résumés de TMDb
+        sont demandés dans la langue par défaut.
+\end{itemize}
+
 \section{Nouveautés de la 1.31.1}\label{sec:whats-new-1.31.1}
 
 La version 1.31.1 corrige un bogue signalé par un utilisateur. Aucune

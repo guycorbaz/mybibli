@@ -7,14 +7,17 @@
 //! "Wizard active" is the boolean
 //! `(active_admin_count == 0) AND (setup_completed_at IS NONE)`. Both
 //! halves must be true:
-//!   * `admin_count > 0` → wizard inactive (upgrade-from-pre-Epic-8 path).
-//!   * `setup_completed_at IS NOT NULL` → wizard inactive (single-use).
+//!   * `admin_count > 0` → no redirect any more (login takes over). The
+//!     wizard itself stays open until its last step, to a signed-in
+//!     administrator only (`routes::setup::resolve_active_step`): this
+//!     middleware does not protect it.
+//!   * `setup_completed_at IS NOT NULL` → wizard over (single-use).
 //!
 //! The predicate is computed once at startup and cached in
 //! `Arc<RwLock<SetupGateState>>` to avoid a DB round-trip per request.
 //! Step 1 (admin created) and Step 4 (`setup_completed_at` written)
-//! invalidate the cache via `invalidate_gate_state` — both call sites
-//! live inside the wizard handlers, so no other write path needs to know.
+//! recompute the cache through `refresh`, and a wizard page does it again
+//! when it finds an administrator while the cache still says active.
 //!
 //! `MYBIBLI_SKIP_SETUP=1|true|TRUE` bypasses the middleware entirely.
 //! The env var is read **once at startup** (matches the

@@ -76,6 +76,15 @@ pub async fn prepare_database(pool: &DbPool) {
         );
     }
 
+    // #812: sources' three-letter language codes to the two-letter ones, once
+    // per database.
+    if let Err(e) = crate::services::language_repair::repair_language_codes_once(pool).await {
+        tracing::error!(
+            error = %e,
+            "Language codes: startup repair failed (non-fatal, continuing)"
+        );
+    }
+
     // Story 17-6 (#656): the default MCP skills, offered once per database.
     crate::services::default_skills::insert_defaults(pool).await;
 

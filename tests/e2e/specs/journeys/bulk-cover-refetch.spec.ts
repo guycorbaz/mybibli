@@ -112,11 +112,14 @@ test.describe("Issue #419 — bulk cover-refetch pacing + summary", () => {
       timeout: 10000,
     });
 
-    await page.goto("/admin?tab=health");
+    // One bulk run at a time: the metadata backfill of another spec may hold it.
     const refetchButton = page.getByRole("button", {
       name: /Re-fetch missing covers|Récupérer les couvertures manquantes/i,
     });
-    await expect(refetchButton).toBeEnabled();
+    await expect(async () => {
+      await page.goto("/admin?tab=health");
+      await expect(refetchButton).toBeEnabled({ timeout: 1000 });
+    }).toPass({ timeout: 120_000, intervals: [2_000] });
     await refetchButton.click();
     await expect(
       page.getByText(

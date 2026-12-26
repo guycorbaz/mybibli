@@ -11,6 +11,9 @@
 //!     through unconditionally so this module is reachable even on a
 //!     fresh install. Once `setup_completed_at` is set, every handler
 //!     here returns 404 (single-use property).
+//!   * As soon as an administrator exists, every handler here requires
+//!     a signed-in administrator (`resolve_active_step`), whatever the
+//!     state of the wizard.
 //!   * The CSRF middleware runs before each POST handler (no entry in
 //!     `CSRF_EXEMPT_ROUTES`); the anonymous-session row's CSRF token
 //!     mints on the first GET hit and the wizard form echoes it via
@@ -34,7 +37,7 @@ use std::collections::HashMap;
 
 use crate::AppState;
 use crate::error::AppError;
-use crate::middleware::auth::Session;
+use crate::middleware::auth::{Role, Session};
 use crate::middleware::locale::Locale;
 use crate::middleware::setup_gate::refresh as refresh_gate;
 use crate::services::admin_system::{
@@ -492,15 +495,46 @@ fn render_page(
 
 // ─── Resume helpers ──────────────────────────────────────────────
 
+/// The entry check of every wizard handler: 404 once the wizard is completed,
+/// and, as soon as an administrator exists, a signed-in administrator only.
+/// The setup gate does not protect these routes then: it stops at the first
+/// administrator, while the wizard stays open until its last step.
 async fn resolve_active_step(
     state: &AppState,
+    session: &Session,
+    loc: &'static str,
 ) -> Result<(SetupStep, SetupPredicateInputs), AppError> {
     let inputs = setup::fetch_predicate_inputs(&state.pool).await?;
     // `resolve_step` now narrows to Step 2/3/4 internally when an admin
     // exists (post-P1 — see story 8-8 review). `None` ⇒ wizard inactive.
     let step = setup::resolve_step(&inputs)
         .ok_or_else(|| AppError::NotFound("setup".to_string()))?;
+    if inputs.active_admin_count > 0 {
+        // The gate reads a cache, and Step 1 may have stopped between its
+        // INSERT and the refresh. A gate still active would send `/login`
+        // back here, and this check would send it to `/login` again.
+        if gate_reads_active(state) {
+            refresh_gate(&state.setup_gate, &state.pool).await;
+        }
+        require_wizard_admin(session, loc)?;
+    }
     Ok((step, inputs))
+}
+
+/// The gate's cached state (a poisoned lock is read all the same).
+fn gate_reads_active(state: &AppState) -> bool {
+    state
+        .setup_gate
+        .read()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .active
+}
+
+/// An anonymous visitor goes to the login page and comes back to the wizard.
+/// Steps 2 to 4 always ask for it: with no administrator yet, that visitor
+/// ends on Step 1.
+fn require_wizard_admin(session: &Session, loc: &'static str) -> Result<(), AppError> {
+    session.require_role_with_return(Role::Admin, "/setup", loc)
 }
 
 /// Look up the active admin row (id, username, version). Returns
@@ -526,8 +560,8 @@ const COOKIE_BACK_TARGET: &str = "setup_back_target";
 
 /// Cookie name carrying a one-shot flash message i18n key. Set by
 /// Step 1's `admin_already_created` race branch (story 8-8 review
-/// P20) so the losing browser sees a localized banner explaining the
-/// 303 instead of the silent re-resolution it used to get.
+/// P20). The losing browser is not signed in, so it now meets the login
+/// page first; the message shows only if the wizard renders Step 1 again.
 const COOKIE_FLASH_KEY: &str = "setup_flash";
 
 /// Build a `Set-Cookie` value that clears a one-shot cookie. Used after
@@ -556,17 +590,35 @@ async fn step2_values(state: &AppState) -> Result<StepFormValues, AppError> {
     Ok(values)
 }
 
+/// What the migration seeds in `default_language`: value and row version.
+const SEEDED_DEFAULT_LANGUAGE: (&str, i32) = ("fr", 1);
+
+/// The language Step 3 pre-selects (#815): the stored one once somebody chose
+/// it, the reader's own while the row is still the seeded one. That seed is
+/// nobody's choice, and since #810 it is also the language of new titles.
+fn preselected_language(stored: Option<(String, i32)>, reader: &'static str) -> String {
+    match stored {
+        Some((value, version))
+            if (value.as_str(), version) != SEEDED_DEFAULT_LANGUAGE
+                && validate_default_language(&value, reader).is_ok() =>
+        {
+            value
+        }
+        _ => reader.to_string(),
+    }
+}
+
 /// Pre-fill Step 3 form values from the current `settings` row contents.
-async fn step3_values(state: &AppState) -> Result<StepFormValues, AppError> {
-    let mut values = StepFormValues::default();
-    if let Some((v, _)) =
-        fetch_setting_value_and_version(&state.pool, KEY_DEFAULT_LANGUAGE).await?
-    {
-        values.language = v;
-    }
-    if values.language.is_empty() {
-        values.language = "fr".to_string();
-    }
+/// `reader` is the locale the wizard is shown in.
+async fn step3_values(
+    state: &AppState,
+    reader: &'static str,
+) -> Result<StepFormValues, AppError> {
+    let stored = fetch_setting_value_and_version(&state.pool, KEY_DEFAULT_LANGUAGE).await?;
+    let mut values = StepFormValues {
+        language: preselected_language(stored, reader),
+        ..Default::default()
+    };
     if let Some((v, _)) =
         fetch_setting_value_and_version(&state.pool, KEY_OVERDUE_THRESHOLD).await?
     {
@@ -633,7 +685,7 @@ pub async fn setup_page(
     Extension(locale): Extension<Locale>,
     jar: CookieJar,
 ) -> Result<(CookieJar, Response), AppError> {
-    let (resolved_step, _inputs) = resolve_active_step(&state).await?;
+    let (resolved_step, _inputs) = resolve_active_step(&state, &session, locale.0).await?;
 
     // Story 8-8 review P18: Step 2's Previous button drops a
     // `setup_back_target=admin` cookie before 303-ing. The next
@@ -686,7 +738,7 @@ pub async fn setup_page(
             render_step_providers(csrf, locale.0, &values)?
         }
         SetupStep::Preferences => {
-            let values = step3_values(&state).await?;
+            let values = step3_values(&state, locale.0).await?;
             render_step_preferences(csrf, locale.0, &values, &FieldErrors::new())?
         }
         SetupStep::Done => {
@@ -729,7 +781,7 @@ pub async fn step_1_submit(
     Form(form): Form<Step1Form>,
 ) -> Result<(CookieJar, Response), AppError> {
     // Defense-in-depth self-gate.
-    let _ = resolve_active_step(&state).await?; // 404 if wizard inactive.
+    let _ = resolve_active_step(&state, &session, locale.0).await?; // 404 if wizard inactive.
 
     if form.back {
         // Step 1 has no Previous (it's the first step). 303 to /setup
@@ -750,6 +802,11 @@ pub async fn step_1_submit(
     // `Option<&str>` and skips re-hashing when `None`.
     let existing_admin = fetch_active_admin(&state.pool).await?;
     let admin_already_exists = existing_admin.is_some();
+    // Again here: another browser may have created the administrator since
+    // the entry check, and the update path rewrites that account.
+    if admin_already_exists {
+        require_wizard_admin(&session, lang)?;
+    }
 
     let mut errors: FieldErrors = HashMap::new();
     if username.is_empty() {
@@ -834,10 +891,9 @@ pub async fn step_1_submit(
             }
             Err(e) => return Err(e),
         }
-        // No session rotation in update-mode — the user is still
-        // authenticated under the existing admin's session (or
-        // anonymous; either way the cookie does not change). The
-        // gate cache also stays the same (admin_count stays 1).
+        // No session rotation in update-mode — the administrator is
+        // still signed in, the cookie does not change. The gate cache
+        // also stays the same (admin_count stays 1).
         return Ok((jar, Redirect::to("/setup").into_response()));
     }
 
@@ -869,10 +925,8 @@ pub async fn step_1_submit(
             return Ok((jar, resp));
         }
         Err(AppError::Conflict(ref code)) if code == "admin_already_created" => {
-            // Another browser raced us. Drop a one-shot flash cookie
-            // (story 8-8 review P20) so the next GET /setup renders a
-            // localized banner explaining the silent step transition;
-            // refresh the gate cache and 303.
+            // Another browser raced us: refresh the gate cache and 303,
+            // which ends on the login page (see `COOKIE_FLASH_KEY`).
             let flash = Cookie::build((
                 COOKIE_FLASH_KEY.to_string(),
                 "setup.errors.admin_already_created_by_other_browser".to_string(),
@@ -887,6 +941,10 @@ pub async fn step_1_submit(
         }
         Err(e) => return Err(e),
     };
+
+    // Before anything that can fail: an administrator now exists, and a gate
+    // still active would keep `/login` out of reach.
+    refresh_gate(&state.setup_gate, &state.pool).await;
 
     // Mint a fresh authenticated session for the new admin and rotate
     // the cookie. The resolver middleware suppresses its own anonymous
@@ -904,8 +962,6 @@ pub async fn step_1_submit(
         state.session_timeout_secs(),
     );
     let jar = jar.add(cookie);
-
-    refresh_gate(&state.setup_gate, &state.pool).await;
     Ok((jar, Redirect::to("/setup").into_response()))
 }
 
@@ -959,12 +1015,13 @@ where
 
 pub async fn step_2_submit(
     State(state): State<AppState>,
-    _session: Session,
-    Extension(_locale): Extension<Locale>,
+    session: Session,
+    Extension(locale): Extension<Locale>,
     jar: CookieJar,
     Form(form): Form<Step2Form>,
 ) -> Result<(CookieJar, Response), AppError> {
-    let _ = resolve_active_step(&state).await?;
+    let _ = resolve_active_step(&state, &session, locale.0).await?;
+    require_wizard_admin(&session, locale.0)?;
 
     if form.back {
         // Story 8-8 review P18 / D3: drop a one-shot back-target
@@ -1039,7 +1096,8 @@ pub async fn step_3_submit(
     Extension(locale): Extension<Locale>,
     Form(form): Form<Step3Form>,
 ) -> Result<Response, AppError> {
-    let _ = resolve_active_step(&state).await?;
+    let _ = resolve_active_step(&state, &session, locale.0).await?;
+    require_wizard_admin(&session, locale.0)?;
 
     if form.back {
         // Step 3 → Step 2: 303; resolver re-renders Step 2.
@@ -1096,10 +1154,12 @@ pub struct CompleteForm {
 
 pub async fn complete_submit(
     State(state): State<AppState>,
-    _session: Session,
+    session: Session,
+    Extension(locale): Extension<Locale>,
     Form(form): Form<CompleteForm>,
 ) -> Result<Response, AppError> {
-    let _ = resolve_active_step(&state).await?;
+    let _ = resolve_active_step(&state, &session, locale.0).await?;
+    require_wizard_admin(&session, locale.0)?;
 
     if form.back {
         // Step 4 has no Previous in the UI, but a malicious / scripted
@@ -1136,6 +1196,21 @@ mod tests {
         let html = render_progress(SetupStep::Admin, "de").unwrap();
         assert!(html.contains("Schritt 1:") && html.contains("(aktuell)"), "{html}");
         assert!(!html.contains("Step 1"), "{html}");
+    }
+
+    /// #815: the seeded value is nobody's choice; a saved one is kept.
+    #[test]
+    fn step_3_preselects_the_readers_language_until_one_was_saved() {
+        let stored = |value: &str, version| Some((value.to_string(), version));
+        for reader in ["fr", "en", "de", "it"] {
+            assert_eq!(preselected_language(stored("fr", 1), reader), reader);
+            assert_eq!(preselected_language(None, reader), reader);
+            assert_eq!(preselected_language(stored("fr", 2), reader), "fr");
+            assert_eq!(preselected_language(stored("it", 2), reader), "it");
+            // Set by hand in SQL, without a version bump.
+            assert_eq!(preselected_language(stored("it", 1), reader), "it");
+            assert_eq!(preselected_language(stored("", 2), reader), reader);
+        }
     }
 
     #[test]

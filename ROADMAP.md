@@ -32,11 +32,9 @@ mybibli follows [Semantic Versioning](https://semver.org/) 2.0.
 
 ## Now
 
-**Current stable: [`v1.31.1`](https://github.com/guycorbaz/mybibli/releases/tag/v1.31.1)**
-(2026-12-26) — a fix on v1.31.0: a new title takes the language its
-source gives, else your default language, instead of French; a filter on
-the home page lists the titles to correct. **No migration, no new
-variable.** The section below has the detail; every release before it has
+**Current stable: [`v1.31.2`](https://github.com/guycorbaz/mybibli/releases/tag/v1.31.2)**
+(2026-12-26) — a security fix of the setup wizard, and fixes of the search
+and of languages. **One automatic migration, no new variable.** The section below has the detail; every release before it has
 its own section further down, and this is the file that carries them — the
 README carries no version, and the website tells the same story for a
 different audience.
@@ -48,6 +46,29 @@ shelving plan for comics ([#655](https://github.com/guycorbaz/mybibli/issues/655
 ([#589](https://github.com/guycorbaz/mybibli/issues/589)) and merging duplicates ([#591](https://github.com/guycorbaz/mybibli/issues/591)). The base-path setting
 for reverse proxies ([#492](https://github.com/guycorbaz/mybibli/issues/492)) comes later. Everything else open lives
 in the issue tracker.
+
+## v1.31.2 — setup wizard security, search and languages *(shipped)*
+
+Shipped 2026-12-26. A patch on v1.31.1, outside any epic. **One automatic
+migration, no new variable** — back up, pull the image and recreate the
+container (`docker compose up -d`).
+
+- **Security: the setup wizard.** Once an administrator exists, an
+  unfinished wizard answers that signed-in administrator only; anyone who
+  could reach the instance could use it to take over the account
+  ([GHSA-h9qw-987m-qwfq](https://github.com/guycorbaz/mybibli/security/advisories/GHSA-h9qw-987m-qwfq)).
+  An instance whose wizard was finished (`/setup` answers "not found") was
+  not affected.
+- [#811](https://github.com/guycorbaz/mybibli/issues/811) — a hyphenated word (Saint-Germain, J.-K. Huysmans) is found as
+  it is written.
+- [#816](https://github.com/guycorbaz/mybibli/issues/816) — German and Italian are stored as a user's language;
+  [#815](https://github.com/guycorbaz/mybibli/issues/815) — the wizard pre-selects the reader's language as the default.
+- [#817](https://github.com/guycorbaz/mybibli/issues/817), [#820](https://github.com/guycorbaz/mybibli/issues/820) — films and CDs take the language their source gives;
+  TMDb is asked in the default language.
+- [#812](https://github.com/guycorbaz/mybibli/issues/812) — one two-letter code per language from every source; the
+  three-letter codes already stored are rewritten once at the first start.
+- **Manual** (EN + FR): chapters 1, 2, 3, 5 and 7, *What's new in 1.31.2* in
+  chapter 8.
 
 ## v1.31.1 — the language of new titles *(shipped)*
 

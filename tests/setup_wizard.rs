@@ -15,6 +15,7 @@
 //! ```
 
 use crate::common::state::{StateExt, state_with_pool};
+use crate::common::web::{Browser, get_anonymous, seed_admin, seed_librarian};
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use mybibli::db::DbPool;
@@ -241,18 +242,10 @@ async fn step_1_rejects_short_password(pool: DbPool) {
 }
 
 /// CR #96 — AC13 concurrent first-launch race. Two browsers race
-/// through Step 1 with the SAME username; the in-tx COUNT-and-INSERT
-/// guard (defense-in-depth) AND the underlying `uq_users_username`
-/// constraint (the actual enforcement) together must produce exactly
-/// one admin row.
-///
-/// Different-username races (where both browsers happen to pick
-/// non-colliding names) are NOT covered here — under MariaDB
-/// REPEATABLE READ both COUNTs see the pre-INSERT snapshot, both
-/// INSERTs succeed on distinct usernames, and the COUNT guard is
-/// circumvented. That's a known scope limitation of the explicit
-/// guard; the underlying correctness comes from the UNIQUE
-/// constraint which only catches identical names.
+/// through Step 1 with the SAME username: the settings-row lock and the
+/// COUNT behind it, then the `uq_users_username` constraint, leave exactly
+/// one admin row. Different names:
+/// `two_browsers_never_create_two_administrators`.
 ///
 /// `#[sqlx::test]` provisions a multi-connection pool (default 10),
 /// so `tokio::spawn` × 2 against `router.clone()` exercises true
@@ -620,4 +613,236 @@ async fn force_set_active_false_lets_routes_through(pool: DbPool) {
         StatusCode::SEE_OTHER,
         "with gate inactive, GET / should not be redirected to /setup"
     );
+}
+
+/// The `value` of the checked language radio on the Step 3 page read with
+/// this `Accept-Language`.
+async fn checked_language(router: &axum::Router, admin: &Browser, accept_language: &str) -> String {
+    let res = router
+        .clone()
+        .oneshot(
+            Request::get("/setup")
+                .header("cookie", format!("session={}", admin.cookie))
+                .header("accept-language", accept_language)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(res.into_body(), usize::MAX).await.unwrap();
+    let html = String::from_utf8(body.to_vec()).unwrap();
+    let checked: Vec<&str> = html
+        .split("<input")
+        .filter_map(|input| input.split('>').next())
+        .filter(|tag| tag.contains("name=\"default_language\"") && tag.contains("checked"))
+        .collect();
+    assert_eq!(checked.len(), 1, "exactly one language is pre-selected: {checked:?}");
+    checked[0]
+        .split("value=\"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .unwrap()
+        .to_string()
+}
+
+/// #815 — Step 3 pre-selects the reader's language while `default_language`
+/// is the seeded `fr`, and a language somebody saved from then on.
+#[sqlx::test(migrations = "./migrations")]
+async fn step_3_preselects_the_readers_language(pool: DbPool) {
+    // An administrator stands for Step 1, the marker for Step 2.
+    seed_admin(&pool, "wizard_admin").await;
+    sqlx::query(
+        "INSERT INTO settings (setting_key, setting_value) VALUES ('setup_step_2_done', '1') \
+         ON DUPLICATE KEY UPDATE setting_value = '1'",
+    )
+        .execute(&pool)
+        .await
+        .unwrap();
+    // The gate is inactive as soon as an administrator exists.
+    let router = app(state_with_pool(pool.clone()));
+    let admin = Browser::login(&router, "wizard_admin").await;
+
+    for reader in ["de", "en", "it", "fr"] {
+        assert_eq!(checked_language(&router, &admin, reader).await, reader);
+    }
+
+    sqlx::query(
+        "UPDATE settings SET setting_value = 'it', version = version + 1 \
+         WHERE setting_key = 'default_language'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        checked_language(&router, &admin, "de").await,
+        "it",
+        "a saved language is not replaced by the reader's"
+    );
+}
+
+/// What the wizard can write: the administrators, and its settings rows.
+async fn wizard_writes(pool: &DbPool) -> (Vec<(String, String, i32)>, Vec<(String, String, i32)>) {
+    let admins = sqlx::query_as(
+        "SELECT username, password_hash, version FROM users WHERE role = 'admin' ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let settings = sqlx::query_as(
+        "SELECT setting_key, setting_value, version FROM settings ORDER BY setting_key",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    (admins, settings)
+}
+
+const WIZARD_POSTS: [(&str, &str); 6] = [
+    ("/setup/step-1", "username=intruder&password=intruder_pass&_back=0"),
+    ("/setup/step-1", "username=intruder&password=&_back=0"),
+    ("/setup/step-2", "tmdb_api_key=intruder_key&_back=0"),
+    ("/setup/step-2", "_back=1"),
+    ("/setup/step-3", "default_language=it&overdue_threshold_days=3&_back=0"),
+    ("/setup/complete", "_back=0"),
+];
+
+/// Once an administrator exists, an uncompleted wizard answers nobody else:
+/// no page, no write. Only the signed-in administrator resumes it.
+#[sqlx::test(migrations = "./migrations")]
+async fn an_unfinished_wizard_answers_only_the_administrator(pool: DbPool) {
+    ensure_no_admin(&pool).await;
+    seed_admin(&pool, "owner").await;
+    seed_librarian(&pool, "helper").await;
+    let router = app(state_with_pool(pool.clone()));
+    let before = wizard_writes(&pool).await;
+
+    let res = get_anonymous(&router, "/setup").await;
+    assert_eq!(res.status(), StatusCode::SEE_OTHER);
+    assert_eq!(res.headers()["location"], "/login?next=%2Fsetup");
+    let anonymous = Browser::anonymous(&router).await;
+    let librarian = Browser::login(&router, "helper").await;
+    assert_eq!(librarian.get(&router, "/setup").await.0, StatusCode::FORBIDDEN);
+
+    for (path, form) in WIZARD_POSTS {
+        let body = format!("_csrf_token={}&{form}", anonymous.csrf);
+        let res = anonymous.send(&router, "POST", path, &body, false).await;
+        assert_eq!(res.status(), StatusCode::SEE_OTHER, "anonymous POST {path}");
+        assert_eq!(res.headers()["location"], "/login?next=%2Fsetup", "{path}");
+        let body = format!("_csrf_token={}&{form}", librarian.csrf);
+        let res = librarian.send(&router, "POST", path, &body, false).await;
+        assert_eq!(res.status(), StatusCode::FORBIDDEN, "librarian POST {path}");
+    }
+    assert_eq!(wizard_writes(&pool).await, before, "nothing was written");
+
+    // The administrator resumes where the wizard stopped, and finishes it.
+    let owner = Browser::login(&router, "owner").await;
+    let (status, html) = owner.get(&router, "/setup").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(html.contains("name=\"google_books_api_key\""), "Step 2 is shown");
+    let body = format!("_csrf_token={}&_back=0", owner.csrf);
+    let res = owner.send(&router, "POST", "/setup/complete", &body, false).await;
+    assert_eq!(res.headers()["location"], "/catalog");
+    assert_eq!(owner.get(&router, "/setup").await.0, StatusCode::NOT_FOUND);
+}
+
+/// Two browsers create the first administrator at once, under two names: one
+/// account, never rewritten by the browser that lost.
+#[sqlx::test(migrations = "./migrations")]
+async fn two_browsers_never_create_two_administrators(pool: DbPool) {
+    ensure_no_admin(&pool).await;
+    let router = app(state_with_pool(pool.clone()).with_setup_gate(WIZARD_ACTIVE));
+    let mut posts = Vec::new();
+    for name in ["first_name", "second_name"] {
+        let (cookie, csrf) = anonymous_session(&router, &pool).await;
+        let request = Request::post("/setup/step-1")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .header("cookie", cookie)
+            .body(Body::from(format!(
+                "_csrf_token={csrf}&username={name}&password=pass_{name}&_back=0"
+            )))
+            .unwrap();
+        posts.push(tokio::spawn(router.clone().oneshot(request)));
+    }
+    for post in posts {
+        assert_eq!(post.await.unwrap().unwrap().status(), StatusCode::SEE_OTHER);
+    }
+    let versions: Vec<(i32,)> =
+        sqlx::query_as("SELECT version FROM users WHERE role = 'admin' AND deleted_at IS NULL")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(versions, [(1,)], "one administrator, as created");
+}
+
+/// The same race, step by step: while one creation is not committed the other
+/// waits, then refuses. Only that one settings row is locked.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_second_creation_waits_for_the_first_and_refuses(pool: DbPool) {
+    use mybibli::services::setup::create_or_update_admin;
+    ensure_no_admin(&pool).await;
+    let mut first = pool.begin().await.unwrap();
+    sqlx::query("SELECT setting_key FROM settings WHERE setting_key = 'setup_completed_at' FOR UPDATE")
+        .execute(&mut *first)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO users (username, password_hash, role) VALUES ('first', 'x', 'admin')")
+        .execute(&mut *first)
+        .await
+        .unwrap();
+
+    let second = tokio::spawn({
+        let pool = pool.clone();
+        async move { create_or_update_admin(&pool, "second", "second_pass").await }
+    });
+    // Another setting is not locked meanwhile.
+    let other = sqlx::query("UPDATE settings SET version = version + 1 WHERE setting_key = 'default_language'")
+        .execute(&pool);
+    tokio::time::timeout(std::time::Duration::from_secs(5), other)
+        .await
+        .expect("another settings row must stay writable")
+        .unwrap();
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    assert!(!second.is_finished(), "the second creation must wait");
+    first.commit().await.unwrap();
+    let refused = second.await.unwrap().unwrap_err();
+    assert!(refused.to_string().contains("admin_already_created"), "{refused}");
+}
+
+/// A gate cache left active after the administrator exists (Step 1 stopped
+/// before its refresh) must not bounce between `/setup` and `/login`.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_stale_gate_does_not_keep_the_login_page_away(pool: DbPool) {
+    ensure_no_admin(&pool).await;
+    seed_admin(&pool, "owner").await;
+    let router = app(state_with_pool(pool).with_setup_gate(WIZARD_ACTIVE));
+    let res = get_anonymous(&router, "/setup").await;
+    assert_eq!(res.headers()["location"], "/login?next=%2Fsetup");
+    let res = get_anonymous(&router, "/login?next=%2Fsetup").await;
+    assert_eq!(res.status(), StatusCode::OK);
+}
+
+/// Before the first administrator, Step 1 is the only write open to a visitor:
+/// nobody can close the wizard and leave the instance without an account.
+#[sqlx::test(migrations = "./migrations")]
+async fn only_step_1_is_open_before_the_first_administrator(pool: DbPool) {
+    ensure_no_admin(&pool).await;
+    let router = app(state_with_pool(pool.clone()).with_setup_gate(WIZARD_ACTIVE));
+    let (cookie, csrf) = anonymous_session(&router, &pool).await;
+    let before = wizard_writes(&pool).await;
+    for (path, form) in WIZARD_POSTS.iter().filter(|(path, _)| *path != "/setup/step-1") {
+        let res = router
+            .clone()
+            .oneshot(
+                Request::post(*path)
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .header("cookie", &cookie)
+                    .body(Body::from(format!("_csrf_token={csrf}&{form}")))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.headers()["location"], "/login?next=%2Fsetup", "{path}");
+    }
+    assert_eq!(wizard_writes(&pool).await, before, "nothing was written");
 }

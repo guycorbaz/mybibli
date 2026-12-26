@@ -205,6 +205,12 @@ French-language area (978-2 and 979-10). It can therefore hold real French
 titles, new ones included: leave them as they are, they stay in the list. A foreign book with
 an ISBN in 978-2 or 979-10 is not listed.
 
+A language is stored under its two-letter code (\texttt{fr},
+\texttt{nl}) when it has one, whatever the source writes. Up to version 1.31.1 some sources
+left their three-letter code (\texttt{fre}, \texttt{dut}): the first start
+of version 1.31.2 rewrites them, except on titles whose language was changed
+by hand.
+
 \section{API keys}
 
 Three providers require an API key:
@@ -266,6 +272,13 @@ stays empty, see \emph{Troubleshooting} at the end of the chapter.
         \emph{Personal / non-commercial use}.
   \item Paste the key into mybibli.
 \end{enumerate}
+
+TMDb is asked for film titles and summaries in the default language of
+the instance (\emph{Admin → System}). When a film has no summary in that
+language, its English summary is used; likewise its English title when the
+only other one is in a non-Latin script. OMDb, which answers in English, is
+asked first: TMDb is used for the films OMDb does not find, or for all of
+them when only the TMDb key is set.
 
 \section{Where the keys live}
 

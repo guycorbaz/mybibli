@@ -204,6 +204,10 @@ Story 19-8 (#657): a backup present in that folder can be **restored** from Admi
 
 ---
 
+### 5.14 The setup wizard is anonymous only until the first administrator (v1.31.2)
+
+The wizard's page and first step are open to anyone while no active administrator exists; its later steps always require one, signed in. On a fresh install the first browser to reach it creates the account: finish the wizard before exposing the instance. The same goes for a restored backup that holds no active administrator: the wizard then opens over a real library. Once an administrator exists, and until the wizard is completed (404), every wizard handler requires a signed-in administrator, also on installs that never ran it (`MYBIBLI_SKIP_SETUP`, installs older than the wizard). The setup gate is not that protection: it whitelists `/setup*` and stops at the first administrator.
+
 ## 6. Cross-reference with issue #17 sub-items
 
 | Sub-item (from #17) | Status | Where |

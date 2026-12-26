@@ -7,6 +7,40 @@ use crate::models::media_type::MediaType;
 
 use super::provider::{MetadataError, MetadataProvider, MetadataResult};
 
+/// The language TMDb answers in when none is asked for.
+const TMDB_OWN_LANGUAGE: &str = "en";
+
+/// How long the English texts are waited for once the film is known. Short,
+/// as the wait counts in the lookup's own time limit (5 s by default).
+const ENGLISH_GRACE: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// A film of a TMDb answer, its texts in the language asked for.
+struct Film {
+    id: Option<u64>,
+    metadata: MetadataResult,
+}
+
+impl Film {
+    /// No translated title: TMDb then gives the original one, whatever its script.
+    fn title_is_unreadable(&self) -> bool {
+        let title = self.metadata.title.as_deref().unwrap_or_default();
+        title.contains(char::is_alphabetic) && !title.contains(|c: char| c.is_ascii_alphabetic())
+    }
+
+    fn lacks_a_text(&self) -> bool {
+        self.metadata.description.is_none() || self.title_is_unreadable()
+    }
+
+    fn complete_from(&mut self, english: MetadataResult) {
+        if self.title_is_unreadable() && english.title.is_some() {
+            self.metadata.title = english.title;
+        }
+        if self.metadata.description.is_none() {
+            self.metadata.description = english.description;
+        }
+    }
+}
+
 /// TMDb metadata provider for DVD media type (fallback after OMDb).
 /// Searches by UPC as query text.
 ///
@@ -40,6 +74,41 @@ impl TmdbProvider {
             }
         })
     }
+
+    fn default_language(&self) -> String {
+        self.settings
+            .read()
+            .map(|s| s.default_language.clone())
+            .unwrap_or_else(|_| TMDB_OWN_LANGUAGE.to_string())
+    }
+
+    /// The first film TMDb finds, its texts in `language`.
+    async fn search(
+        &self,
+        upc: &str,
+        api_key: &str,
+        language: &str,
+    ) -> Result<Option<Film>, MetadataError> {
+        let response = self
+            .client
+            .get(format!("{}/3/search/movie", self.base_url))
+            .query(&[("query", upc), ("api_key", api_key), ("language", language)])
+            .send()
+            .await
+            .map_err(|e| MetadataError::Network(e.to_string()))?;
+
+        if !response.status().is_success() {
+            let status = response.status().as_u16();
+            return Err(MetadataError::Network(format!("{status}")));
+        }
+
+        let json: serde_json::Value = response
+            .json()
+            .await
+            .map_err(|e| MetadataError::Parse(e.to_string()))?;
+
+        parse_tmdb_response(&json)
+    }
 }
 
 #[async_trait]
@@ -69,25 +138,43 @@ impl MetadataProvider for TmdbProvider {
             None => return Err(MetadataError::NotConfigured),
         };
 
-        let response = self
-            .client
-            .get(format!("{}/3/search/movie", self.base_url))
-            .query(&[("query", upc), ("api_key", &api_key)])
-            .send()
-            .await
-            .map_err(|e| MetadataError::Network(e.to_string()))?;
-
-        if !response.status().is_success() {
-            let status = response.status().as_u16();
-            return Err(MetadataError::Network(format!("{status}")));
+        // #820: titles and summaries in the instance's default language, read
+        // per fetch like the key.
+        let language = self.default_language();
+        let wanted = self.search(upc, &api_key, &language);
+        if language == TMDB_OWN_LANGUAGE {
+            return Ok(wanted.await?.map(|film| film.metadata));
         }
-
-        let json: serde_json::Value = response
-            .json()
-            .await
-            .map_err(|e| MetadataError::Parse(e.to_string()))?;
-
-        parse_tmdb_response(&json)
+        // The English texts are asked for at the same time: the whole lookup has
+        // one time limit, so a second request sent after the first could cost
+        // the film already found.
+        let english = self.search(upc, &api_key, TMDB_OWN_LANGUAGE);
+        tokio::pin!(wanted, english);
+        let mut early = None;
+        let found = loop {
+            tokio::select! {
+                answer = &mut wanted => break answer?,
+                answer = &mut english, if early.is_none() => early = Some(answer),
+            }
+        };
+        let Some(mut film) = found else {
+            return Ok(None);
+        };
+        if film.lacks_a_text() {
+            let answer = match early {
+                Some(answer) => Some(answer),
+                None => tokio::time::timeout(ENGLISH_GRACE, english).await.ok(),
+            };
+            match answer {
+                Some(Ok(Some(other))) if film.id.is_some() && other.id == film.id => {
+                    film.complete_from(other.metadata);
+                }
+                Some(Ok(_)) => {}
+                Some(Err(e)) => tracing::debug!(error = ?e, "TMDb: no English texts"),
+                None => tracing::debug!("TMDb: no English texts in time"),
+            }
+        }
+        Ok(Some(film.metadata))
     }
 
     fn health_check_url(&self) -> Option<&str> {
@@ -95,7 +182,7 @@ impl MetadataProvider for TmdbProvider {
     }
 }
 
-fn parse_tmdb_response(json: &serde_json::Value) -> Result<Option<MetadataResult>, MetadataError> {
+fn parse_tmdb_response(json: &serde_json::Value) -> Result<Option<Film>, MetadataError> {
     let results = json.get("results").and_then(|v| v.as_array());
     let movie = match results.and_then(|arr| arr.first()) {
         Some(m) => m,
@@ -132,15 +219,18 @@ fn parse_tmdb_response(json: &serde_json::Value) -> Result<Option<MetadataResult
     let language = movie
         .get("original_language")
         .and_then(|v| v.as_str())
-        .map(String::from);
+        .and_then(super::language::language_code);
 
-    Ok(Some(MetadataResult {
-        title,
-        description,
-        publication_date,
-        cover_url,
-        language,
-        ..MetadataResult::default()
+    Ok(Some(Film {
+        id: movie.get("id").and_then(|v| v.as_u64()),
+        metadata: MetadataResult {
+            title,
+            description,
+            publication_date,
+            cover_url,
+            language,
+            ..MetadataResult::default()
+        },
     }))
 }
 
@@ -178,6 +268,59 @@ mod tests {
         assert!(!with("").is_active());
     }
 
+    /// #820 — asked in the instance's default language; a text TMDb does not
+    /// have in it comes from the English answer, which never delays the film.
+    #[tokio::test]
+    async fn texts_come_in_the_default_language() {
+        use axum::extract::Query;
+        use std::collections::HashMap;
+        let answer = |Query(q): Query<HashMap<String, String>>| async move {
+            let (id, title, overview) = match (q["query"].as_str(), q["language"].as_str()) {
+                ("translated", "de") => (1, "Der Pate", "Eine Familie."),
+                ("no summary", "de") => (1, "Der Pate", ""),
+                ("not translated", "de") => (1, "千と千尋の神隠し", ""),
+                ("other film", "de") => (2, "Der Pate", ""),
+                ("slow", "de") => (1, "Der Pate", ""),
+                ("slow", "en") => std::future::pending().await,
+                ("failing", "de") => (1, "Der Pate", ""),
+                ("failing", "en") => return Err(axum::http::StatusCode::INTERNAL_SERVER_ERROR),
+                (_, "en") => (1, "The English Title", "A family."),
+                other => panic!("unexpected request {other:?}"),
+            };
+            Ok(axum::Json(serde_json::json!({ "results": [{
+                "id": id, "title": title, "overview": overview,
+                "release_date": "1972-03-14", "original_language": "en"
+            }] })))
+        };
+        let app = axum::Router::new().route("/3/search/movie", axum::routing::get(answer));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base_url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let provider = TmdbProvider {
+            client: Client::new(),
+            settings: Arc::new(RwLock::new(AppSettings {
+                tmdb_api_key: "k".to_string(),
+                default_language: "de".to_string(),
+                ..AppSettings::default()
+            })),
+            base_url,
+        };
+        for (upc, title, summary) in [
+            ("translated", "Der Pate", Some("Eine Familie.")),
+            ("no summary", "Der Pate", Some("A family.")),
+            ("not translated", "The English Title", Some("A family.")),
+            ("other film", "Der Pate", None),
+            ("slow", "Der Pate", None),
+            ("failing", "Der Pate", None),
+        ] {
+            let film = provider.lookup_by_upc(upc).await.unwrap().unwrap();
+            assert_eq!(film.title.as_deref(), Some(title), "{upc}");
+            assert_eq!(film.description.as_deref(), summary, "{upc}");
+            assert_eq!(film.language.as_deref(), Some("en"), "the film's own language");
+        }
+    }
+
     #[test]
     fn test_provider_name() {
         let provider = TmdbProvider::new(
@@ -202,7 +345,7 @@ mod tests {
             }]
         });
 
-        let result = parse_tmdb_response(&json).unwrap().unwrap();
+        let result = parse_tmdb_response(&json).unwrap().unwrap().metadata;
         assert_eq!(result.title.as_deref(), Some("Inception"));
         assert_eq!(
             result.description.as_deref(),
@@ -242,7 +385,7 @@ mod tests {
             }]
         });
 
-        let result = parse_tmdb_response(&json).unwrap().unwrap();
+        let result = parse_tmdb_response(&json).unwrap().unwrap().metadata;
         assert_eq!(result.title.as_deref(), Some("No Poster Movie"));
         assert!(result.cover_url.is_none());
     }

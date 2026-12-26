@@ -7,7 +7,7 @@ pub struct SessionRow {
     pub role: String,
     pub csrf_token: String,
     pub last_activity: chrono::DateTime<chrono::Utc>,
-    /// Stored `users.preferred_language` (`'fr'`/`'en'`). `None` when the user
+    /// Stored `users.preferred_language` (one of `i18n::SUPPORTED_LOCALES`). `None` when the user
     /// has not picked a language — locale resolution then falls through to the
     /// cookie / `Accept-Language` / default chain.
     pub preferred_language: Option<String>,

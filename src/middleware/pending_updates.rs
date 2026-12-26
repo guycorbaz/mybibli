@@ -45,7 +45,7 @@ pub async fn pending_updates_middleware(request: Request, next: Next) -> Respons
             cookie_header
                 .as_deref()
                 .and_then(extract_lang_cookie)
-                .filter(|v| v == "fr" || v == "en")
+                .filter(|v| crate::i18n::supported_locale(v).is_some())
         })
         .unwrap_or_else(|| "fr".to_string());
 

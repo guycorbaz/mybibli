@@ -125,8 +125,8 @@ le tag correspondant) :
 
 \begin{lstlisting}
 mkdir -p /srv/mybibli && cd /srv/mybibli
-curl -O https://raw.githubusercontent.com/guycorbaz/mybibli/v1.31.1/docker-compose.yml
-curl -O https://raw.githubusercontent.com/guycorbaz/mybibli/v1.31.1/.env.example
+curl -O https://raw.githubusercontent.com/guycorbaz/mybibli/v1.31.2/docker-compose.yml
+curl -O https://raw.githubusercontent.com/guycorbaz/mybibli/v1.31.2/.env.example
 cp .env.example .env
 \end{lstlisting}
 
@@ -443,8 +443,9 @@ pendant les tests automatisés. Laissez-les vides en production.
 \section{Premier boot — l'assistant de mise en service}\label{sec:first-boot}
 
 Sur une installation neuve, toute requête est redirigée vers
-\texttt{/setup} tant que l'assistant\index{assistant de mise en
-service} n'est pas terminé. L'assistant comporte quatre étapes :
+\texttt{/setup} tant que la première étape de l'assistant\index{assistant
+de mise en service} n'a pas créé le compte administrateur. L'assistant
+comporte quatre étapes :
 
 \begin{enumerate}
   \item \textbf{Compte administrateur.} Choisissez un nom
@@ -458,9 +459,11 @@ service} n'est pas terminé. L'assistant comporte quatre étapes :
         les fournisseurs à clé sont optionnels — vous pouvez sauter
         cette étape et ajouter les clés plus tard depuis
         \texttt{/admin > System > Metadata Providers}.
-  \item \textbf{Préférences.} Choisissez la langue d'interface par
-        défaut pour les visiteurs anonymes et le seuil de retard de
-        prêt (en jours).
+  \item \textbf{Préférences.} Choisissez la langue par défaut et le
+        seuil de retard de prêt (en jours). La langue par défaut sert aux
+        visiteurs dont la langue est inconnue, et à un nouveau titre quand
+        ni sa source ni le formulaire n'en donne une. La langue dans
+        laquelle vous lisez l'assistant est présélectionnée.
   \item \textbf{Terminé.} Un écran récapitulatif. Après confirmation,
         l'assistant écrit \texttt{settings.setup\_completed\_at} et
         se désactive pour la durée de vie de l'installation.
@@ -469,7 +472,9 @@ service} n'est pas terminé. L'assistant comporte quatre étapes :
 L'assistant est idempotent : si vous fermez le navigateur entre les
 étapes, rouvrez \texttt{/setup} et l'assistant reprend côté serveur à
 la bonne étape (il interroge la base à chaque chargement — il n'y a
-pas d'état client à perdre).
+pas d'état client à perdre). Une fois le compte administrateur créé,
+seul un administrateur peut continuer : tout autre visiteur est invité
+à se connecter, et un bibliothécaire est refusé.
 
 \section{Vérification de l'installation}
 

@@ -1,11 +1,12 @@
 /**
- * Story 7-3 — FR/EN language toggle E2E.
+ * Story 7-3 — language selector E2E (German and Italian: #816).
  *
- * Three journeys:
+ * Journeys:
  *  1. Anonymous visitor — nav toggle, cookie persistence across navigation.
  *  2. Authenticated persistence — stored `users.preferred_language` survives
  *     logout + cookie clear + fresh login.
- *  3. Return-URL integrity — toggle preserves the current path + query string.
+ *  3. German and Italian stored the same way (#816).
+ *  4. Return-URL integrity — toggle preserves the current path + query string.
  *
  * Selector policy (per CLAUDE.md): prefer role/text selectors. The toggle
  * emits a `<select id="lang-select">` dropdown (v1.7.0 — was originally a
@@ -139,6 +140,36 @@ test.describe("Story 7-3 — language toggle FR/EN", () => {
 
     // Cleanup: reset the stored preference so subsequent specs start clean.
     await resetLibrarianPreferenceToFr(page);
+  });
+
+  // #816 — German and Italian were kept in the browser's cookie only. On a
+  // user of its own: the other specs read the shared librarian's pages in
+  // English or French only.
+  test("a user's choice of German or Italian comes back at the next login", async ({ page }) => {
+    const username = `lang-${crypto.randomUUID().slice(0, 8)}`;
+    const password = "language-816";
+    await loginAs(page, "admin");
+    const csrf = await page.locator('meta[name="csrf-token"]').getAttribute("content");
+    const created = await page.request.post("/admin/users", {
+      form: { username, password, role: "librarian", _csrf_token: csrf! },
+    });
+    expect(created.ok()).toBe(true);
+
+    const login = async () => {
+      await logout(page);
+      await page.fill("#username", username);
+      await page.fill("#password", password);
+      await page.click("#login-submit");
+      await page.waitForURL((url) => url.pathname !== "/login");
+    };
+    await login();
+    for (const lang of ["de", "it"]) {
+      await page.locator("#lang-select").selectOption(lang);
+      await expect(page.locator("html")).toHaveAttribute("lang", lang);
+      await login();
+      await page.goto("/catalog");
+      await expect(page.locator("html")).toHaveAttribute("lang", lang);
+    }
   });
 
   test("toggle preserves current path and query string", async ({ page }) => {

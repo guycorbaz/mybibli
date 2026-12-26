@@ -604,13 +604,8 @@ impl LibraryOfCongressProvider {
         let language = fixed
             .as_deref()
             .and_then(|f| f.get(35..38))
-            .map(|l| l.trim().to_ascii_lowercase())
-            .filter(|l| {
-                l.len() == 3
-                    && l.bytes().all(|b| b.is_ascii_alphabetic())
-                    && !matches!(l.as_str(), "und" | "zxx" | "mul")
-            })
-            .map(|l| crate::metadata::language::normalize_language(&l));
+            .filter(|l| l.trim().len() == 3)
+            .and_then(crate::metadata::language::language_code);
 
         let page_count = decoded(extract_subfield(record, "300", "a"))
             .and_then(|extent| page_count_from_extent(&extent));
@@ -999,20 +994,6 @@ mod tests {
         let r = LibraryOfCongressProvider::parse_marcxml_record(body).unwrap();
         assert_eq!(r.publisher.as_deref(), Some("Real Press"));
         assert_eq!(r.publication_date.as_deref(), Some("2003"));
-    }
-
-    #[test]
-    fn marc_language_codes_map_to_iso_639_1() {
-        for (raw, expected) in [
-            ("eng", "en"),
-            ("fre", "fr"),
-            ("ger", "de"),
-            ("spa", "es"),
-            ("ita", "it"),
-            ("jpn", "jpn"),
-        ] {
-            assert_eq!(crate::metadata::language::normalize_language(raw), expected, "{raw}");
-        }
     }
 
     #[test]

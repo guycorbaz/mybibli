@@ -139,6 +139,34 @@ Every mybibli release publishes a GitHub Release page with:
 Read the notes before upgrading. Breaking changes are tagged with a
 prominent \emph{Breaking} label.
 
+\section{What's new in 1.31.2}\label{sec:whats-new-1.31.2}
+
+Version 1.31.2 fixes a security weakness of the setup wizard and several
+language and search bugs. One small automatic migration, no new environment
+variable.
+
+\begin{itemize}
+  \item \textbf{Security: the setup wizard.} Once an administrator exists,
+        an unfinished wizard answers that signed-in administrator only.
+        Before, anyone who could reach the instance could use it to take
+        over the account. To know whether yours was exposed, open
+        \texttt{/setup} before upgrading: a ``not found'' answer means the
+        wizard is finished and the instance was not affected.
+  \item \textbf{Your language.} German and Italian are now kept with your
+        account, as French and English were. If you use one of them, choose
+        it once more after the upgrade; when the selector already shows it,
+        choose another language first. The wizard pre-selects the language
+        you read it in as the default one.
+  \item \textbf{Search.} A hyphenated word (\texttt{Saint-Germain},
+        \texttt{J.-K. Huysmans}) is found as it is written
+        (section~\ref{sec:search}).
+  \item \textbf{The language of titles.} Films and CDs take the language
+        their source gives. Every source now gives the same two-letter
+        code, and the three-letter ones already stored are rewritten at the
+        first start (section~\ref{sec:title-language}). TMDb is asked for
+        titles and summaries in the default language.
+\end{itemize}
+
 \section{What's new in 1.31.1}\label{sec:whats-new-1.31.1}
 
 Version 1.31.1 fixes a bug reported by a user. No migration and no new

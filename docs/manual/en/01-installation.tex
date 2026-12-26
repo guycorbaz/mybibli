@@ -108,8 +108,8 @@ at the matching tag):
 
 \begin{lstlisting}
 mkdir -p /srv/mybibli && cd /srv/mybibli
-curl -O https://raw.githubusercontent.com/guycorbaz/mybibli/v1.31.1/docker-compose.yml
-curl -O https://raw.githubusercontent.com/guycorbaz/mybibli/v1.31.1/.env.example
+curl -O https://raw.githubusercontent.com/guycorbaz/mybibli/v1.31.2/docker-compose.yml
+curl -O https://raw.githubusercontent.com/guycorbaz/mybibli/v1.31.2/.env.example
 cp .env.example .env
 \end{lstlisting}
 
@@ -411,8 +411,8 @@ tests. Leave them unset in production.
 \section{First boot — the setup wizard}\label{sec:first-boot}
 
 On a clean install, every request is redirected to \texttt{/setup}
-until the wizard\index{setup wizard} completes. The wizard has four
-steps:
+until the first step of the wizard\index{setup wizard} has created the
+administrator account. The wizard has four steps:
 
 \begin{enumerate}
   \item \textbf{Admin account.} Choose a username and a strong
@@ -424,8 +424,11 @@ steps:
         on hand (Google Books, OMDb, TMDb). All keyed providers are
         optional — you can skip this step entirely and add keys later
         from \texttt{/admin > System > Metadata Providers}.
-  \item \textbf{Preferences.} Pick the default UI language for
-        anonymous visitors and the loan overdue threshold (in days).
+  \item \textbf{Preferences.} Pick the default language and the loan
+        overdue threshold (in days). The default language is used for
+        visitors whose own language is unknown, and for a new title when
+        neither its source nor the form gives one. The language you are
+        reading the wizard in is pre-selected.
   \item \textbf{Done.} A summary screen. After confirming, the wizard
         writes \texttt{settings.setup\_completed\_at} and disables
         itself for the lifetime of the installation.
@@ -434,7 +437,9 @@ steps:
 The wizard is idempotent: if you close the browser between steps,
 reopen \texttt{/setup} and the wizard resumes server-side at the
 right step (it queries the database on every load — there is no
-client state to lose).
+client state to lose). Once the administrator account exists, only an
+administrator can go on: any other visitor is asked to sign in, and a
+librarian is refused.
 
 \section{Verifying the install}
 
