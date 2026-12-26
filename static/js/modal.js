@@ -316,20 +316,19 @@
     // polish-1 P1: track whether a recently in-flight HTMX request
     // originated from THIS slot's modal Confirm. Used by the modal-close
     // listener below to avoid cross-slot coupling (Pattern B success
-    // would otherwise close an open Pattern A modal). Also feeds the P9
-    // fallback path (user-cancelled modal mid-flight → 4xx still surfaces
-    // in #feedback-list instead of being silently dropped).
-    var lastConfirmFromOurSlot = false;
-    function eltLooksLikeConfirm(elt) {
-        if (!elt) return false;
-        return elt.tagName === "FORM"
-            || (elt.matches && elt.matches("[data-modal-confirm]"))
-            || (elt.closest && elt.closest("[data-modal-confirm]"));
-    }
+    // would otherwise close an open Pattern A modal). Story 23-10 (#802):
+    // forgotten when its request ends, whatever the answer. An error whose
+    // modal was closed meanwhile is shown by mybibli.js
+    // (initClosedModalErrors).
+    var lastConfirmFromOurSlot = null;
     document.body.addEventListener("htmx:beforeRequest", function (evt) {
         var detail = evt.detail || {};
         if (state && originatesFromConfirm(detail.elt)) {
-            lastConfirmFromOurSlot = true;
+            var xhr = detail.xhr;
+            lastConfirmFromOurSlot = xhr;
+            xhr.addEventListener("loadend", function () {
+                if (lastConfirmFromOurSlot === xhr) lastConfirmFromOurSlot = null;
+            });
         }
     }, false);
 
@@ -345,7 +344,7 @@
         // `successful` — a failure too, never a close.
         var isFailed = detail.failed || detail.successful === false || !!detail.error;
 
-        // Path A: modal still open AND request originated from our Confirm.
+        // Modal still open AND request originated from our Confirm.
         if (originatesFromConfirm(detail.elt)) {
             if (isFailed) {
                 setBusy(false);
@@ -381,29 +380,6 @@
             close();
             return;
         }
-
-        // Path B (polish-1 P9): user closed the modal mid-flight (state is
-        // now null). If our beforeRequest had marked this request as a
-        // Confirm originating from our slot, the 4xx body would otherwise
-        // be silently discarded (the middleware stripped HX-Retarget at
-        // request time). Append to `#feedback-list` so optimistic-lock
-        // conflicts and validation errors stay visible even when the user
-        // cancelled before the response arrived.
-        if (!state && lastConfirmFromOurSlot && isFailed && eltLooksLikeConfirm(detail.elt)) {
-            lastConfirmFromOurSlot = false;
-            var fallbackXhr = detail.xhr;
-            if (!fallbackXhr) return;
-            var feedbackList = document.getElementById("feedback-list");
-            // Story 22-9 review: the same positive shape as Path A — a
-            // foreign body (a proxy's page) is never inserted raw. Under
-            // htmx 2 this path is not reached in practice: closing the
-            // modal detaches the Confirm, and the events of a detached
-            // element do not bubble to body (#802).
-            var fallbackEntry = window.mybibliFeedback.entryOf(fallbackXhr.responseText);
-            if (feedbackList && fallbackEntry) {
-                feedbackList.appendChild(fallbackEntry);
-            }
-        }
     }, false);
 
     // polish-1 AC2: server-driven modal close via `HX-Trigger: modal-close`.
@@ -415,7 +391,7 @@
     // never confirmed.
     document.body.addEventListener("modal-close", function () {
         if (lastConfirmFromOurSlot && state) close();
-        lastConfirmFromOurSlot = false;
+        lastConfirmFromOurSlot = null;
     }, false);
 
     // polish-1 P8 (decision D1): when the server emits
@@ -448,7 +424,7 @@
         isOpen: function () { return state !== null; },
         close: close,
         // Story 19-1 — true when `elt` is the open modal's Confirm, i.e.
-        // when Path A above shows the request's error inside the modal.
+        // when the listener above shows the request's error inside the modal.
         ownsRequest: function (elt) { return !!originatesFromConfirm(elt); },
     };
 })();

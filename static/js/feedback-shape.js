@@ -37,9 +37,12 @@
     }
 
     // The localized "Server error (N) — please try again." line. Without a
-    // readable bundle (no page ships that way): the status alone.
+    // readable bundle (no page ships that way): the status alone. No status
+    // means no answer at all (network error, timeout, abort): its own text,
+    // "(0)" says nothing to a reader (story 23-10, #805).
     function genericErrorText(status) {
-        var shown = String(status === undefined || status === null ? "" : status);
+        if (!status) return (bundle().errors || {}).no_answer || "";
+        var shown = String(status);
         var template = (bundle().errors || {}).server_error_retry || "";
         return template ? template.replace("%{status}", shown) : shown;
     }

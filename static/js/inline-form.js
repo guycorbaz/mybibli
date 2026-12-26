@@ -409,12 +409,17 @@
     // listener below to scope the close to OUR slot — without this,
     // a Pattern A trash success would empty `#admin-modal-slot.innerHTML`
     // and destroy any open ref-data modal (cross-slot coupling).
-    var lastRequestFromAdminSlot = false;
+    var lastRequestFromAdminSlot = null;
     document.body.addEventListener("htmx:beforeRequest", function (evt) {
         var detail = evt.detail || {};
         var slot = document.getElementById("admin-modal-slot");
         if (slot && detail.elt && slot.contains(detail.elt)) {
-            lastRequestFromAdminSlot = true;
+            // Forgotten when the request ends (story 23-10, #802), as modal.js.
+            var xhr = detail.xhr;
+            lastRequestFromAdminSlot = xhr;
+            xhr.addEventListener("loadend", function () {
+                if (lastRequestFromAdminSlot === xhr) lastRequestFromAdminSlot = null;
+            });
         }
     }, false);
 
@@ -426,7 +431,7 @@
     // Pattern B modal and vice versa).
     document.body.addEventListener("modal-close", function () {
         if (!lastRequestFromAdminSlot) return;
-        lastRequestFromAdminSlot = false;
+        lastRequestFromAdminSlot = null;
         var slot = document.getElementById("admin-modal-slot");
         if (slot) slot.innerHTML = "";
     }, false);
