@@ -30,3 +30,5 @@ No secret; no clock; (c) read-only, no threshold; (d) no new control; (e) nothin
 ## Review
 
 **Pass 1 (2026-12-26): 0 High, 2 Medium, 4 Low, all fixed.** M1: `Vingt-cinq %` sent a lone `%*`, a syntax error to MariaDB (words of punctuation only are now left out; `%%%` alone failed before this story too). M2: `J.-K. Huysmans` lost its hyphen in the `LIKE`. Lows: manual limit, agent search and mixed query tested, `_` kept inside a word.
+
+**Browser run on the combined branch (2026-12-26):** the new E2E case failed on its own set-up (placeholder genre, success text without the title); fixed, 3 runs of 3 pass.
