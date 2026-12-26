@@ -10,7 +10,8 @@ use super::provider::{MetadataError, MetadataProvider, MetadataResult};
 /// The language TMDb answers in when none is asked for.
 const TMDB_OWN_LANGUAGE: &str = "en";
 
-/// How long the English texts are waited for once the film is known.
+/// How long the English texts are waited for once the film is known. Short,
+/// as the wait counts in the lookup's own time limit (5 s by default).
 const ENGLISH_GRACE: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// A film of a TMDb answer, its texts in the language asked for.
@@ -281,13 +282,15 @@ mod tests {
                 ("other film", "de") => (2, "Der Pate", ""),
                 ("slow", "de") => (1, "Der Pate", ""),
                 ("slow", "en") => std::future::pending().await,
+                ("failing", "de") => (1, "Der Pate", ""),
+                ("failing", "en") => return Err(axum::http::StatusCode::INTERNAL_SERVER_ERROR),
                 (_, "en") => (1, "The English Title", "A family."),
                 other => panic!("unexpected request {other:?}"),
             };
-            axum::Json(serde_json::json!({ "results": [{
+            Ok(axum::Json(serde_json::json!({ "results": [{
                 "id": id, "title": title, "overview": overview,
                 "release_date": "1972-03-14", "original_language": "en"
-            }] }))
+            }] })))
         };
         let app = axum::Router::new().route("/3/search/movie", axum::routing::get(answer));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -309,6 +312,7 @@ mod tests {
             ("not translated", "The English Title", Some("A family.")),
             ("other film", "Der Pate", None),
             ("slow", "Der Pate", None),
+            ("failing", "Der Pate", None),
         ] {
             let film = provider.lookup_by_upc(upc).await.unwrap().unwrap();
             assert_eq!(film.title.as_deref(), Some(title), "{upc}");

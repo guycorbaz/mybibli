@@ -533,7 +533,7 @@ error:
   system:
     overdue_threshold_invalid: "La soglia deve essere ≥ 1 giorno"
     overdue_threshold_too_large: "La soglia deve essere ≤ 365 giorni"
-    default_language_invalid: "La lingua deve essere FR, EN, DE o IT"
+    default_language_invalid: "Scelga una lingua dall'elenco."
     default_currency_invalid: "La valuta predefinita deve essere un codice ISO 4217 a 3 lettere (es. CHF, EUR)."
     log_level_invalid: "Il livello di log deve essere un livello semplice (trace/debug/info/warn/error) o un elenco di direttive tracing-subscriber EnvFilter (es. mybibli=debug,sqlx::query=warn)."
     provider_timeout_invalid: "Il timeout deve essere compreso tra 1 e 60 secondi."
@@ -1489,7 +1489,7 @@ setup:
     username_too_long: "Il nome utente è troppo lungo (massimo 100 caratteri)."
     username_taken: "Questo nome utente è già in uso — scegline un altro."
     password_too_short: "La password deve avere almeno 8 caratteri."
-    invalid_language: "Scegli FR, EN, DE o IT."
+    invalid_language: "Scelga una lingua dall'elenco."
     overdue_must_be_positive: "La soglia di ritardo deve essere un numero intero positivo."
     admin_already_created: "Un account amministratore è stato creato da un altro browser. Ricarica."
     admin_already_created_by_other_browser: "Un altro browser ha già creato l'account amministratore. Ti abbiamo portato al passo successivo — se necessario, puoi tornare al passo precedente per aggiornare i dati dell'amministratore."

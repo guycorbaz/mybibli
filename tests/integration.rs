@@ -64,6 +64,7 @@ mod html_description_cleanup;
 mod html_description_proposals;
 mod isbn_one_rule;
 mod keyboard_shortcuts_cheat_sheet;
+mod language_code_repair;
 mod labels_crud;
 mod locale_html_safety;
 mod locale_parity;

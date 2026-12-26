@@ -546,7 +546,7 @@ error:
   system:
     overdue_threshold_invalid: "Threshold must be ≥ 1 day"
     overdue_threshold_too_large: "Threshold must be ≤ 365 days"
-    default_language_invalid: "Language must be FR or EN"
+    default_language_invalid: "Choose a language from the list."
     default_currency_invalid: "Default currency must be a 3-letter ISO 4217 code (e.g. CHF, EUR)."
     log_level_invalid: "Log level must be a plain level (trace/debug/info/warn/error) or a tracing-subscriber EnvFilter directive list (e.g. mybibli=debug,sqlx::query=warn)."
     provider_timeout_invalid: "Timeout must be between 1 and 60 seconds."
@@ -1519,7 +1519,7 @@ setup:
     username_too_long: "Username is too long (maximum 100 characters)."
     username_taken: "This username is already taken — please pick another."
     password_too_short: "Password must be at least 8 characters."
-    invalid_language: "Pick FR or EN."
+    invalid_language: "Choose a language from the list."
     overdue_must_be_positive: "Overdue threshold must be a positive integer."
     admin_already_created: "An admin account was created by another browser. Please reload."
     admin_already_created_by_other_browser: "Another browser already created the administrator account. We've moved you on to the next step — you can return to update the admin details from the previous step if needed."
