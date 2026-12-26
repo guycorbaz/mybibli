@@ -696,7 +696,11 @@ test.describe("Story 8-5 — Admin System Settings", () => {
     await page.goto(`/?q=${encodeURIComponent(name)}`);
     await chip.click();
     await page.waitForURL(/[?&]filter=french_to_check/);
-    const row = page.locator(`#browse-results a[href="/title/${id}"]`).first();
+    // The table: the default list mode hides the cards, which come first on
+    // a full page.
+    const row = page
+      .locator(`#browse-results table.browse-table a[href="/title/${id}"]`)
+      .first();
     await expect(row).toBeVisible();
 
     await openEditForm(page, id!);

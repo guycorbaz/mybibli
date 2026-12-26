@@ -43,3 +43,5 @@ BnF stores `fre` where others store `fr`: separate issue.
 ## Senior Developer Review (AI)
 
 **Pass 1 (2026-12-26): 0 High, 1 Medium, 7 Low.** Fixed: M1 (the E2E test searched a hyphenated name the search cannot find), L1 (manual: recorded source, new titles included), L2 (both blank forms tested over HTTP), L3 (role gate tested on the result list), L5 (config comment, route matrix), L7. L4 (setup wizard label "Default UI language") is visible copy: left to the project lead. L6 (three-letter codes such as `dut`) joins the BnF `fre` issue.
+
+**Pass 2 (2026-12-26): 0 High, 1 Medium, 1 Low.** The Medium, brought in by the M1 fix, was in the E2E spec (`row` matched the hidden card link on a full page): it targets the table. L8 (line widths in the manual sources) accepted: no effect on the PDF.
