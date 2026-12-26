@@ -437,7 +437,8 @@ steps:
 The wizard is idempotent: if you close the browser between steps,
 reopen \texttt{/setup} and the wizard resumes server-side at the
 right step (it queries the database on every load — there is no
-client state to lose).
+client state to lose). Once the administrator account exists, only an
+administrator can go on: any other browser is asked to sign in first.
 
 \section{Verifying the install}
 

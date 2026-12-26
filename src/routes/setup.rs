@@ -11,6 +11,9 @@
 //!     through unconditionally so this module is reachable even on a
 //!     fresh install. Once `setup_completed_at` is set, every handler
 //!     here returns 404 (single-use property).
+//!   * As soon as an administrator exists, every handler here requires
+//!     a signed-in administrator (`resolve_active_step`), whatever the
+//!     state of the wizard.
 //!   * The CSRF middleware runs before each POST handler (no entry in
 //!     `CSRF_EXEMPT_ROUTES`); the anonymous-session row's CSRF token
 //!     mints on the first GET hit and the wizard form echoes it via
@@ -34,7 +37,7 @@ use std::collections::HashMap;
 
 use crate::AppState;
 use crate::error::AppError;
-use crate::middleware::auth::Session;
+use crate::middleware::auth::{Role, Session};
 use crate::middleware::locale::Locale;
 use crate::middleware::setup_gate::refresh as refresh_gate;
 use crate::services::admin_system::{
@@ -492,15 +495,29 @@ fn render_page(
 
 // ─── Resume helpers ──────────────────────────────────────────────
 
+/// The entry check of every wizard handler: 404 once the wizard is completed,
+/// and, as soon as an administrator exists, a signed-in administrator only.
+/// The setup gate does not protect these routes then: it stops at the first
+/// administrator, while the wizard stays open until its last step.
 async fn resolve_active_step(
     state: &AppState,
+    session: &Session,
+    loc: &'static str,
 ) -> Result<(SetupStep, SetupPredicateInputs), AppError> {
     let inputs = setup::fetch_predicate_inputs(&state.pool).await?;
     // `resolve_step` now narrows to Step 2/3/4 internally when an admin
     // exists (post-P1 — see story 8-8 review). `None` ⇒ wizard inactive.
     let step = setup::resolve_step(&inputs)
         .ok_or_else(|| AppError::NotFound("setup".to_string()))?;
+    if inputs.active_admin_count > 0 {
+        require_wizard_admin(session, loc)?;
+    }
     Ok((step, inputs))
+}
+
+/// An anonymous visitor goes to the login page and comes back to the wizard.
+fn require_wizard_admin(session: &Session, loc: &'static str) -> Result<(), AppError> {
+    session.require_role_with_return(Role::Admin, "/setup", loc)
 }
 
 /// Look up the active admin row (id, username, version). Returns
@@ -651,7 +668,7 @@ pub async fn setup_page(
     Extension(locale): Extension<Locale>,
     jar: CookieJar,
 ) -> Result<(CookieJar, Response), AppError> {
-    let (resolved_step, _inputs) = resolve_active_step(&state).await?;
+    let (resolved_step, _inputs) = resolve_active_step(&state, &session, locale.0).await?;
 
     // Story 8-8 review P18: Step 2's Previous button drops a
     // `setup_back_target=admin` cookie before 303-ing. The next
@@ -747,7 +764,7 @@ pub async fn step_1_submit(
     Form(form): Form<Step1Form>,
 ) -> Result<(CookieJar, Response), AppError> {
     // Defense-in-depth self-gate.
-    let _ = resolve_active_step(&state).await?; // 404 if wizard inactive.
+    let _ = resolve_active_step(&state, &session, locale.0).await?; // 404 if wizard inactive.
 
     if form.back {
         // Step 1 has no Previous (it's the first step). 303 to /setup
@@ -768,6 +785,11 @@ pub async fn step_1_submit(
     // `Option<&str>` and skips re-hashing when `None`.
     let existing_admin = fetch_active_admin(&state.pool).await?;
     let admin_already_exists = existing_admin.is_some();
+    // Again here: another browser may have created the administrator since
+    // the entry check, and the update path rewrites that account.
+    if admin_already_exists {
+        require_wizard_admin(&session, lang)?;
+    }
 
     let mut errors: FieldErrors = HashMap::new();
     if username.is_empty() {
@@ -977,12 +999,12 @@ where
 
 pub async fn step_2_submit(
     State(state): State<AppState>,
-    _session: Session,
-    Extension(_locale): Extension<Locale>,
+    session: Session,
+    Extension(locale): Extension<Locale>,
     jar: CookieJar,
     Form(form): Form<Step2Form>,
 ) -> Result<(CookieJar, Response), AppError> {
-    let _ = resolve_active_step(&state).await?;
+    let _ = resolve_active_step(&state, &session, locale.0).await?;
 
     if form.back {
         // Story 8-8 review P18 / D3: drop a one-shot back-target
@@ -1057,7 +1079,7 @@ pub async fn step_3_submit(
     Extension(locale): Extension<Locale>,
     Form(form): Form<Step3Form>,
 ) -> Result<Response, AppError> {
-    let _ = resolve_active_step(&state).await?;
+    let _ = resolve_active_step(&state, &session, locale.0).await?;
 
     if form.back {
         // Step 3 → Step 2: 303; resolver re-renders Step 2.
@@ -1114,10 +1136,11 @@ pub struct CompleteForm {
 
 pub async fn complete_submit(
     State(state): State<AppState>,
-    _session: Session,
+    session: Session,
+    Extension(locale): Extension<Locale>,
     Form(form): Form<CompleteForm>,
 ) -> Result<Response, AppError> {
-    let _ = resolve_active_step(&state).await?;
+    let _ = resolve_active_step(&state, &session, locale.0).await?;
 
     if form.back {
         // Step 4 has no Previous in the UI, but a malicious / scripted

@@ -410,11 +410,11 @@ series id / title + set of fields / title), across all keys.
 
 | method | path | role | csrf | note |
 |---|---|---|---|---|
-| GET | `/setup` | Anonymous | — | 404 once the wizard has completed — single-use. Reachable only while the setup gate is active (`active_admin_count == 0 AND setup_completed_at IS NULL`); the gate, not a role, is what protects it. |
-| POST | `/setup/complete` | Anonymous | no | Writes `setup_completed_at`; the gate becomes a no-op forever after. |
-| POST | `/setup/step-1` | Anonymous | no | Creates the first admin and authenticates the session. Protected by the setup gate, not by a role — there is no user to have one yet. |
-| POST | `/setup/step-2` | Anonymous | no | Provider API keys. Setup gate. |
-| POST | `/setup/step-3` | Anonymous | no | Preferences. Setup gate. |
+| GET | `/setup` | Anonymous, then Admin | — | 404 once the wizard has completed — single-use. Anonymous only while no active administrator exists; from then on every handler of the wizard requires Admin (anonymous → `/login?next=/setup`, Librarian → 403). The setup gate does not protect these routes: they are on its whitelist. |
+| POST | `/setup/complete` | Anonymous, then Admin | no | Same rule. Writes `setup_completed_at`; the gate becomes a no-op forever after. |
+| POST | `/setup/step-1` | Anonymous, then Admin | no | Creates the first admin and authenticates the session. With an administrator already there it rewrites that account (the "Previous" path): Admin only, checked again right before the write. |
+| POST | `/setup/step-2` | Anonymous, then Admin | no | Provider API keys. Same rule. |
+| POST | `/setup/step-3` | Anonymous, then Admin | no | Preferences. Same rule. |
 
 ### Valuation and statistics (`src/routes/stats.rs`)
 

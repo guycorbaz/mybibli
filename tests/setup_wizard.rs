@@ -15,6 +15,7 @@
 //! ```
 
 use crate::common::state::{StateExt, state_with_pool};
+use crate::common::web::{Browser, get_anonymous, seed_admin, seed_librarian};
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use mybibli::db::DbPool;
@@ -624,11 +625,12 @@ async fn force_set_active_false_lets_routes_through(pool: DbPool) {
 
 /// The `value` of the checked language radio on the Step 3 page read with
 /// this `Accept-Language`.
-async fn checked_language(router: &axum::Router, accept_language: &str) -> String {
+async fn checked_language(router: &axum::Router, admin: &Browser, accept_language: &str) -> String {
     let res = router
         .clone()
         .oneshot(
             Request::get("/setup")
+                .header("cookie", format!("session={}", admin.cookie))
                 .header("accept-language", accept_language)
                 .body(Body::empty())
                 .unwrap(),
@@ -656,7 +658,8 @@ async fn checked_language(router: &axum::Router, accept_language: &str) -> Strin
 /// is the seeded `fr`, and a language somebody saved from then on.
 #[sqlx::test(migrations = "./migrations")]
 async fn step_3_preselects_the_readers_language(pool: DbPool) {
-    // The seeded admin stands for Step 1, the marker for Step 2.
+    // An administrator stands for Step 1, the marker for Step 2.
+    seed_admin(&pool, "wizard_admin").await;
     sqlx::query(
         "INSERT INTO settings (setting_key, setting_value) VALUES ('setup_step_2_done', '1') \
          ON DUPLICATE KEY UPDATE setting_value = '1'",
@@ -664,10 +667,12 @@ async fn step_3_preselects_the_readers_language(pool: DbPool) {
         .execute(&pool)
         .await
         .unwrap();
-    let router = app(state_with_pool(pool.clone()).with_setup_gate(WIZARD_ACTIVE));
+    // The gate is inactive as soon as an administrator exists.
+    let router = app(state_with_pool(pool.clone()));
+    let admin = Browser::login(&router, "wizard_admin").await;
 
     for reader in ["de", "en", "it", "fr"] {
-        assert_eq!(checked_language(&router, reader).await, reader);
+        assert_eq!(checked_language(&router, &admin, reader).await, reader);
     }
 
     sqlx::query(
@@ -678,8 +683,103 @@ async fn step_3_preselects_the_readers_language(pool: DbPool) {
     .await
     .unwrap();
     assert_eq!(
-        checked_language(&router, "de").await,
+        checked_language(&router, &admin, "de").await,
         "it",
         "a saved language is not replaced by the reader's"
     );
+}
+
+/// What the wizard can write: the administrators, and its settings rows.
+async fn wizard_writes(pool: &DbPool) -> (Vec<(String, String, i32)>, Vec<(String, String, i32)>) {
+    let admins = sqlx::query_as(
+        "SELECT username, password_hash, version FROM users WHERE role = 'admin' ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let settings = sqlx::query_as(
+        "SELECT setting_key, setting_value, version FROM settings ORDER BY setting_key",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    (admins, settings)
+}
+
+const WIZARD_POSTS: [(&str, &str); 6] = [
+    ("/setup/step-1", "username=intruder&password=intruder_pass&_back=0"),
+    ("/setup/step-1", "username=intruder&password=&_back=0"),
+    ("/setup/step-2", "tmdb_api_key=intruder_key&_back=0"),
+    ("/setup/step-2", "_back=1"),
+    ("/setup/step-3", "default_language=it&overdue_threshold_days=3&_back=0"),
+    ("/setup/complete", "_back=0"),
+];
+
+/// Once an administrator exists, an uncompleted wizard answers nobody else:
+/// no page, no write. Only the signed-in administrator resumes it.
+#[sqlx::test(migrations = "./migrations")]
+async fn an_unfinished_wizard_answers_only_the_administrator(pool: DbPool) {
+    ensure_no_admin(&pool).await;
+    seed_admin(&pool, "owner").await;
+    seed_librarian(&pool, "helper").await;
+    let router = app(state_with_pool(pool.clone()));
+    let before = wizard_writes(&pool).await;
+
+    let res = get_anonymous(&router, "/setup").await;
+    assert_eq!(res.status(), StatusCode::SEE_OTHER);
+    assert_eq!(res.headers()["location"], "/login?next=%2Fsetup");
+    let anonymous = Browser::anonymous(&router).await;
+    let librarian = Browser::login(&router, "helper").await;
+    assert_eq!(librarian.get(&router, "/setup").await.0, StatusCode::FORBIDDEN);
+
+    for (path, form) in WIZARD_POSTS {
+        let body = format!("_csrf_token={}&{form}", anonymous.csrf);
+        let res = anonymous.send(&router, "POST", path, &body, false).await;
+        assert_eq!(res.status(), StatusCode::SEE_OTHER, "anonymous POST {path}");
+        assert_eq!(res.headers()["location"], "/login?next=%2Fsetup", "{path}");
+        let body = format!("_csrf_token={}&{form}", librarian.csrf);
+        let res = librarian.send(&router, "POST", path, &body, false).await;
+        assert_eq!(res.status(), StatusCode::FORBIDDEN, "librarian POST {path}");
+    }
+    assert_eq!(wizard_writes(&pool).await, before, "nothing was written");
+
+    // The administrator resumes where the wizard stopped, and finishes it.
+    let owner = Browser::login(&router, "owner").await;
+    let (status, html) = owner.get(&router, "/setup").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(html.contains("name=\"google_books_api_key\""), "Step 2 is shown");
+    let body = format!("_csrf_token={}&_back=0", owner.csrf);
+    let res = owner.send(&router, "POST", "/setup/complete", &body, false).await;
+    assert_eq!(res.headers()["location"], "/catalog");
+    assert_eq!(owner.get(&router, "/setup").await.0, StatusCode::NOT_FOUND);
+}
+
+/// Two browsers create the first administrator at once, under two names: the
+/// second one never rewrites the account the first one has just created.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_second_browser_never_rewrites_the_new_administrator(pool: DbPool) {
+    ensure_no_admin(&pool).await;
+    let router = app(state_with_pool(pool.clone()).with_setup_gate(WIZARD_ACTIVE));
+    let mut posts = Vec::new();
+    for name in ["first_name", "second_name"] {
+        let (cookie, csrf) = anonymous_session(&router, &pool).await;
+        let request = Request::post("/setup/step-1")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .header("cookie", cookie)
+            .body(Body::from(format!(
+                "_csrf_token={csrf}&username={name}&password=pass_{name}&_back=0"
+            )))
+            .unwrap();
+        posts.push(tokio::spawn(router.clone().oneshot(request)));
+    }
+    for post in posts {
+        assert_eq!(post.await.unwrap().unwrap().status(), StatusCode::SEE_OTHER);
+    }
+    let versions: Vec<(i32,)> =
+        sqlx::query_as("SELECT version FROM users WHERE role = 'admin' AND deleted_at IS NULL")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert!(!versions.is_empty());
+    assert!(versions.iter().all(|(v,)| *v == 1), "an account was rewritten: {versions:?}");
 }

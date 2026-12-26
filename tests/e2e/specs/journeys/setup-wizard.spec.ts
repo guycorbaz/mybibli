@@ -48,7 +48,7 @@ test.describe("Story 8-8 — First-launch setup wizard", () => {
     "Set MYBIBLI_SETUP_E2E=1 and run against a stack WITHOUT MYBIBLI_SKIP_SETUP and a clean users table. See spec header for runbook.",
   );
 
-  test("smoke: anonymous browser → wizard → first scan", async ({ page, baseURL }) => {
+  test("smoke: anonymous browser → wizard → first scan", async ({ page, browser, baseURL }) => {
     // Pin EN cookie before the first navigation so all assertions match
     // English strings deterministically (story 8-8 i18n note).
     await page.context().addCookies([
@@ -85,6 +85,15 @@ test.describe("Story 8-8 — First-launch setup wizard", () => {
     await page.fill('input[name="username"]', "wizard_admin");
     await page.fill('input[name="password"]', "wizard_pass_8chars");
     await page.click('button[type="submit"][name="_back"][value="0"]');
+
+    // The administrator exists now: another browser is sent to the login page,
+    // while this one, signed in by Step 1, goes on.
+    const other = await browser.newContext({ baseURL });
+    const visitor = await other.newPage();
+    await visitor.goto("/setup");
+    await expect(visitor).toHaveURL(/\/login\?next=%2Fsetup$/);
+    await expect(visitor.locator('input[name="username"]')).toHaveValue("");
+    await other.close();
 
     // Step 2 — provider keys (skip everything, hit Next).
     await expect(page).toHaveURL(/\/setup$/);
