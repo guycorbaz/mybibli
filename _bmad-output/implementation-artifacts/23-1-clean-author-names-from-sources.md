@@ -1,6 +1,6 @@
 # Story 23.1: Sources give a clean author name
 
-Status: review
+Status: done
 
 ## Story
 
@@ -42,3 +42,7 @@ Run by an independent agent, on 1 500 more BnF records (699 with a statement and
 
 - [Low] Singular forms, "Anonyme" and capitals refused too; two comments and one sentence of this file corrected.
 - Accepted: "Michelin", published by "Michelin, éd. des voyages" without a corporate entry: nothing in the record says it is not a person.
+
+### Local gates — 2026-12-26
+
+clippy clean; Rust 2 149 + 1 168 passed; E2E 559 passed, 2 skipped, 0 flaky.

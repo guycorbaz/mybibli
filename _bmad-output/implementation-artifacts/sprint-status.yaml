@@ -447,7 +447,7 @@ development_status:
   # Sequencing: 23-1 -> 23-2 -> 23-3; then 23-4 -> 23-5 -> 23-6 and 23-7 -> 23-8 -> 23-9; 23-10 after 23-2;
   #   23-11 after both lines; then 23-12 (epic smoke, Rule #7) -> 23-13 -> retrospective -> release.
   epic-23: in-progress
-  23-1-clean-author-names-from-sources: review
+  23-1-clean-author-names-from-sources: done
   23-2-every-text-in-the-readers-language: backlog
   23-3-starting-data-in-the-chosen-language: backlog
   23-4-merge-two-contributors: backlog
