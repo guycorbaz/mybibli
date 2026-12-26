@@ -76,7 +76,7 @@ struct MaintenancePage<'a> {
     text: String,
 }
 
-fn locale_of(state: &AppState, request: &Request) -> &'static str {
+pub(crate) fn locale_of(state: &AppState, request: &Request) -> &'static str {
     let cookies: String = request
         .headers()
         .get_all("cookie")
@@ -145,7 +145,9 @@ fn answer(state: &AppState, request: &Request) -> Response {
         let loc = locale_of(state, request);
         let text = maintenance_text(halt.as_ref(), loc);
         if crate::middleware::htmx::is_htmx(request.headers()) {
-            let entry = crate::utils::feedback_html("error", &text, "");
+            // The locale layer has not run: the dismiss button needs `loc` too.
+            let entry =
+                crate::i18n::with_locale_sync(loc, || crate::utils::feedback_html("error", &text, ""));
             if is_modal_confirm(request.headers()) {
                 // Review pass 1: a Pattern A modal Confirm — no retarget,
                 // so `modal.js` puts the text in the dialog's error region

@@ -171,6 +171,8 @@ catalog:
   session_counter: "%{count} éléments cette session"
   session_counter_aria: "%{count} éléments catalogués cette session"
 nav:
+  main_label: "Navigation principale"
+  home_label: "mybibli — accueil"
   catalog: Catalogue
   loans: Prêts
   admin: Admin
@@ -427,6 +429,8 @@ series:
   create_modal_confirm: "Créer la série"
   created_on_title: "Série « %{name} » créée. Indiquez la position, puis choisissez Ajouter à une série."
 error:
+  record_changed: "Quelqu’un d’autre vient de modifier cette fiche. Rechargez la page pour voir la dernière version, puis réessayez."
+  record_deleted: "Cette fiche vient d’être supprimée. Rechargez la page pour actualiser la liste."
   # Story 21-4 (#761) — browser tab title of the minimal error page (direct navigation).
   page_title: "Erreur %{code}"
   # Story 19-6 (#657) — backup refusals and failure (D8).
@@ -510,8 +514,6 @@ error:
   language:
     required: La langue est obligatoire
   conflict: "Cet enregistrement a été modifié par un autre utilisateur. Veuillez recharger et réessayer."
-  version_mismatch: "Un autre utilisateur vient de modifier ce %{entity}. Rechargez la page pour voir la dernière version, puis réessayez."
-  soft_deleted: "Ce %{entity} vient d'être supprimé. Rechargez la page pour rafraîchir la liste."
   delete_has_references: "Cet élément ne peut pas être supprimé car d'autres enregistrements l'utilisent encore. Retirez ces liens d'abord, puis réessayez."
   contributor:
     has_titles: "Impossible de supprimer %{name}. Ce contributeur est associé à %{count} titre(s). Retirez d'abord le contributeur de tous les titres."
@@ -567,6 +569,8 @@ guide:
   batch_active: "Emplacement actif : %{path}. Scannez des codes V pour ranger ici."
   undone: "Action annulée. Continuez à scanner."
 volume:
+  back: "Retour"
+  edition_placeholder: "poche, relié, collector…"
   # Issue #108 — short "vol" badge label on title cards, i18n'd out of the templates.
   short_label: "vol"
   detail_title: Détails du volume
@@ -608,6 +612,8 @@ volume:
   move_done: "%{label} déplacé de « %{from} » vers « %{to} »."
   title_field: "Titre :"
 location:
+  on_loan: "En prêt"
+  shelved: "En rayon"
   tree_title: Emplacements
   add_root: Ajouter un emplacement racine
   add_child: Ajouter un enfant
@@ -672,6 +678,8 @@ login:
   error_invalid: "Nom d'utilisateur ou mot de passe invalide."
   back_to_home: Retour à l'accueil
 metadata:
+  no_code: "Ce titre n’a ni ISBN, ni ISSN, ni UPC pour lancer la recherche. Ajoutez-en un au titre, puis réessayez."
+  col_accept: "Accepter ?"
   provider_failed: "Le fournisseur de métadonnées %{provider} a échoué."
   no_result: "Aucune métadonnée trouvée pour ce code."
   cached_result: "Utilisation des métadonnées en cache."
@@ -790,7 +798,8 @@ cover_upload:
   cancel: "Annuler"
   error:
     no_file: "Aucun fichier téléversé — sélectionnez une image."
-    invalid_image: "Le fichier téléversé n'est pas une image valide"
+    invalid_image: "Le fichier téléversé n’est pas une image valide. Choisissez un fichier JPG, PNG, WebP ou GIF."
+    too_large: "Cette image est trop grande : au plus 10 Mio, %{megapixels} mégapixels et %{side} pixels par côté. Réduisez-la, puis réessayez."
   success: "Couverture téléversée avec succès."
 audio:
   enable: "Activer les sons de scan"
@@ -1039,6 +1048,8 @@ admin:
       failed: "%{failed} fichiers n'ont pas pu être supprimés : mybibli ne peut pas écrire dans le dossier des couvertures %{path}. Donnez au compte du conteneur le droit d'y écrire (voir le manuel), puis contrôlez à nouveau."
       stopped: "La réparation s'est arrêtée parce qu'une restauration a commencé ; %{left} éléments n'ont pas été traités. Contrôlez à nouveau une fois la restauration terminée."
   trash:
+    restore_conflict_contributor: "Le rôle de ce contributeur dans « %{title} » a été modifié ou retiré."
+    restore_conflict_series: "Le titre « %{title} » est maintenant dans une autre série."
     badge_aria: "Corbeille, %{count} éléments"
     heading: "Corbeille (éléments supprimés)"
     empty_state: "Aucun élément supprimé."

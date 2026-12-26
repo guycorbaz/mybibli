@@ -10,10 +10,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Story 19-1 (#698, retro v1.28.1 A2) — literal accessible names left in
-/// Rust-built markup, with their exact count. `src/utils.rs`: the dismiss
-/// button of `feedback_html_action`, which has no request locale (127
-/// callers) — localized when the four feedback renderers merge (#701).
-const ALLOWED_LITERAL_NAMES_RUST_SITES: &[(&str, usize)] = &[("src/utils.rs", 1)];
+/// Rust-built markup, with their exact count: none since story 23-2 (the
+/// dismiss button reads the request's language).
+const ALLOWED_LITERAL_NAMES_RUST_SITES: &[(&str, usize)] = &[];
 
 /// The production part of a Rust source file, for the audits of
 /// Rust-built markup (story 19-1), line count preserved: inline test
@@ -77,7 +76,7 @@ fn production_code(raw: &str) -> String {
 
 /// Production Rust sources under `src/` (story 19-1): `(repo-relative path,
 /// production code)`, the audit itself and `*_tests.rs` files left out.
-pub(super) fn production_rust_sources(root: &Path) -> Vec<(String, String)> {
+pub(crate) fn production_rust_sources(root: &Path) -> Vec<(String, String)> {
     let mut out = Vec::new();
     visit(&root.join("src"), &mut |path| {
         let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");

@@ -319,9 +319,6 @@ async fn main() {
         "Application settings loaded from database"
     );
 
-    // Set i18n locale
-    rust_i18n::set_locale(&config.app_language);
-
     // Story 8-5: wrap AppSettings in Arc<RwLock> EARLY so the three keyed
     // metadata providers can hold a handle and read their key per-fetch.
     // This replaces the env-var-at-construction pattern — keys now live in

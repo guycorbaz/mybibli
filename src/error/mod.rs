@@ -115,6 +115,28 @@ fn login_location_with_next(next: &str) -> String {
     }
 }
 
+/// `key` in the language of the request being answered.
+fn text(key: &str) -> String {
+    rust_i18n::t!(key, locale = crate::i18n::current_locale()).to_string()
+}
+
+/// A message for the reader. The code also passes identifiers around
+/// (`NotFound("volume_state")`, `Conflict("username_taken")`) that a handler
+/// is expected to translate; one that reaches the answer is replaced by the
+/// text of `key` (story 23-2, #818). Identifier = positive shape: lower-case
+/// ASCII letters, digits and `_` only. The log keeps it as it is.
+fn readable(msg: &str, key: &str) -> String {
+    let identifier = !msg.is_empty()
+        && msg.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+    if identifier { text(key) } else { msg.to_string() }
+}
+
+/// The text of a conflict identifier: only a version mismatch says that the
+/// record changed; the others are normally worded by their handler.
+fn conflict_key(msg: &str) -> &'static str {
+    if msg == "version_mismatch" { "error.record_changed" } else { "error.bad_request" }
+}
+
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         match &self {
@@ -180,7 +202,8 @@ impl IntoResponse for AppError {
             // no more shared "this record was modified" copy for both
             // optimistic-lock failures and soft-delete races.
             AppError::Conflict(msg) => {
-                let html = crate::utils::feedback_html("error", msg, "");
+                let html =
+                    crate::utils::feedback_html("error", &readable(msg, conflict_key(msg)), "");
                 return (
                     StatusCode::CONFLICT,
                     [
@@ -195,8 +218,8 @@ impl IntoResponse for AppError {
                 )
                     .into_response();
             }
-            AppError::VersionMismatch { entity } => {
-                let msg = rust_i18n::t!("error.version_mismatch", entity = entity).to_string();
+            AppError::VersionMismatch { .. } => {
+                let msg = rust_i18n::t!("error.record_changed", locale = crate::i18n::current_locale()).to_string();
                 let html = crate::utils::feedback_html("error", &msg, "");
                 return (
                     StatusCode::CONFLICT,
@@ -212,8 +235,8 @@ impl IntoResponse for AppError {
                 )
                     .into_response();
             }
-            AppError::SoftDeleted { entity } => {
-                let msg = rust_i18n::t!("error.soft_deleted", entity = entity).to_string();
+            AppError::SoftDeleted { .. } => {
+                let msg = rust_i18n::t!("error.record_deleted", locale = crate::i18n::current_locale()).to_string();
                 let html = crate::utils::feedback_html("error", &msg, "");
                 return (
                     StatusCode::CONFLICT,
@@ -236,19 +259,23 @@ impl IntoResponse for AppError {
             AppError::Internal(msg) => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 msg.clone(),
-                "Something went wrong on our end. Please try again; if the problem continues, contact your administrator.".to_string(),
+                text("error.internal"),
             ),
             AppError::TemplateRenderFailed { template } => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 format!("template render failed: {template}"),
-                "Something went wrong on our end. Please try again; if the problem continues, contact your administrator.".to_string(),
+                text("error.internal"),
             ),
-            AppError::NotFound(msg) => (StatusCode::NOT_FOUND, msg.clone(), msg.clone()),
-            AppError::BadRequest(msg) => (StatusCode::BAD_REQUEST, msg.clone(), msg.clone()),
+            AppError::NotFound(msg) => {
+                (StatusCode::NOT_FOUND, msg.clone(), readable(msg, "error.not_found"))
+            },
+            AppError::BadRequest(msg) => {
+                (StatusCode::BAD_REQUEST, msg.clone(), readable(msg, "error.bad_request"))
+            },
             AppError::Database(err) => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 err.to_string(),
-                "Something went wrong on our end. Please try again; if the problem continues, contact your administrator.".to_string(),
+                text("error.internal"),
             ),
             AppError::Unauthorized
             | AppError::UnauthorizedWithReturn(_)
@@ -334,12 +361,11 @@ mod tests {
     }
 
     /// #370 sub-item 1 — typed VersionMismatch produces 409 + the
-    /// localized `error.version_mismatch` body interpolated with the
-    /// entity name. The body must NOT contain the generic
-    /// "modified by another user" string from `error.conflict`.
+    /// localized `error.record_changed` body. Story 23-2: the entity's
+    /// technical name stays in the log, never in the body.
     #[tokio::test]
     async fn test_version_mismatch_renders_typed_body() {
-        let err = AppError::VersionMismatch { entity: "title" };
+        let err = AppError::VersionMismatch { entity: "volume_state" };
         let response = err.into_response();
         assert_eq!(response.status(), StatusCode::CONFLICT);
         assert_eq!(
@@ -349,23 +375,23 @@ mod tests {
         let bytes = axum::body::to_bytes(response.into_body(), 4096).await.unwrap();
         let body = String::from_utf8(bytes.to_vec()).unwrap();
         assert!(
-            body.contains("title") && body.contains("latest version"),
-            "VersionMismatch body must interpolate entity + render localized copy; got: {body}",
+            !body.contains("volume_state") && body.contains("latest version"),
+            "got: {body}",
         );
     }
 
     /// #370 sub-item 1 — typed SoftDeleted produces 409 + the localized
-    /// `error.soft_deleted` body, distinct from VersionMismatch.
+    /// `error.record_deleted` body, distinct from VersionMismatch.
     #[tokio::test]
     async fn test_soft_deleted_renders_typed_body() {
-        let err = AppError::SoftDeleted { entity: "volume" };
+        let err = AppError::SoftDeleted { entity: "volume_state" };
         let response = err.into_response();
         assert_eq!(response.status(), StatusCode::CONFLICT);
         let bytes = axum::body::to_bytes(response.into_body(), 4096).await.unwrap();
         let body = String::from_utf8(bytes.to_vec()).unwrap();
         assert!(
-            body.contains("volume") && body.contains("just deleted"),
-            "SoftDeleted body must interpolate entity + render localized copy; got: {body}",
+            !body.contains("volume_state") && body.contains("just deleted"),
+            "got: {body}",
         );
     }
 
@@ -390,6 +416,38 @@ mod tests {
             body.contains("Something went wrong on our end"),
             "generic 500 body shown; got: {body}",
         );
+    }
+
+    async fn body_in(locale: &'static str, err: AppError) -> String {
+        let response = crate::i18n::with_locale(locale, async { err.into_response() }).await;
+        let bytes = axum::body::to_bytes(response.into_body(), 4096).await.unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
+    /// Story 23-2 (#800, #818) — an error answers in the reader's language,
+    /// and an identifier meant for the code is never shown.
+    #[tokio::test]
+    async fn errors_answer_in_the_language_of_the_request() {
+        let html = crate::utils::html_escape;
+        for loc in crate::i18n::SUPPORTED_LOCALES.iter().copied() {
+            for (err, key) in [
+                (AppError::Internal("db down".into()), "error.internal"),
+                (AppError::TemplateRenderFailed { template: "catalog" }, "error.internal"),
+                (AppError::NotFound("volume_state".into()), "error.not_found"),
+                (AppError::BadRequest("invalid_table".into()), "error.bad_request"),
+                (AppError::Conflict("version_mismatch".into()), "error.record_changed"),
+                (AppError::Conflict("username_taken".into()), "error.bad_request"),
+                (AppError::VersionMismatch { entity: "title" }, "error.record_changed"),
+                (AppError::SoftDeleted { entity: "title" }, "error.record_deleted"),
+            ] {
+                let expected = html(rust_i18n::t!(key, locale = loc).as_ref());
+                let body = body_in(loc, err).await;
+                assert!(body.contains(&expected), "{loc} {key}: {body}");
+            }
+        }
+        // A message already written for the reader is kept as it is.
+        let body = body_in("de", AppError::Conflict("Bereits vergeben.".into())).await;
+        assert!(body.contains("Bereits vergeben."), "{body}");
     }
 
     #[test]

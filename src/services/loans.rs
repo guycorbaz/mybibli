@@ -128,21 +128,21 @@ impl LoanService {
         let volume = VolumeModel::find_by_id(pool, volume_id)
             .await?
             .ok_or_else(|| {
-                AppError::BadRequest(rust_i18n::t!("loan.volume_not_found").to_string())
+                AppError::BadRequest(rust_i18n::t!("loan.volume_not_found", locale = crate::i18n::current_locale()).to_string())
             })?;
 
         // 2. Check loanable condition
         let is_loanable = VolumeStateModel::is_loanable_by_volume(pool, volume_id).await?;
         if !is_loanable {
             return Err(AppError::BadRequest(
-                rust_i18n::t!("loan.not_loanable").to_string(),
+                rust_i18n::t!("loan.not_loanable", locale = crate::i18n::current_locale()).to_string(),
             ));
         }
 
         // 3. Validate borrower exists
         BorrowerModel::find_by_id(pool, borrower_id)
             .await?
-            .ok_or_else(|| AppError::BadRequest(rust_i18n::t!("error.not_found").to_string()))?;
+            .ok_or_else(|| AppError::BadRequest(rust_i18n::t!("error.not_found", locale = crate::i18n::current_locale()).to_string()))?;
 
         // 4. Transactional body
         Self::register_loan_txn(pool, volume_id, borrower_id, volume.location_id).await
@@ -170,7 +170,7 @@ impl LoanService {
         if active_loan.is_some() {
             tx.rollback().await.map_err(AppError::Database)?;
             return Err(AppError::BadRequest(
-                rust_i18n::t!("loan.already_on_loan").to_string(),
+                rust_i18n::t!("loan.already_on_loan", locale = crate::i18n::current_locale()).to_string(),
             ));
         }
 
@@ -233,11 +233,11 @@ impl LoanService {
         // 1. Fetch loan — must exist and be active
         let loan = LoanModel::find_by_id(pool, loan_id)
             .await?
-            .ok_or_else(|| AppError::BadRequest(rust_i18n::t!("loan.not_found").to_string()))?;
+            .ok_or_else(|| AppError::BadRequest(rust_i18n::t!("loan.not_found", locale = crate::i18n::current_locale()).to_string()))?;
 
         if loan.returned_at.is_some() {
             return Err(AppError::BadRequest(
-                rust_i18n::t!("loan.already_returned").to_string(),
+                rust_i18n::t!("loan.already_returned", locale = crate::i18n::current_locale()).to_string(),
             ));
         }
 
@@ -256,7 +256,7 @@ impl LoanService {
 
         if result.rows_affected() == 0 {
             return Err(AppError::Conflict(
-                rust_i18n::t!("error.conflict").to_string(),
+                rust_i18n::t!("error.conflict", locale = crate::i18n::current_locale()).to_string(),
             ));
         }
 

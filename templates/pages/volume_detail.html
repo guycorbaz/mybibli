@@ -57,12 +57,12 @@
         </div>
 
         <div class="flex items-center gap-3">
-            <span class="text-sm font-medium text-stone-500 dark:text-stone-400 w-32">Label:</span>
+            <span class="text-sm font-medium text-stone-500 dark:text-stone-400 w-32">{{ label_label }}:</span>
             <span class="font-mono text-stone-900 dark:text-stone-100">{{ volume.label }}</span>
         </div>
 
         <div class="flex items-center gap-3">
-            <span class="text-sm font-medium text-stone-500 dark:text-stone-400 w-32">Condition:</span>
+            <span class="text-sm font-medium text-stone-500 dark:text-stone-400 w-32">{{ condition_label }}:</span>
             {% match condition_name %}
             {% when Some with (name) %}
             <span class="text-stone-900 dark:text-stone-100">{{ name }}</span>
@@ -72,7 +72,7 @@
         </div>
 
         <div class="flex items-center gap-3">
-            <span class="text-sm font-medium text-stone-500 dark:text-stone-400 w-32">Edition:</span>
+            <span class="text-sm font-medium text-stone-500 dark:text-stone-400 w-32">{{ edition_label }}:</span>
             {% match volume.edition_comment %}
             {% when Some with (comment) %}
             <span class="text-stone-900 dark:text-stone-100">{{ comment }}</span>
@@ -82,7 +82,7 @@
         </div>
 
         <div class="flex items-center gap-3">
-            <span class="text-sm font-medium text-stone-500 dark:text-stone-400 w-32">Location:</span>
+            <span class="text-sm font-medium text-stone-500 dark:text-stone-400 w-32">{{ location_label }}:</span>
             {% match location_path %}
             {% when Some with (path) %}
             <span class="text-stone-900 dark:text-stone-100">{{ path }}</span>
@@ -128,7 +128,7 @@
     {% if base.role == "librarian" || base.role == "admin" %}
     <div class="mt-6 flex flex-wrap items-center gap-3">
         <a href="/volume/{{ volume.id }}/edit" class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md">
-            ✏️ Edit
+            ✏️ {{ edit_label }}
         </a>
         {# Story 13-8 (#580) — UX-DR8 Pattern A modal with a title picker. #}
         <button type="button" id="volume-move-button"

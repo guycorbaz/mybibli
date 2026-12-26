@@ -170,6 +170,8 @@ catalog:
   session_counter: "%{count} items this session"
   session_counter_aria: "%{count} items cataloged this session"
 nav:
+  main_label: "Main navigation"
+  home_label: "mybibli — home"
   catalog: Catalog
   loans: Loans
   admin: Admin
@@ -428,6 +430,8 @@ series:
   create_modal_confirm: "Create series"
   created_on_title: "Series “%{name}” created. Enter the position, then choose Add to series."
 error:
+  record_changed: "Someone else just changed this record. Reload the page to see the latest version, then try again."
+  record_deleted: "This record was just deleted. Reload the page to refresh the list."
   # Story 21-4 (#761) — browser tab title of the minimal error page (direct navigation).
   page_title: "Error %{code}"
   # Story 19-6 (#657) — backup refusals and failure (D8).
@@ -514,8 +518,6 @@ error:
   language:
     required: Language is required
   conflict: "This record was modified by another user. Please reload and try again."
-  version_mismatch: "Another user just modified this %{entity}. Reload the page so you see the latest version, then try again."
-  soft_deleted: "This %{entity} was just deleted. Reload the page to refresh the list."
   delete_has_references: "This item can't be deleted because other records still use it. Remove those links first, then try again."
   contributor:
     has_titles: "Cannot delete %{name}. This contributor is associated with %{count} title(s). Remove the contributor from all titles first."
@@ -571,6 +573,8 @@ guide:
   batch_active: "Active location: %{path}. Scan V-codes to shelve here."
   undone: "Action undone. Continue scanning."
 volume:
+  back: "Back"
+  edition_placeholder: "paperback, hardcover, collector’s edition…"
   # Issue #108 — short "vol" badge label on title cards, i18n'd out of the templates.
   short_label: "vol"
   detail_title: Volume details
@@ -612,6 +616,8 @@ volume:
   move_done: "%{label} moved from “%{from}” to “%{to}”."
   title_field: "Title:"
 location:
+  on_loan: "On loan"
+  shelved: "Shelved"
   tree_title: Locations
   add_root: Add root location
   add_child: Add child
@@ -676,6 +682,8 @@ login:
   error_invalid: "Invalid username or password."
   back_to_home: Back to home
 metadata:
+  no_code: "This title has no ISBN, ISSN or UPC to search with. Add one to the title, then try again."
+  col_accept: "Accept?"
   provider_failed: "Metadata provider %{provider} failed."
   no_result: "No metadata found for this code."
   cached_result: "Using cached metadata."
@@ -792,7 +800,8 @@ cover_upload:
   cancel: "Cancel"
   error:
     no_file: "No file was uploaded — please pick an image."
-    invalid_image: "The uploaded file is not a valid image"
+    invalid_image: "The uploaded file is not a valid image. Choose a JPG, PNG, WebP or GIF file."
+    too_large: "This image is too large: at most 10 MiB, %{megapixels} megapixels and %{side} pixels per side. Reduce it, then try again."
   success: "Cover uploaded successfully."
 audio:
   enable: Enable scan sounds
@@ -1042,6 +1051,8 @@ admin:
       failed: "%{failed} files could not be deleted: mybibli cannot write in the covers folder %{path}. Give the container's user write access to that folder (see the manual), then check again."
       stopped: "The repair stopped because a restore started; %{left} items were not handled. Check again once the restore is over."
   trash:
+    restore_conflict_contributor: "This contributor’s role in “%{title}” was changed or removed."
+    restore_conflict_series: "Title “%{title}” is now in another series."
     badge_aria: "Trash, %{count} items"
     heading: Trash bin (soft-deleted items)
     empty_state: "No deleted items."

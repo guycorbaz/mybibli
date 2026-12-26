@@ -29,7 +29,7 @@
             <label for="edition" class="block text-sm font-medium text-stone-700 dark:text-stone-300 mb-1">{{ edition_label }}</label>
             <input type="text" id="edition" name="edition_comment"
                    value="{% match volume.edition_comment %}{% when Some with (c) %}{{ c }}{% when None %}{% endmatch %}"
-                   placeholder="poche, relié, collector..."
+                   placeholder="{{ edition_placeholder }}"
                    class="w-full px-3 py-2 border border-stone-300 dark:border-stone-600 rounded-md bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 min-h-[44px]">
         </div>
 
@@ -98,7 +98,7 @@
                 {{ submit_label }}
             </button>
             <a href="/volume/{{ volume.id }}" class="px-4 py-2 text-sm font-medium text-stone-700 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 rounded-md min-h-[44px] flex items-center">
-                ← Back
+                ← {{ back_label }}
             </a>
         </div>
     </form>

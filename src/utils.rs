@@ -373,9 +373,13 @@ fn feedback_html_entry(
     };
 
     let dismiss_html = if variant == "warning" || variant == "error" {
-        r#"<button type="button" class="text-stone-500 dark:text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 p-1 min-w-[44px] min-h-[44px] md:min-w-[36px] md:min-h-[36px] flex items-center justify-center" aria-label="Dismiss" data-action="dismiss-feedback"><svg class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" /></svg></button>"#
+        let name = html_escape(&rust_i18n::t!(
+            "feedback.dismiss_aria",
+            locale = crate::i18n::current_locale()
+        ));
+        format!(r#"<button type="button" class="text-stone-500 dark:text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 p-1 min-w-[44px] min-h-[44px] md:min-w-[36px] md:min-h-[36px] flex items-center justify-center" aria-label="{name}" data-action="dismiss-feedback"><svg class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" /></svg></button>"#)
     } else {
-        ""
+        String::new()
     };
 
     format!(
@@ -660,6 +664,9 @@ pub struct BaseContextFields {
     pub nav_groups: Vec<Vec<NavEntry>>,
     pub nav_login: String,
     pub nav_logout: String,
+    /// Story 23-2 (#818) — the landmark's and the logo link's names.
+    pub nav_main_label: String,
+    pub nav_home_label: String,
     pub nav_menu_open: String,
     /// Story 14-2 (#547, UX-DR39) — the drawer's close button name and the
     /// accessible name of the drawer while it is open (a modal dialog).
@@ -711,6 +718,8 @@ pub fn build_js_i18n_bundle(locale: &str) -> String {
         // `%{minutes}` above).
         "inline_form": {
             "modal_busy": rust_i18n::t!("inline_form.modal_busy", locale = locale).to_string(),
+            "save": rust_i18n::t!("admin.reference_data.btn_save", locale = locale).to_string(),
+            "cancel": rust_i18n::t!("common.cancel", locale = locale).to_string(),
         },
         "errors": {
             "server_error_retry": rust_i18n::t!("error.server_error_retry", locale = locale).to_string(),
@@ -813,6 +822,8 @@ pub fn base_context(
         ),
         nav_login: rust_i18n::t!("nav.login", locale = locale).to_string(),
         nav_logout: rust_i18n::t!("nav.logout", locale = locale).to_string(),
+        nav_main_label: rust_i18n::t!("nav.main_label", locale = locale).to_string(),
+        nav_home_label: rust_i18n::t!("nav.home_label", locale = locale).to_string(),
         nav_menu_open: rust_i18n::t!("nav.menu_open", locale = locale).to_string(),
         nav_menu_close: rust_i18n::t!("nav.menu_close", locale = locale).to_string(),
         nav_menu_dialog: rust_i18n::t!("nav.menu_dialog", locale = locale).to_string(),
@@ -854,6 +865,8 @@ pub(crate) fn test_base_context(
         nav_groups: nav_groups(role, current_page, locale, None),
         nav_login: rust_i18n::t!("nav.login", locale = locale).to_string(),
         nav_logout: rust_i18n::t!("nav.logout", locale = locale).to_string(),
+        nav_main_label: rust_i18n::t!("nav.main_label", locale = locale).to_string(),
+        nav_home_label: rust_i18n::t!("nav.home_label", locale = locale).to_string(),
         nav_menu_open: rust_i18n::t!("nav.menu_open", locale = locale).to_string(),
         nav_menu_close: rust_i18n::t!("nav.menu_close", locale = locale).to_string(),
         nav_menu_dialog: rust_i18n::t!("nav.menu_dialog", locale = locale).to_string(),

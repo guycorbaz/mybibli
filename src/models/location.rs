@@ -352,7 +352,7 @@ impl LocationModel {
         .fetch_optional(pool)
         .await?;
         row.map(|r| r.0)
-            .ok_or_else(|| AppError::NotFound(rust_i18n::t!("error.not_found").to_string()))
+            .ok_or_else(|| AppError::NotFound(rust_i18n::t!("error.not_found", locale = crate::i18n::current_locale()).to_string()))
     }
 }
 

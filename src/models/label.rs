@@ -222,7 +222,7 @@ impl LabelModel {
         if locked.is_none() {
             tx.rollback().await?;
             return Err(AppError::Conflict(
-                rust_i18n::t!("error.conflict", entity = "label").to_string(),
+                rust_i18n::t!("error.conflict", locale = crate::i18n::current_locale(), entity = "label").to_string(),
             ));
         }
 

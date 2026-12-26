@@ -229,7 +229,7 @@ impl SeriesService {
             .await?
             .ok_or_else(|| {
                 SeriesFormError::App(AppError::NotFound(
-                    rust_i18n::t!("error.not_found").to_string(),
+                    rust_i18n::t!("error.not_found", locale = crate::i18n::current_locale()).to_string(),
                 ))
             })?;
         // Review pass 1 (L1): a stale form answers the version conflict
@@ -283,7 +283,7 @@ impl SeriesService {
             let series = SeriesModel::active_find_by_id(pool, id).await?;
             let name = series.map(|s| s.name).unwrap_or_else(|| "?".to_string());
             return Err(AppError::Conflict(
-                rust_i18n::t!("series.delete_has_titles", name = &name, count = count).to_string(),
+                rust_i18n::t!("series.delete_has_titles", locale = crate::i18n::current_locale(), name = &name, count = count).to_string(),
             ));
         }
         SeriesModel::soft_delete(pool, id).await
@@ -298,14 +298,14 @@ impl SeriesService {
     ) -> Result<u64, AppError> {
         if position_number < 1 {
             return Err(AppError::BadRequest(
-                rust_i18n::t!("series.position_invalid").to_string(),
+                rust_i18n::t!("series.position_invalid", locale = crate::i18n::current_locale()).to_string(),
             ));
         }
 
         // For closed series, validate position <= total_volume_count
         let series = SeriesModel::active_find_by_id(pool, series_id)
             .await?
-            .ok_or_else(|| AppError::NotFound(rust_i18n::t!("error.not_found").to_string()))?;
+            .ok_or_else(|| AppError::NotFound(rust_i18n::t!("error.not_found", locale = crate::i18n::current_locale()).to_string()))?;
 
         if series.series_type == SeriesType::Closed
             && let Some(total) = series.total_volume_count
@@ -313,7 +313,7 @@ impl SeriesService {
         {
             return Err(AppError::BadRequest(
                 rust_i18n::t!(
-                    "series.position_exceeds_total",
+                    "series.position_exceeds_total", locale = crate::i18n::current_locale(),
                     position = position_number,
                     total = total
                 )
@@ -338,19 +338,19 @@ impl SeriesService {
     ) -> Result<(), AppError> {
         if start < 1 {
             return Err(AppError::BadRequest(
-                rust_i18n::t!("series.position_invalid").to_string(),
+                rust_i18n::t!("series.position_invalid", locale = crate::i18n::current_locale()).to_string(),
             ));
         }
         if end < start {
             return Err(AppError::BadRequest(
-                rust_i18n::t!("series.position_invalid").to_string(),
+                rust_i18n::t!("series.position_invalid", locale = crate::i18n::current_locale()).to_string(),
             ));
         }
 
         // For closed series, validate end <= total
         let series = SeriesModel::active_find_by_id(pool, series_id)
             .await?
-            .ok_or_else(|| AppError::NotFound(rust_i18n::t!("error.not_found").to_string()))?;
+            .ok_or_else(|| AppError::NotFound(rust_i18n::t!("error.not_found", locale = crate::i18n::current_locale()).to_string()))?;
 
         if series.series_type == SeriesType::Closed
             && let Some(total) = series.total_volume_count
@@ -358,7 +358,7 @@ impl SeriesService {
         {
             return Err(AppError::BadRequest(
                 rust_i18n::t!(
-                    "series.position_exceeds_total",
+                    "series.position_exceeds_total", locale = crate::i18n::current_locale(),
                     position = end,
                     total = total
                 )

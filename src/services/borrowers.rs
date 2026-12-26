@@ -22,7 +22,7 @@ impl BorrowerService {
         let trimmed_name = name.trim();
         if trimmed_name.is_empty() {
             return Err(AppError::BadRequest(
-                rust_i18n::t!("borrower.name_required").to_string(),
+                rust_i18n::t!("borrower.name_required", locale = crate::i18n::current_locale()).to_string(),
             ));
         }
 
@@ -48,7 +48,7 @@ impl BorrowerService {
         let trimmed_name = name.trim();
         if trimmed_name.is_empty() {
             return Err(AppError::BadRequest(
-                rust_i18n::t!("borrower.name_required").to_string(),
+                rust_i18n::t!("borrower.name_required", locale = crate::i18n::current_locale()).to_string(),
             ));
         }
 
@@ -67,13 +67,13 @@ impl BorrowerService {
     pub async fn delete_borrower(pool: &DbPool, id: u64) -> Result<(), AppError> {
         let borrower = BorrowerModel::find_by_id(pool, id)
             .await?
-            .ok_or_else(|| AppError::NotFound(rust_i18n::t!("error.not_found").to_string()))?;
+            .ok_or_else(|| AppError::NotFound(rust_i18n::t!("error.not_found", locale = crate::i18n::current_locale()).to_string()))?;
 
         let active_loans = BorrowerModel::count_active_loans(pool, id).await?;
         if active_loans > 0 {
             return Err(AppError::BadRequest(
                 rust_i18n::t!(
-                    "borrower.delete_has_loans",
+                    "borrower.delete_has_loans", locale = crate::i18n::current_locale(),
                     name = &borrower.name,
                     count = active_loans
                 )

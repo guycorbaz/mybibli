@@ -4859,7 +4859,7 @@ So that I only check and confirm.
 **And** the assistant chapter lists the new proposals; the installation chapter describes the starting data and drops `APP_LANGUAGE`
 **And** `CLAUDE.md`, the threat model and the PDFs are updated; the release documents (Rule #19) come with the release
 
-**Approved copy (four locales, project lead, 2026-12-26; `merge.choose_values`, `merge.empty_value` and `merge.contributors_both` were added with D2's change and are to be confirmed before 23.4's review).** Key names are proposals. Words already present in the locale files (Label, Condition, Edition, Location, Edit, Save, Cancel, Dismiss, "Something went wrong on our end…") are reused as they are.
+**Approved copy (four locales, project lead, 2026-12-26, the three keys added with D2's change included).** Key names are proposals. Words already present in the locale files (Label, Condition, Edition, Location, Edit, Save, Cancel, Dismiss, "Something went wrong on our end…") are reused as they are.
 
 *23.2 Language*
 
@@ -4873,6 +4873,7 @@ So that I only check and confirm.
 | `volume.edition_placeholder` | paperback, hardcover, collector’s edition… | poche, relié, collector… | Taschenbuch, gebunden, Sammlerausgabe… | tascabile, rilegato, da collezione… |
 | `location.on_loan` | On loan | En prêt | Ausgeliehen | In prestito |
 | `location.shelved` | Shelved | En rayon | Im Regal | Sullo scaffale |
+| `admin.trash.restore_conflict_contributor` | This contributor’s role in “%{title}” was changed or removed. | Le rôle de ce contributeur dans « %{title} » a été modifié ou retiré. | Die Rolle dieses Mitwirkenden bei „%{title}“ wurde geändert oder entfernt. | Il ruolo di questo collaboratore in «%{title}» è stato modificato o rimosso. |
 | `nav.main_label` | Main navigation | Navigation principale | Hauptnavigation | Navigazione principale |
 | `nav.home_label` | mybibli — home | mybibli — accueil | mybibli — Startseite | mybibli — pagina iniziale |
 

@@ -198,7 +198,7 @@ impl TrashModel {
         id: u64,
     ) -> Result<Option<TrashEntry>, AppError> {
         if !ALLOWED_TABLES.contains(&table) {
-            return Err(AppError::BadRequest(format!("Invalid table: {}", table)));
+            return Err(AppError::BadRequest("invalid_table".to_string()));
         }
 
         let query = format!(
