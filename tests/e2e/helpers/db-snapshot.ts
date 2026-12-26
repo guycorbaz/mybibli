@@ -24,7 +24,7 @@ export interface EntityCounts {
  * Counts are scraped from the admin/health HTML fragment in the
  * project-locked render order (titles, volumes, contributors,
  * borrowers, active_loans) — see `templates/fragments/admin_health_panel.html`.
- * APP_LANGUAGE in `docker-compose.test.yml` is pinned to `en`, so the
+ * The browser context asks for English (Playwright default `en-US`), so the
  * regex does not need to be locale-aware.
  *
  * @param baseURL — passed via `testInfo.project.use.baseURL`

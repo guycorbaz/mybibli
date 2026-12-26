@@ -331,7 +331,7 @@ pub async fn admin_users_edit_form(
     // Fetch user
     let user = UserModel::find_by_id(&state.pool, id)
         .await?
-        .ok_or(AppError::NotFound("User not found".to_string()))?;
+        .ok_or(AppError::NotFound("user".to_string()))?;
 
     let form = AdminUsersFormEdit {
         user,
@@ -508,7 +508,7 @@ pub async fn admin_users_update(
     // Fetch updated user and render row
     let user = UserModel::find_by_id(&state.pool, id)
         .await?
-        .ok_or(AppError::NotFound("User not found".to_string()))?;
+        .ok_or(AppError::NotFound("user".to_string()))?;
 
     let success_msg = rust_i18n::t!("admin.users.success_updated", locale = loc, username = &username)
         .to_string();
@@ -560,7 +560,7 @@ pub async fn admin_users_deactivate(
     // Fetch updated user and render row
     let user = UserModel::find_by_id(&state.pool, id)
         .await?
-        .ok_or(AppError::NotFound("User not found".to_string()))?;
+        .ok_or(AppError::NotFound("user".to_string()))?;
 
     let success_msg = rust_i18n::t!("admin.users.success_deactivated", locale = loc, username = &user.username, count = sessions_killed)
         .to_string();
@@ -592,7 +592,7 @@ pub async fn admin_users_reactivate(
     // Fetch updated user and render row
     let user = UserModel::find_by_id(&state.pool, id)
         .await?
-        .ok_or(AppError::NotFound("User not found".to_string()))?;
+        .ok_or(AppError::NotFound("user".to_string()))?;
 
     let success_msg = rust_i18n::t!("admin.users.success_reactivated", locale = loc, username = &user.username)
         .to_string();

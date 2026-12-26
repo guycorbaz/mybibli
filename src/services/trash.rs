@@ -54,7 +54,7 @@ impl TrashService {
     ) -> Result<TrashEntry, AppError> {
         // Validate table against soft_delete::ALLOWED_TABLES
         if !ALLOWED_TABLES.contains(&table) {
-            return Err(AppError::BadRequest(format!("Invalid table: {}", table)));
+            return Err(AppError::BadRequest("invalid_table".to_string()));
         }
 
         // Issue #73: wrap UPDATE + existence-check in a single transaction so
@@ -88,7 +88,7 @@ impl TrashService {
             if exists.is_some() {
                 return Err(AppError::VersionMismatch { entity: "item" });
             } else {
-                return Err(AppError::NotFound("Item not found in trash".to_string()));
+                return Err(AppError::NotFound("trash_item".to_string()));
             }
         }
         tx.commit().await?;
@@ -111,7 +111,7 @@ impl TrashService {
         .bind(id as i64)
         .fetch_optional(pool)
         .await?
-        .ok_or_else(|| AppError::NotFound("Restored item not found".to_string()))?;
+        .ok_or_else(|| AppError::NotFound("trash_item".to_string()))?;
 
         let entry = TrashEntry {
             id: row.get::<i64, _>("id") as u64,
@@ -132,7 +132,7 @@ impl TrashService {
     ) -> Result<Vec<ConflictInfo>, AppError> {
         // Validate table
         if !ALLOWED_TABLES.contains(&table) {
-            return Err(AppError::BadRequest(format!("Invalid table: {}", table)));
+            return Err(AppError::BadRequest("invalid_table".to_string()));
         }
 
         let mut conflicts = vec![];
@@ -176,7 +176,12 @@ impl TrashService {
                 for row in conflict_rows {
                     let title: String = row.get("title");
                     conflicts.push(ConflictInfo {
-                        description: format!("Contributor role in '{}' was modified or removed", title),
+                        description: rust_i18n::t!(
+                            "admin.trash.restore_conflict_contributor",
+                            locale = crate::i18n::current_locale(),
+                            title = title
+                        )
+                        .to_string(),
                     });
                 }
             }
@@ -284,7 +289,7 @@ impl TrashService {
         .bind(id as i64)
         .fetch_optional(pool)
         .await?
-        .ok_or_else(|| AppError::NotFound("Restored item not found".to_string()))?;
+        .ok_or_else(|| AppError::NotFound("trash_item".to_string()))?;
 
         Ok(TrashEntry {
             id: row.get::<i64, _>("id") as u64,
@@ -340,13 +345,13 @@ impl TrashService {
     ) -> Result<TrashEntry, AppError> {
         // Validate table against soft_delete::ALLOWED_TABLES
         if !ALLOWED_TABLES.contains(&table) {
-            return Err(AppError::BadRequest(format!("Invalid table: {}", table)));
+            return Err(AppError::BadRequest("invalid_table".to_string()));
         }
 
         // Fetch the entry before deletion for audit trail
         let entry = TrashModel::get_trash_entry(pool, table, id)
             .await?
-            .ok_or_else(|| AppError::NotFound("Item already gone".to_string()))?;
+            .ok_or_else(|| AppError::NotFound("trash_item".to_string()))?;
 
         // FK-ordered children that need to clear BEFORE the parent.
         // This list mirrors the cascade chain the auto-purge task
@@ -421,7 +426,7 @@ impl TrashService {
             if exists.is_some() {
                 return Err(AppError::VersionMismatch { entity: "item" });
             } else {
-                return Err(AppError::NotFound("Item already gone".to_string()));
+                return Err(AppError::NotFound("trash_item".to_string()));
             }
         }
 
@@ -549,7 +554,7 @@ mod tests {
     ) -> Result<(), Box<dyn std::error::Error>> {
         let result = TrashService::permanent_delete(&pool, "titles", 999, 1).await;
         assert!(
-            matches!(result, Err(AppError::NotFound(msg)) if msg == "Item already gone"),
+            matches!(result, Err(AppError::NotFound(msg)) if msg == "trash_item"),
             "Expected NotFound error"
         );
 

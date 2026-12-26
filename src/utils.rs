@@ -660,6 +660,9 @@ pub struct BaseContextFields {
     pub nav_groups: Vec<Vec<NavEntry>>,
     pub nav_login: String,
     pub nav_logout: String,
+    /// Story 23-2 (#818) — the landmark's and the logo link's names.
+    pub nav_main_label: String,
+    pub nav_home_label: String,
     pub nav_menu_open: String,
     /// Story 14-2 (#547, UX-DR39) — the drawer's close button name and the
     /// accessible name of the drawer while it is open (a modal dialog).
@@ -711,6 +714,8 @@ pub fn build_js_i18n_bundle(locale: &str) -> String {
         // `%{minutes}` above).
         "inline_form": {
             "modal_busy": rust_i18n::t!("inline_form.modal_busy", locale = locale).to_string(),
+            "save": rust_i18n::t!("admin.reference_data.btn_save", locale = locale).to_string(),
+            "cancel": rust_i18n::t!("common.cancel", locale = locale).to_string(),
         },
         "errors": {
             "server_error_retry": rust_i18n::t!("error.server_error_retry", locale = locale).to_string(),
@@ -813,6 +818,8 @@ pub fn base_context(
         ),
         nav_login: rust_i18n::t!("nav.login", locale = locale).to_string(),
         nav_logout: rust_i18n::t!("nav.logout", locale = locale).to_string(),
+        nav_main_label: rust_i18n::t!("nav.main_label", locale = locale).to_string(),
+        nav_home_label: rust_i18n::t!("nav.home_label", locale = locale).to_string(),
         nav_menu_open: rust_i18n::t!("nav.menu_open", locale = locale).to_string(),
         nav_menu_close: rust_i18n::t!("nav.menu_close", locale = locale).to_string(),
         nav_menu_dialog: rust_i18n::t!("nav.menu_dialog", locale = locale).to_string(),
@@ -854,6 +861,8 @@ pub(crate) fn test_base_context(
         nav_groups: nav_groups(role, current_page, locale, None),
         nav_login: rust_i18n::t!("nav.login", locale = locale).to_string(),
         nav_logout: rust_i18n::t!("nav.logout", locale = locale).to_string(),
+        nav_main_label: rust_i18n::t!("nav.main_label", locale = locale).to_string(),
+        nav_home_label: rust_i18n::t!("nav.home_label", locale = locale).to_string(),
         nav_menu_open: rust_i18n::t!("nav.menu_open", locale = locale).to_string(),
         nav_menu_close: rust_i18n::t!("nav.menu_close", locale = locale).to_string(),
         nav_menu_dialog: rust_i18n::t!("nav.menu_dialog", locale = locale).to_string(),

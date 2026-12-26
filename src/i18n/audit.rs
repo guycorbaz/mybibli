@@ -231,6 +231,79 @@ mod tests {
         }
     }
 
+    /// The arguments of every `t!(…)` of `src` that names no `locale`, with
+    /// its line. Comments must be blanked first.
+    fn t_calls_without_locale(src: &str) -> Vec<(usize, String)> {
+        let mut found = Vec::new();
+        let mut from = 0;
+        while let Some(at) = src[from..].find("t!(").map(|i| i + from) {
+            let args_start = at + 3;
+            from = args_start;
+            // `format!(`, `assert!(`: the macro's name must be `t` alone.
+            if src[..at].chars().next_back().is_some_and(|c| c.is_alphanumeric() || c == '_') {
+                continue;
+            }
+            let (mut depth, mut in_string, mut escaped, mut end) = (1, false, false, src.len());
+            for (i, c) in src[args_start..].char_indices() {
+                match c {
+                    _ if escaped => escaped = false,
+                    '\\' if in_string => escaped = true,
+                    '"' => in_string = !in_string,
+                    '(' if !in_string => depth += 1,
+                    ')' if !in_string => depth -= 1,
+                    _ => {}
+                }
+                if depth == 0 {
+                    end = args_start + i;
+                    break;
+                }
+            }
+            let args = &src[args_start..end];
+            let names_locale = args
+                .split("locale")
+                .skip(1)
+                .any(|rest| rest.trim_start().starts_with('=') && !rest.trim_start().starts_with("=="));
+            if !names_locale {
+                found.push((src[..at].matches('\n').count() + 1, args.trim().to_string()));
+            }
+        }
+        found
+    }
+
+    /// Story 23-2 (#800) — without `locale =`, `t!()` reads a process-wide
+    /// locale nobody sets: the reader would get English. Below the handlers,
+    /// pass `crate::i18n::current_locale()`.
+    #[test]
+    fn every_t_call_names_its_locale() {
+        let root = project_root();
+        let mut offenders = Vec::new();
+        for file in rust_files(&root.join("src")) {
+            if file.ends_with("i18n/audit.rs") || file.to_string_lossy().contains("templates_audit") {
+                continue;
+            }
+            let content = fs::read_to_string(&file).unwrap();
+            let production = content.split("#[cfg(test)]\nmod ").next().unwrap_or_default();
+            let blanked = strip_block_comments(production)
+                .lines()
+                .map(|l| if l.trim_start().starts_with("//") { "" } else { l })
+                .collect::<Vec<_>>()
+                .join("\n");
+            for (line, args) in t_calls_without_locale(&blanked) {
+                offenders.push(format!("{}:{line} t!({args})", file.display()));
+            }
+        }
+        assert!(offenders.is_empty(), "t!() without `locale =`:\n{}", offenders.join("\n"));
+    }
+
+    #[test]
+    fn t_calls_without_locale_reads_the_whole_call() {
+        let src = "t!(\"a.b\");\nt!(\"a.c\", n = f(\")\"), locale = loc);\nformat!(\"x\");\nt!(\"locale.x\", n = 1)";
+        assert_eq!(
+            t_calls_without_locale(src),
+            vec![(1, "\"a.b\"".to_string()), (4, "\"locale.x\", n = 1".to_string())]
+        );
+    }
+
     #[test]
     fn extract_t_keys_finds_bare_key() {
         let keys = extract_t_keys(r#"rust_i18n::t!("nav.catalog").to_string()"#);

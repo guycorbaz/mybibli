@@ -706,6 +706,7 @@ pub async fn autolink_feedback_html(pool: &crate::db::DbPool, isbn: &str, loc: &
 pub struct WishlistPrintTemplate {
     pub items: Vec<WishlistItem>,
     pub generated_at: String,
+    pub lang: &'static str,
     pub label_print_title: String,
     pub label_print_count_one: String,
     pub label_print_count_other: String,
@@ -781,6 +782,7 @@ pub async fn wishlist_print(
     let template = WishlistPrintTemplate {
         items,
         generated_at,
+        lang: loc,
         label_print_title: rust_i18n::t!("wishlist.print_title", locale = loc).to_string(),
         label_print_count_one: rust_i18n::t!("wishlist.print_count_one", locale = loc, count = 1).to_string(),
         label_print_count_other: rust_i18n::t!(

@@ -167,6 +167,8 @@ catalog:
   session_counter: "%{count} elementi in questa sessione"
   session_counter_aria: "%{count} elementi catalogati in questa sessione"
 nav:
+  main_label: "Navigazione principale"
+  home_label: "mybibli — pagina iniziale"
   catalog: Catalogo
   loans: Prestiti
   admin: Amministrazione
@@ -418,6 +420,8 @@ series:
   create_modal_confirm: "Crea la serie"
   created_on_title: "Serie «%{name}» creata. Inserisci la posizione, poi scegli Aggiungi alla serie."
 error:
+  record_changed: "Qualcun altro ha appena modificato questa scheda. Ricarica la pagina per vedere l’ultima versione, poi riprova."
+  record_deleted: "Questa scheda è stata appena eliminata. Ricarica la pagina per aggiornare l’elenco."
   # Story 21-4 (#761) — browser tab title of the minimal error page (direct navigation).
   page_title: "Errore %{code}"
   # Story 19-6 (#657) — backup refusals and failure (D8).
@@ -501,8 +505,6 @@ error:
   language:
     required: La lingua è obbligatoria
   conflict: "Questo record è stato modificato da un altro utente. Ricarica e riprova."
-  version_mismatch: "Un altro utente ha appena modificato questo %{entity}. Ricarica la pagina per vedere l'ultima versione, poi riprova."
-  soft_deleted: "Questo %{entity} è stato appena eliminato. Ricarica la pagina per aggiornare l'elenco."
   delete_has_references: "Questo elemento non può essere eliminato perché altri record lo utilizzano ancora. Rimuovi prima questi collegamenti, poi riprova."
   contributor:
     has_titles: "Impossibile eliminare %{name}. Questo collaboratore è associato a %{count} titolo(i). Rimuovi prima il collaboratore da tutti i titoli."
@@ -558,6 +560,8 @@ guide:
   batch_active: "Ubicazione attiva: %{path}. Scansiona codici V per collocare qui."
   undone: "Azione annullata. Continua a scansionare."
 volume:
+  back: "Indietro"
+  edition_placeholder: "tascabile, rilegato, da collezione…"
   # Issue #108 — short "vol" badge label on title cards, i18n'd out of the templates.
   short_label: "vol"
   detail_title: Dettagli esemplare
@@ -597,6 +601,8 @@ volume:
   move_done: "%{label} spostato da «%{from}» a «%{to}»."
   title_field: "Titolo:"
 location:
+  on_loan: "In prestito"
+  shelved: "Sullo scaffale"
   tree_title: Ubicazioni
   add_root: Aggiungi ubicazione principale
   add_child: Aggiungi sotto-ubicazione
@@ -660,6 +666,8 @@ login:
   error_invalid: "Nome utente o password non validi."
   back_to_home: Torna alla home
 metadata:
+  no_code: "Questo titolo non ha ISBN, ISSN o UPC con cui cercare. Aggiungine uno al titolo, poi riprova."
+  col_accept: "Accettare?"
   provider_failed: "Fornitore di metadati %{provider} fallito."
   no_result: "Nessun metadato trovato per questo codice."
   cached_result: "Uso dei metadati dalla cache."
@@ -1015,6 +1023,7 @@ admin:
       failed: "%{failed} file non hanno potuto essere eliminati: mybibli non può scrivere nella cartella delle copertine %{path}. Dai all'utente del container il permesso di scrivere in quella cartella (vedi il manuale), poi controlla di nuovo."
       stopped: "La riparazione si è fermata perché è iniziato un ripristino; %{left} elementi non sono stati trattati. Controlla di nuovo quando il ripristino è terminato."
   trash:
+    restore_conflict_contributor: "Il ruolo di questo collaboratore in «%{title}» è stato modificato o rimosso."
     badge_aria: "Cestino, %{count} elementi"
     heading: Cestino (elementi eliminati)
     empty_state: "Nessun elemento eliminato."

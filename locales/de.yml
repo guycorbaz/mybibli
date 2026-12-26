@@ -170,6 +170,8 @@ catalog:
   session_counter: "%{count} Einträge in dieser Sitzung"
   session_counter_aria: "%{count} Einträge in dieser Sitzung katalogisiert"
 nav:
+  main_label: "Hauptnavigation"
+  home_label: "mybibli — Startseite"
   catalog: Katalog
   loans: Ausleihen
   admin: Verwaltung
@@ -424,6 +426,8 @@ series:
   create_modal_confirm: "Serie anlegen"
   created_on_title: "Serie „%{name}“ angelegt. Geben Sie die Position ein und wählen Sie dann Zur Serie hinzufügen."
 error:
+  record_changed: "Jemand anderes hat diesen Eintrag gerade geändert. Laden Sie die Seite neu, um die aktuelle Fassung zu sehen, und versuchen Sie es erneut."
+  record_deleted: "Dieser Eintrag wurde soeben gelöscht. Laden Sie die Seite neu, um die Liste zu aktualisieren."
   # Story 21-4 (#761) — browser tab title of the minimal error page (direct navigation).
   page_title: "Fehler %{code}"
   # Story 19-6 (#657) — backup refusals and failure (D8).
@@ -507,8 +511,6 @@ error:
   language:
     required: Sprache ist erforderlich
   conflict: "Dieser Datensatz wurde durch einen anderen Benutzer geändert. Bitte neu laden und erneut versuchen."
-  version_mismatch: "Ein anderer Benutzer hat dieses %{entity} gerade geändert. Bitte laden Sie die Seite neu, damit Sie die aktuelle Fassung sehen, und versuchen Sie es erneut."
-  soft_deleted: "Dieses %{entity} wurde soeben gelöscht. Bitte laden Sie die Seite neu, um die Liste zu aktualisieren."
   delete_has_references: "Dieses Element kann nicht gelöscht werden, da es noch von anderen Datensätzen verwendet wird. Entfernen Sie zuerst diese Verknüpfungen und versuchen Sie es dann erneut."
   contributor:
     has_titles: "%{name} kann nicht gelöscht werden. Dieser Mitwirkende ist mit %{count} Titel(n) verknüpft. Bitte zuerst alle Verknüpfungen entfernen."
@@ -564,6 +566,8 @@ guide:
   batch_active: "Aktiver Standort: %{path}. Scannen Sie V-Codes, um hier einzustellen."
   undone: "Aktion rückgängig gemacht. Weiter scannen."
 volume:
+  back: "Zurück"
+  edition_placeholder: "Taschenbuch, gebunden, Sammlerausgabe…"
   # Issue #108 — short volume badge label on title cards, i18n'd out of the templates.
   short_label: "Ex."
   detail_title: Exemplardetails
@@ -605,6 +609,8 @@ volume:
   move_done: "%{label} von „%{from}“ zu „%{to}“ verschoben."
   title_field: "Titel:"
 location:
+  on_loan: "Ausgeliehen"
+  shelved: "Im Regal"
   tree_title: Standorte
   add_root: Hauptstandort hinzufügen
   add_child: Unterstandort hinzufügen
@@ -669,6 +675,8 @@ login:
   error_invalid: "Ungültiger Benutzername oder ungültiges Passwort."
   back_to_home: Zurück zur Startseite
 metadata:
+  no_code: "Dieser Titel hat keine ISBN, ISSN oder UPC für die Suche. Ergänzen Sie eine beim Titel und versuchen Sie es erneut."
+  col_accept: "Übernehmen?"
   provider_failed: "Metadaten-Anbieter %{provider} fehlgeschlagen."
   no_result: "Keine Metadaten für diesen Code gefunden."
   cached_result: "Verwende zwischengespeicherte Metadaten."
@@ -1027,6 +1035,7 @@ admin:
       failed: "%{failed} Dateien konnten nicht gelöscht werden: mybibli kann nicht in den Cover-Ordner %{path} schreiben. Geben Sie dem Benutzer des Containers Schreibrechte für diesen Ordner (siehe Handbuch) und prüfen Sie dann erneut."
       stopped: "Die Reparatur wurde angehalten, weil eine Wiederherstellung begonnen hat; %{left} Einträge wurden nicht bearbeitet. Prüfen Sie erneut, sobald die Wiederherstellung beendet ist."
   trash:
+    restore_conflict_contributor: "Die Rolle dieses Mitwirkenden bei „%{title}“ wurde geändert oder entfernt."
     badge_aria: "Papierkorb, %{count} Einträge"
     heading: Papierkorb (gelöschte Einträge)
     empty_state: "Keine gelöschten Einträge."

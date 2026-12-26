@@ -101,9 +101,9 @@
                     </td>
                     <td class="px-3 py-2">
                         {% if vol.is_on_loan %}
-                        <span class="text-blue-600 dark:text-blue-400" title="On loan">📘</span>
+                        <span class="text-blue-600 dark:text-blue-400" title="{{ on_loan_label }}">📘</span>
                         {% else %}
-                        <span class="text-green-600 dark:text-green-400" title="Shelved">✅</span>
+                        <span class="text-green-600 dark:text-green-400" title="{{ shelved_label }}">✅</span>
                         {% endif %}
                     </td>
                 </tr>

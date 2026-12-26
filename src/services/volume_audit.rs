@@ -21,7 +21,7 @@ impl VolumeAuditService {
     /// timestamp. Audit row written.
     pub async fn mark(pool: &DbPool, volume_id: u64, user_id: u64) -> Result<(), AppError> {
         let volume = VolumeModel::find_by_id(pool, volume_id).await?.ok_or_else(|| {
-            AppError::NotFound(rust_i18n::t!("error.not_found").to_string())
+            AppError::NotFound(rust_i18n::t!("error.not_found", locale = crate::i18n::current_locale()).to_string())
         })?;
 
         sqlx::query(
@@ -50,7 +50,7 @@ impl VolumeAuditService {
     /// volume that's already cleared returns Ok with no DB write.
     pub async fn clear(pool: &DbPool, volume_id: u64, user_id: u64) -> Result<(), AppError> {
         let volume = VolumeModel::find_by_id(pool, volume_id).await?.ok_or_else(|| {
-            AppError::NotFound(rust_i18n::t!("error.not_found").to_string())
+            AppError::NotFound(rust_i18n::t!("error.not_found", locale = crate::i18n::current_locale()).to_string())
         })?;
         if volume.under_audit_since.is_none() {
             return Ok(());

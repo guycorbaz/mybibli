@@ -89,7 +89,10 @@ pub async fn locale_resolve_middleware(
     );
 
     request.extensions_mut().insert(Locale(locale));
-    next.run(request).await
+    // Story 23-2 (#800): the language of the messages built below the
+    // handlers. `/api/*` answers programs: always English, as documented.
+    let message_locale = if request.uri().path().starts_with("/api/") { "en" } else { locale };
+    crate::i18n::with_locale(message_locale, next.run(request)).await
 }
 
 /// Parse `lang=fr` (or `lang=en`) out of a URI query string, returning only the

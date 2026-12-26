@@ -1521,7 +1521,7 @@ pub async fn debug_set_session_timeout(
     }
     session.require_role(Role::Admin, locale.0)?;
     if form.secs == 0 {
-        return Err(AppError::BadRequest("secs must be >= 1".to_string()));
+        return Err(AppError::BadRequest("invalid_secs".to_string()));
     }
     if let Ok(mut s) = state.settings.write() {
         s.session_timeout_secs = form.secs;

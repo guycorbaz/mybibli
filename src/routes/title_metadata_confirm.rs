@@ -38,7 +38,7 @@ pub async fn redownload_metadata(
 
     // Determine code and code_type
     let (code, code_type) = title.lookup_code().ok_or_else(|| {
-        AppError::BadRequest("No code available for re-download".to_string())
+        AppError::BadRequest(rust_i18n::t!("metadata.no_code", locale = loc).to_string())
     })?;
 
     let media_type = title.media_type.parse::<crate::models::media_type::MediaType>()
@@ -195,6 +195,7 @@ pub async fn redownload_metadata(
         new_cover_url: resolved_cover_url.clone().unwrap_or_default(),
         label_confirm_title: rust_i18n::t!("metadata.confirm_title", locale = loc).to_string(),
         label_current: rust_i18n::t!("metadata.current_value", locale = loc).to_string(),
+        label_accept_column: rust_i18n::t!("metadata.col_accept", locale = loc).to_string(),
         label_new: rust_i18n::t!("metadata.new_value", locale = loc).to_string(),
         label_apply: rust_i18n::t!("metadata.apply_changes", locale = loc).to_string(),
         label_cancel: rust_i18n::t!("metadata.cancel", locale = loc).to_string(),
@@ -722,6 +723,7 @@ struct MetadataConfirmTemplate {
     new_cover_url: String,
     label_confirm_title: String,
     label_current: String,
+    label_accept_column: String,
     label_new: String,
     label_apply: String,
     label_cancel: String,

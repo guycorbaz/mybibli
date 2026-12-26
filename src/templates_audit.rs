@@ -1558,3 +1558,94 @@ fn literal_word_next_to_interpolation_reads_the_shapes() {
     assert_eq!(single, vec![(1, "Cover of {{ t }}")]);
     assert!(named_attribute_values(&strip_askama_comments(r#"{# <img alt="Cover of {{ t }}"> #}"#)).is_empty());
 }
+
+/// Words a template may write itself: names, codes and key caps, the same in
+/// every language.
+const LITERAL_TEMPLATE_WORDS: &[&str] = &[
+    "mybibli", "ISBN", "ISSN", "UPC", "FR", "EN", "DE", "IT", "OK", "Esc", "Ctrl", "Shift",
+];
+
+/// The text between tags, with its line: tags, Askama statements and
+/// interpolations, scripts and styles blanked.
+fn template_words(markup: &str) -> Vec<(usize, String)> {
+    let mut text = String::with_capacity(markup.len());
+    let mut rest = markup;
+    let blank = |out: &mut String, s: &str| {
+        out.extend(s.chars().map(|c| if c == '\n' { '\n' } else { ' ' }));
+    };
+    // Askama first: a `>` inside `{% if a > b %}` is not the end of a tag.
+    while let Some(start) = rest.find("{{").into_iter().chain(rest.find("{%")).min() {
+        let close = if rest[start..].starts_with("{{") { "}}" } else { "%}" };
+        let end = rest[start..].find(close).map_or(rest.len(), |e| start + e + 2);
+        text.push_str(&rest[..start]);
+        blank(&mut text, &rest[start..end]);
+        rest = &rest[end..];
+    }
+    text.push_str(rest);
+    for (open, close) in [("<script", "</script>"), ("<style", "</style>"), ("<", ">")] {
+        let source = std::mem::take(&mut text);
+        let mut rest = source.as_str();
+        while let Some(start) = rest.find(open) {
+            let end = rest[start..].find(close).map_or(rest.len(), |e| start + e + close.len());
+            text.push_str(&rest[..start]);
+            blank(&mut text, &rest[start..end]);
+            rest = &rest[end..];
+        }
+        text.push_str(rest);
+    }
+    let mut found = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        for token in line.split_whitespace() {
+            // `&times;`, `&larr;`: a character, not a word.
+            if token.starts_with('&') && token.ends_with(';') {
+                continue;
+            }
+            for word in token.split(|c: char| !c.is_alphabetic()) {
+                if word.chars().count() > 1 && !LITERAL_TEMPLATE_WORDS.contains(&word) {
+                    found.push((i + 1, word.to_string()));
+                }
+            }
+        }
+    }
+    found
+}
+
+/// Story 23-2 (#818) — a word written in a template is the same on every
+/// page, whatever the reader's language: it comes from `t!()` in Rust. The
+/// same holds for a whole literal `aria-label`, `title`, `alt` or
+/// `placeholder`.
+#[test]
+fn no_literal_word_in_template_text() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut violations = Vec::new();
+    visit(&root.join("templates"), &mut |path| {
+        if path.extension().and_then(|e| e.to_str()) != Some("html") {
+            return;
+        }
+        let Ok(raw) = fs::read_to_string(path) else { return };
+        let markup = strip_askama_comments(&strip_html_comments(&raw));
+        let rel = path.strip_prefix(&root).unwrap_or(path).to_string_lossy().to_string();
+        for (line, word) in template_words(&markup) {
+            violations.push(format!("  {rel}:{line}: `{word}`"));
+        }
+        for (line, value) in named_attribute_values(&markup) {
+            for (_, word) in template_words(value) {
+                violations.push(format!("  {rel}:{line}: `{word}` in the attribute \"{value}\""));
+            }
+        }
+    });
+    assert!(
+        violations.is_empty(),
+        "literal words in templates — use t!() in Rust (story 23-2, #818):\n{}",
+        violations.join("\n")
+    );
+}
+
+#[test]
+fn template_words_reads_the_shapes() {
+    let words = |s: &str| template_words(s).into_iter().map(|(_, w)| w).collect::<Vec<_>>();
+    assert_eq!(words("<p>Label: {{ x }}</p>\n<b>✏️ Edit</b>"), ["Label", "Edit"]);
+    assert_eq!(template_words("<p>\n {% if a > b %}\n Back</p>"), [(3, "Back".to_string())]);
+    assert!(words(r#"<a href="/x" class="flex">&larr; {{ back }}</a> &times; 12"#).is_empty());
+    assert!(words("<script>var x = 1;</script><kbd>Ctrl</kbd> ISBN: mybibli").is_empty());
+}

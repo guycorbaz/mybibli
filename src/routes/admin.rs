@@ -643,12 +643,12 @@ pub async fn admin_trash_permanent_delete_confirm(
 
     let version = params
         .version
-        .ok_or(AppError::BadRequest("Missing or invalid version".to_string()))?;
+        .ok_or(AppError::BadRequest("invalid_version".to_string()))?;
 
     // Fetch the trash entry to get the item name
     let entry = crate::models::trash::TrashModel::get_trash_entry(&state.pool, &table, id)
         .await?
-        .ok_or(AppError::NotFound("Item not found in trash".to_string()))?;
+        .ok_or(AppError::NotFound("trash_item".to_string()))?;
 
     // polish-1 AC1: pre-build body_html + inner_form_html so the
     // fragment template is a thin one-call wrapper around the
@@ -917,7 +917,7 @@ pub async fn admin_trash_restore(
 
     let version = params
         .version
-        .ok_or(AppError::BadRequest("Missing or invalid version".to_string()))?;
+        .ok_or(AppError::BadRequest("invalid_version".to_string()))?;
 
     // `get_trash_entry` validates `table` against ALLOWED_TABLES and
     // filters on `deleted_at IS NOT NULL`, so a purged (or already

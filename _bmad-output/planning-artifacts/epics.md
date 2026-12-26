@@ -4873,6 +4873,7 @@ So that I only check and confirm.
 | `volume.edition_placeholder` | paperback, hardcover, collector’s edition… | poche, relié, collector… | Taschenbuch, gebunden, Sammlerausgabe… | tascabile, rilegato, da collezione… |
 | `location.on_loan` | On loan | En prêt | Ausgeliehen | In prestito |
 | `location.shelved` | Shelved | En rayon | Im Regal | Sullo scaffale |
+| `admin.trash.restore_conflict_contributor` | This contributor’s role in “%{title}” was changed or removed. | Le rôle de ce contributeur dans « %{title} » a été modifié ou retiré. | Die Rolle dieses Mitwirkenden bei „%{title}“ wurde geändert oder entfernt. | Il ruolo di questo collaboratore in «%{title}» è stato modificato o rimosso. |
 | `nav.main_label` | Main navigation | Navigation principale | Hauptnavigation | Navigazione principale |
 | `nav.home_label` | mybibli — home | mybibli — accueil | mybibli — Startseite | mybibli — pagina iniziale |
 

@@ -39,7 +39,7 @@
 # The epics document contains FR/NFR/AR/UX-DR assignments per epic.
 
 generated: 2026-03-29
-last_updated: "2026-12-26 (epic 23 planned: 13 stories, v1.32.0)"
+last_updated: "2026-12-26 (story 23-2 in review)"
 project: mybibli
 project_key: NOKEY
 tracking_system: file-system
@@ -448,7 +448,7 @@ development_status:
   #   23-11 after both lines; then 23-12 (epic smoke, Rule #7) -> 23-13 -> retrospective -> release.
   epic-23: in-progress
   23-1-clean-author-names-from-sources: done
-  23-2-every-text-in-the-readers-language: backlog
+  23-2-every-text-in-the-readers-language: review
   23-3-starting-data-in-the-chosen-language: backlog
   23-4-merge-two-contributors: backlog
   23-5-merge-two-titles-comparison: backlog

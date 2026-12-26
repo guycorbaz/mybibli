@@ -7,7 +7,6 @@ pub struct Config {
     pub database_url: String,
     pub host: String,
     pub port: u16,
-    pub app_language: String,
 }
 
 impl Config {
@@ -19,13 +18,11 @@ impl Config {
             .unwrap_or_else(|_| "8080".to_string())
             .parse::<u16>()
             .map_err(|_| ConfigError::Invalid("PORT", "must be a valid u16"))?;
-        let app_language = env::var("APP_LANGUAGE").unwrap_or_else(|_| "en".to_string());
 
         Ok(Config {
             database_url,
             host,
             port,
-            app_language,
         })
     }
 }
@@ -981,16 +978,11 @@ mod tests {
                 .unwrap_or(&"8080")
                 .parse::<u16>()
                 .map_err(|_| ConfigError::Invalid("PORT", "must be a valid u16"))?;
-            let app_language = vars
-                .get("APP_LANGUAGE")
-                .map(|s| s.to_string())
-                .unwrap_or_else(|| "en".to_string());
 
             Ok(Config {
                 database_url,
                 host,
                 port,
-                app_language,
             })
         }
     }
@@ -1163,7 +1155,6 @@ mod tests {
             ),
             ("HOST", "127.0.0.1"),
             ("PORT", "3000"),
-            ("APP_LANGUAGE", "fr"),
         ]);
 
         let config = Config::from_map(&vars).unwrap();
@@ -1173,7 +1164,6 @@ mod tests {
         );
         assert_eq!(config.host, "127.0.0.1");
         assert_eq!(config.port, 3000);
-        assert_eq!(config.app_language, "fr");
     }
 
     #[test]
@@ -1183,7 +1173,6 @@ mod tests {
         let config = Config::from_map(&vars).unwrap();
         assert_eq!(config.host, "0.0.0.0");
         assert_eq!(config.port, 8080);
-        assert_eq!(config.app_language, "en");
     }
 
     #[test]
