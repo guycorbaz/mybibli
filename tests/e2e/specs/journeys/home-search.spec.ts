@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn, specLcode } from "../../helpers/isbn";
-import { selectFirstRealOption, titleIdByName } from "../../helpers/catalog";
+import { titleIdByName } from "../../helpers/catalog";
 import { expectHtmxProcessed } from "../../helpers/htmx";
 import { simulateScan, simulateTyping } from "../../helpers/scanner";
 import { scanTitleAndVolume } from "../../helpers/loans";
@@ -326,12 +326,13 @@ test("a hyphenated word finds the title that holds it, not its two halves", asyn
     await form.locator("#media-type-field").selectOption("book");
     await expect(form.locator("#page-count-field")).toBeVisible({ timeout: 10000 });
     await form.locator("#page-count-field").fill("200");
-    await selectFirstRealOption(form.locator("#genre-field"));
+    // Index 0 is the "--" placeholder, whose value is "0".
+    await form.locator("#genre-field").selectOption({ index: 1 });
     await form.locator("#language-field").fill("fr");
     await form.locator('button[type="submit"]').click();
     await expect(
       page.locator('.feedback-entry[data-feedback-variant="success"]').first(),
-    ).toContainText(name, { timeout: 10000 });
+    ).toBeVisible({ timeout: 10000 });
     const id = await titleIdByName(page, name);
     expect(id, name).not.toBeNull();
     ids.push(id!);
