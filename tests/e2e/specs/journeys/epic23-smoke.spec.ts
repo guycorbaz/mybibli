@@ -8,17 +8,17 @@
  *   its volume and its spelling of the author → the second merged from the
  *   first one's page, both lists of contributors kept (23-5, 23-6) → the
  *   volume listed on the kept title → the two contributors merged (23-4) →
- *   the kept one's page lists the remembered name → the interface switched to
- *   German, the volume's page read in German (23-2).
+ *   the kept one's page lists the remembered name → signed out, the interface
+ *   switched to German, the volume's page read in German (23-2).
  *
- * German comes from this context's `lang` cookie: the seeded users' stored
- * language, shared with the other specs, is not touched.
+ * The language is switched by a visitor: a signed-in user's choice is stored
+ * on the seeded user, shared with the other specs.
  *
- * Data: spec id "EK"; the contributors' names are unique per run. Assertions
+ * Data: spec id "EM"; the contributors' names are unique per run. Assertions
  * only on this spec's rows (Rule #23).
  */
 import { test, expect } from "@playwright/test";
-import { loginAs } from "../../helpers/auth";
+import { loginAs, logout } from "../../helpers/auth";
 import { expectHtmxProcessed } from "../../helpers/htmx";
 import { specIsbn } from "../../helpers/isbn";
 import { clearIsbn, creditByHand, newTitle, openMergePage } from "../../helpers/merge";
@@ -29,15 +29,15 @@ test("Epic 23 smoke — two titles and two contributors merged, the volume read 
   // Two scans with their metadata, two merges.
   test.setTimeout(120000);
   const run = Date.now();
-  const keptName = `EK Pierre Seron ${run}`;
-  const duplicateName = `EK Seron ${run}`;
-  const vcode = specVcode("EK", 1);
+  const keptName = `EM Pierre Seron ${run}`;
+  const duplicateName = `EM Seron ${run}`;
+  const vcode = specVcode("EM", 1);
 
   await context.clearCookies();
   await loginAs(page, "admin");
-  const kept = await newTitle(page, specIsbn("EK", 0), specVcode("EK", 0));
+  const kept = await newTitle(page, specIsbn("EM", 0), specVcode("EM", 0));
   await creditByHand(page, `/title/${kept}`, keptName);
-  const duplicate = await newTitle(page, specIsbn("EK", 1), vcode);
+  const duplicate = await newTitle(page, specIsbn("EM", 1), vcode);
   await creditByHand(page, `/title/${duplicate}`, duplicateName);
   await clearIsbn(page, duplicate);
 
@@ -65,13 +65,21 @@ test("Epic 23 smoke — two titles and two contributors merged, the volume read 
   await page.locator("#merge-done-link").click();
   await page.waitForURL(/\/contributor\/\d+$/);
   await expect(page.locator("#remembered-names")).toContainText(duplicateName);
-  await expect(page.locator(`main a[href="/title/${kept}"]`)).toBeVisible();
+  await page.locator(`main a[href="/title/${kept}"]`).click();
+  await page.waitForURL(new RegExp(`/title/${kept}$`));
+  await expect(page.locator('a[href^="/contributor/"]', { hasText: keptName })).toHaveCount(1);
+  await expect(page.locator('a[href^="/contributor/"]', { hasText: duplicateName })).toHaveCount(0);
 
-  // The volume's page, in German.
-  await context.addCookies([{ name: "lang", value: "de", url: new URL(page.url()).origin }]);
+  // The volume's page, switched to German by a visitor.
   await page.goto(`/scan?code=${vcode}`);
   await page.waitForURL(/\/volume\/\d+$/);
+  const volumePage = page.url();
+  await logout(page);
+  await page.goto(volumePage);
+  await page.locator("#lang-select").selectOption("de");
   await expect(page.locator("html")).toHaveAttribute("lang", "de");
+  await expect(page).toHaveURL(volumePage);
+  await expect(page.locator(`#volume-title-row a[href="/title/${kept}"]`)).toBeVisible();
   await expect(page.locator("main")).toContainText("Zustand");
   await expect(page.locator("main")).toContainText("Ausgabe");
 });
