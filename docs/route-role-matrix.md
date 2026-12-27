@@ -210,6 +210,11 @@ sources, refused while another proposal for the same series is pending).
 closed) and total, and the removal of expected tomes; a closed total below an
 owned position or a live expected tome the proposal does not remove is
 refused, naming the positions.
+`propose_title_merge` and `propose_contributor_merge` (23-11) name two records
+entered twice, the one to keep first; one pending proposal per pair in either
+direction, refused for the pairs the merge pages refuse. A Librarian reads such
+a proposal; only an Admin accepts (`POST /title/{id}/merge`,
+`POST /contributor/{id}/merge`) or rejects it.
 `propose_volume_value` (15-5, 16-3) proposes a volume's current value, the list
 price at publication as a labelled stand-in for the purchase price, or both; the
 list price fills an empty purchase price or replaces one of a listed inconsistent

@@ -1866,6 +1866,8 @@ proposals:
   stale_why_label_target_gone: "the title or volume it marks was deleted after the proposal was filed."
   # Story 15-5 — volume value proposals
   kind_volume_value: "Volume value"
+  kind_merge: "Duplicate to merge"
+  merge_admin_only: "A merge is final: only an administrator can accept or reject this proposal."
   summary_current_value: "Current value %{amount}"
   summary_list_price: "List price at publication %{amount}"
   accept_modal_current_value: "Accepting sets the current value of %{target} to %{amount}, dated today."

@@ -17,7 +17,7 @@ pub const V_LEGACY: &str = "2025-11-25";
 pub const V_MODERN: &str = "2026-07-28";
 
 /// Every tool `/api/mcp` serves, sorted by name.
-pub const ALL_TOOLS: [&str; 18] = [
+pub const ALL_TOOLS: [&str; 20] = [
     "get_series",
     "get_skill",
     "get_title",
@@ -27,11 +27,13 @@ pub const ALL_TOOLS: [&str; 18] = [
     "list_titles_with_incomplete_metadata",
     "list_titles_without_cover",
     "list_volumes_to_value",
+    "propose_contributor_merge",
     "propose_cover",
     "propose_label",
     "propose_series_attach",
     "propose_series_create",
     "propose_series_update",
+    "propose_title_merge",
     "propose_title_metadata",
     "propose_volume_value",
     "search_contributors",
@@ -39,12 +41,14 @@ pub const ALL_TOOLS: [&str; 18] = [
 ];
 
 /// The tools that file proposals (stories 11-12..11-14); the others read.
-pub const PROPOSE_TOOLS: [&str; 7] = [
+pub const PROPOSE_TOOLS: [&str; 9] = [
+    "propose_contributor_merge",
     "propose_cover",
     "propose_label",
     "propose_series_attach",
     "propose_series_create",
     "propose_series_update",
+    "propose_title_merge",
     "propose_title_metadata",
     "propose_volume_value",
 ];

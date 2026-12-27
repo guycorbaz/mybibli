@@ -18,8 +18,9 @@ use crate::utils::{feedback_html, feedback_html_with_link};
 
 /// Whether the page offers "Accept" for a proposal: every pending one
 /// (series kinds since 11-17, metadata and cover since 11-18).
-pub fn can_accept(_kind: ProposalKind, status: ProposalStatus) -> bool {
-    status == ProposalStatus::Pending
+pub fn can_accept(kind: ProposalKind, status: ProposalStatus) -> bool {
+    // Story 23-11 — a merge is accepted from its comparison.
+    status == ProposalStatus::Pending && kind != ProposalKind::Merge
 }
 
 fn is_series(kind: ProposalKind) -> bool {
@@ -869,7 +870,8 @@ mod tests {
     #[test]
     fn every_pending_proposal_can_be_accepted() {
         for kind in ProposalKind::ALL {
-            assert!(can_accept(kind, ProposalStatus::Pending), "{kind:?}");
+            // A merge is accepted from its comparison (story 23-11).
+            assert_eq!(can_accept(kind, ProposalStatus::Pending), kind != ProposalKind::Merge, "{kind:?}");
             for s in [
                 ProposalStatus::Accepted,
                 ProposalStatus::Rejected,

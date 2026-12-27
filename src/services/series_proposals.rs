@@ -457,6 +457,7 @@ impl fmt::Display for SeriesProposalError {
                     ProposalTargetTable::Series => "Series",
                     // Never a series proposal's target.
                     ProposalTargetTable::Volumes => "Volume",
+                    ProposalTargetTable::Contributors => "Contributor",
                 },
                 target.id
             ),

@@ -1,0 +1,52 @@
+{# Stories 23-5, 23-11 — the comparison of two titles (`c`), on the merge
+   page and on the page of a merge proposal. #}
+        {% if let Some(reason) = c.refusal %}
+        <p id="merge-refused" class="rounded-md border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 px-4 py-3 text-amber-900 dark:text-amber-200">{{ reason }}</p>
+        {% else if c.can_merge %}
+        <p id="merge-choose" class="text-stone-700 dark:text-stone-300">{{ c.choose_values }}</p>
+        {% endif %}
+        {# D2: the choices go to the confirmation, which posts them. A refused
+           pair has no choice, so no button either. #}
+        <form id="merge-form" class="mt-4"
+              hx-get="{{ c.base_url }}/merge/modal"
+              hx-target="#modal-slot" hx-swap="innerHTML">
+            <input type="hidden" name="duplicate" value="{{ c.duplicate_id }}">
+            <input type="hidden" name="kept_version" value="{{ c.kept_version }}">
+            <input type="hidden" name="duplicate_version" value="{{ c.duplicate_version }}">
+            {% if let Some(p) = c.proposal %}
+            <input type="hidden" name="proposal" value="{{ p.id }}">
+            <input type="hidden" name="proposal_version" value="{{ p.version }}">
+            {% endif %}
+            <input type="hidden" name="shown" value="{{ c.shown }}">
+            <table class="w-full table-fixed text-sm text-left">
+                {% include "components/merge_columns.html" %}
+                <tbody class="text-stone-700 dark:text-stone-300">
+                    {% for f in c.fields %}
+                    {% include "components/merge_field_row.html" %}
+                    {% endfor %}
+                </tbody>
+            </table>
+
+            {% if !c.moving.is_empty() %}
+            <section id="merge-moving" aria-labelledby="merge-moving-heading" class="mt-6 text-sm text-stone-700 dark:text-stone-300">
+                <h2 id="merge-moving-heading" class="text-lg font-semibold text-stone-800 dark:text-stone-200">{{ c.will_move }}</h2>
+                {% for g in c.moving %}
+                <h3 class="mt-3 font-medium">{{ g.heading }}</h3>
+                <ul id="merge-moving-{{ g.id }}" class="mt-1 list-disc pl-5">
+                    {% for line in g.lines %}<li class="break-words">{{ line }}</li>{% endfor %}
+                </ul>
+                {% endfor %}
+            </section>
+            {% endif %}
+
+            <div class="mt-6 flex gap-3">
+                {% if c.refusal.is_none() && c.can_merge %}
+                <button type="submit" id="merge-submit"
+                        data-modal-trigger data-modal-focus-fallback="#merge-done-link" aria-haspopup="dialog" aria-expanded="false"
+                        class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700">{{ c.submit_label }}</button>
+                {% endif %}
+                {% if let Some(label) = c.cancel_label %}
+                <a href="{{ c.base_url }}" class="py-2 text-sm text-stone-600 dark:text-stone-400 hover:underline">{{ label }}</a>
+                {% endif %}
+            </div>
+        </form>

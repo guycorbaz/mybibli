@@ -94,6 +94,7 @@ fn request(kept: u64, duplicate: u64) -> MergeRequest {
         name: Side::Kept,
         biography: Side::Kept,
         remember: true,
+        proposal: None,
     }
 }
 

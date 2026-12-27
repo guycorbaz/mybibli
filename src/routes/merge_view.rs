@@ -48,3 +48,11 @@ impl FieldView {
         }
     }
 }
+
+/// Both records shown, nothing to choose.
+pub fn without_choices(fields: &mut [FieldView]) {
+    for f in fields {
+        f.choice = false;
+        f.both = None;
+    }
+}

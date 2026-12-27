@@ -629,9 +629,11 @@ pub fn title_moved(items: &[ProposalItemRow], title: &crate::models::title::Titl
 /// cover no longer outdates a metadata proposal on the same title.
 pub fn version_counts(kind: ProposalKind) -> bool {
     match kind {
-        ProposalKind::SeriesCreate | ProposalKind::SeriesAttach | ProposalKind::SeriesUpdate => {
-            true
-        }
+        // Story 23-11 — a merge: any change of either record since the filing.
+        ProposalKind::SeriesCreate
+        | ProposalKind::SeriesAttach
+        | ProposalKind::SeriesUpdate
+        | ProposalKind::Merge => true,
         // Story 13-9 — a label proposal is judged by its acceptance: the
         // target and the label must be live, the label not yet attached.
         // Story 15-5 (D7) — a value proposal is stale per field: the

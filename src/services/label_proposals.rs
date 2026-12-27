@@ -90,12 +90,12 @@ pub fn proposal_target(target: LabelTarget) -> ProposalTarget {
     }
 }
 
-/// The label target of a proposal target; `None` for a series.
+/// The label target of a proposal target; `None` for a series or a contributor.
 pub fn label_target(target: ProposalTarget) -> Option<LabelTarget> {
     match target.table {
         ProposalTargetTable::Titles => Some(LabelTarget::Title(target.id)),
         ProposalTargetTable::Volumes => Some(LabelTarget::Volume(target.id)),
-        ProposalTargetTable::Series => None,
+        ProposalTargetTable::Series | ProposalTargetTable::Contributors => None,
     }
 }
 

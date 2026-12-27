@@ -8,7 +8,8 @@
 //! or the agent gives it, the kept contributor is credited
 //! (`ContributorService::resolve_source_name_in`).
 //!
-//! **Locks (Rule #22):** the two contributors by primary key, lowest id
+//! **Locks (Rule #22):** the proposal the merge accepts, if any (story
+//! 23-11), then the two contributors by primary key, lowest id
 //! first, before anything is read. A credit naming either of them cannot be
 //! inserted meanwhile: its foreign key needs a share lock on the
 //! contributor. Then each credit, by primary key: the duplicate's, and the
@@ -23,6 +24,7 @@ use crate::models::admin_audit::AdminAuditModel;
 use crate::models::contributor::{ContributorModel, ContributorUpdate};
 use crate::models::contributor_merge::{ContributorMergeModel, MergeRow, RememberedNameModel};
 use crate::services::cover_consistency::Actor;
+use crate::services::merge_proposals::{self, Answered, MergeTable, Pair};
 
 /// Attempts of a merge on a deadlock.
 const MERGE_MAX_ATTEMPTS: usize = 3;
@@ -45,6 +47,8 @@ pub struct MergeRequest {
     pub name: Side,
     pub biography: Side,
     pub remember: bool,
+    /// Story 23-11 — the proposal this merge accepts, in its transaction.
+    pub proposal: Option<Answered>,
 }
 
 /// What a merge did, for the message and the audit row.
@@ -138,7 +142,12 @@ pub async fn merge(pool: &DbPool, request: MergeRequest, actor: &Actor) -> Resul
             {
                 tracing::warn!(kept = request.kept_id, duplicate = request.duplicate_id, attempt, "Contributor merge deadlocked; retrying");
             }
-            other => return other,
+            other => {
+                if let Ok(MergeOutcome::Merged(_)) = &other {
+                    merge_proposals::outdate_proposals_on(pool, MergeTable::Contributors, request.duplicate_id).await;
+                }
+                return other;
+            }
         }
     }
 }
@@ -149,15 +158,30 @@ async fn merge_once(pool: &DbPool, request: MergeRequest, actor: &Actor) -> Resu
         return Ok(MergeOutcome::Changed);
     }
     let mut tx = pool.begin().await?;
+    if let Some(answered) = request.proposal {
+        let pair = Pair { table: MergeTable::Contributors, kept: kept_id, duplicate: duplicate_id };
+        if !merge_proposals::lock_in(&mut tx, answered, pair).await? {
+            return Ok(MergeOutcome::Changed);
+        }
+    }
     let first = ContributorMergeModel::lock_live_in(&mut tx, kept_id.min(duplicate_id)).await?;
     let second = ContributorMergeModel::lock_live_in(&mut tx, kept_id.max(duplicate_id)).await?;
     // A dropped transaction is rolled back: nothing was written.
     let (Some(first), Some(second)) = (first, second) else {
+        merge_proposals::commit_if_outdated(tx, request.proposal).await?;
         return Ok(MergeOutcome::Changed);
     };
     let (kept, duplicate): (MergeRow, MergeRow) =
         if first.id == kept_id { (first, second) } else { (second, first) };
     if kept.version != request.kept_version || duplicate.version != request.duplicate_version {
+        merge_proposals::commit_if_outdated(tx, request.proposal).await?;
+        return Ok(MergeOutcome::Changed);
+    }
+    // Nothing is written yet: an outdated proposal is all this commits.
+    if let Some(answered) = request.proposal
+        && !merge_proposals::accept_in(&mut tx, answered, actor.user_id).await?
+    {
+        tx.commit().await?;
         return Ok(MergeOutcome::Changed);
     }
 

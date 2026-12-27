@@ -19,7 +19,7 @@ use crate::middleware::htmx::HxRequest;
 use crate::middleware::locale::Locale;
 use crate::models::proposal::ProposalStatus;
 use crate::routes::proposals::{
-    ProposalRejectModalTemplate, VersionQuery, body_response, load_detail, render,
+    ProposalRejectModalTemplate, VersionQuery, body_response, load_detail, render, require_decider,
 };
 use crate::services::proposal_edit::{self, EditError, EditOutcome};
 use crate::services::proposal_review::ReviewError;
@@ -51,6 +51,7 @@ pub async fn edit_line(
 ) -> Result<Response, AppError> {
     let loc = locale.0;
     session.require_role(Role::Librarian, loc)?;
+    require_decider(&state, &session, id, loc).await?;
     let user_id = user_of(&session, loc)?;
     let outcome = async {
         let version = page_version(form.get("version").map(String::as_str))?;
@@ -86,6 +87,7 @@ pub async fn remove_modal(
 ) -> Result<Response, AppError> {
     let loc = locale.0;
     session.require_role_with_return(Role::Librarian, &format!("/proposals/{id}"), loc)?;
+    require_decider(&state, &session, id, loc).await?;
     if !is_htmx {
         return Ok(StatusCode::METHOD_NOT_ALLOWED.into_response());
     }
@@ -145,6 +147,7 @@ pub async fn remove_line(
 ) -> Result<Response, AppError> {
     let loc = locale.0;
     session.require_role(Role::Librarian, loc)?;
+    require_decider(&state, &session, id, loc).await?;
     let user_id = user_of(&session, loc)?;
     async {
         let version = page_version(form.version.as_deref())?;

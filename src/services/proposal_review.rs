@@ -24,6 +24,7 @@ use serde_json::Value;
 use crate::db::DbPool;
 use crate::error::AppError;
 use crate::models::PaginatedList;
+use crate::models::contributor::ContributorModel;
 use crate::models::contributor_role::ContributorRoleModel;
 use crate::models::genre::GenreModel;
 use crate::models::media_type::MediaType;
@@ -35,6 +36,7 @@ use crate::models::proposal::{
 use crate::models::series::SeriesType;
 use crate::services::metadata_clearing::is_clear;
 use crate::services::cover_staging;
+use crate::services::merge_proposals::{MergeTable, Pair};
 use crate::services::proposal_edit;
 use crate::services::expected_tomes::normalize_isbn;
 use crate::services::proposal_history::{ProposalSubject, SubjectLine};
@@ -82,6 +84,7 @@ pub fn kind_label(kind: ProposalKind, loc: &str) -> String {
         ProposalKind::LabelAttach => "proposals.kind_label_attach",
         ProposalKind::SeriesUpdate => "proposals.kind_series_update",
         ProposalKind::VolumeValue => "proposals.kind_volume_value",
+        ProposalKind::Merge => "proposals.kind_merge",
     };
     rust_i18n::t!(key, locale = loc).to_string()
 }
@@ -139,11 +142,22 @@ pub enum TargetLabel {
     /// Story 13-9 — an existing volume; `name` ("V0042 — title") is
     /// `None` when it is no longer live.
     Volume { id: u64, name: Option<String> },
+    /// Story 23-11 — two records: "duplicate (#8) → kept (#3)", and the
+    /// kept record's page while it is live.
+    Merge { pair: Pair, text: String, href: Option<String> },
     /// Items of no known shape.
     Unknown,
 }
 
 impl TargetLabel {
+    /// Story 23-11 — the two records of a merge.
+    pub fn pair(&self) -> Option<Pair> {
+        match self {
+            TargetLabel::Merge { pair, .. } => Some(*pair),
+            _ => None,
+        }
+    }
+
     fn of(subject: Option<&ProposalSubject>, names: &Names) -> Self {
         match subject {
             Some(ProposalSubject::SeriesCreate { name }) => TargetLabel::NewSeries(name.clone()),
@@ -171,6 +185,16 @@ impl TargetLabel {
                     name: names.titles.get(&target.id).map(|t| t.title.clone()),
                 },
             },
+            Some(ProposalSubject::Merge { pair, names: (kept, duplicate) }) => TargetLabel::Merge {
+                pair: *pair,
+                text: format!("{duplicate} (#{}) → {kept} (#{})", pair.duplicate, pair.kept),
+                href: match pair.table {
+                    MergeTable::Titles => names.titles.contains_key(&pair.kept).then(|| format!("/title/{}", pair.kept)),
+                    MergeTable::Contributors => {
+                        names.contributors.contains_key(&pair.kept).then(|| format!("/contributor/{}", pair.kept))
+                    }
+                },
+            },
             None => TargetLabel::Unknown,
         }
     }
@@ -181,6 +205,7 @@ impl TargetLabel {
             TargetLabel::Series { id, name: Some(_) } => Some(format!("/series/{id}")),
             TargetLabel::Title { id, name: Some(_) } => Some(format!("/title/{id}")),
             TargetLabel::Volume { id, name: Some(_) } => Some(format!("/volume/{id}")),
+            TargetLabel::Merge { href, .. } => href.clone(),
             _ => None,
         }
     }
@@ -202,6 +227,7 @@ impl TargetLabel {
             | TargetLabel::Volume { id, name: None } => {
                 rust_i18n::t!("proposals.target_gone", locale = loc, id = id).to_string()
             }
+            TargetLabel::Merge { text, .. } => text.clone(),
             TargetLabel::Unknown => "—".to_string(),
         }
     }
@@ -214,6 +240,8 @@ struct Names {
     series: HashMap<u64, String>,
     /// Story 13-9 — live volumes (label proposals).
     volumes: HashMap<u64, VolumeBrief>,
+    /// Story 23-11 — live contributors (merge proposals).
+    contributors: HashMap<u64, String>,
 }
 
 impl Names {
@@ -231,20 +259,29 @@ impl Names {
         let mut title_ids = HashSet::new();
         let mut series_ids = HashSet::new();
         let mut volume_ids = HashSet::new();
+        let mut contributor_ids = HashSet::new();
         for t in targets {
             match t.table {
                 ProposalTargetTable::Titles => title_ids.insert(t.id),
                 ProposalTargetTable::Series => series_ids.insert(t.id),
                 ProposalTargetTable::Volumes => volume_ids.insert(t.id),
+                ProposalTargetTable::Contributors => contributor_ids.insert(t.id),
             };
         }
         let title_ids: Vec<u64> = title_ids.into_iter().collect();
         let series_ids: Vec<u64> = series_ids.into_iter().collect();
         let volume_ids: Vec<u64> = volume_ids.into_iter().collect();
+        let contributor_ids: Vec<u64> = contributor_ids.into_iter().collect();
+        let contributors = if contributor_ids.is_empty() {
+            HashMap::new()
+        } else {
+            ContributorModel::live_names_in(&mut *pool.acquire().await?, &contributor_ids).await?
+        };
         Ok(Names {
             titles: ProposalModel::live_title_briefs(pool, &title_ids).await?,
             series: ProposalModel::live_series_names(pool, &series_ids).await?,
             volumes: ProposalModel::live_volume_briefs(pool, &volume_ids).await?,
+            contributors,
         })
     }
 }
@@ -414,6 +451,8 @@ pub struct LineView {
     pub label_id: Option<u64>,
     /// The agent's note to the librarian.
     pub note: Option<String>,
+    /// Story 23-11 — the record of a merge is a contributor (else a title).
+    pub on_contributor: bool,
     /// The labelled record is a volume (else a title).
     pub on_volume: bool,
     /// The live record's page.
@@ -800,6 +839,17 @@ pub fn parse_line(target: Option<ProposalTarget>, values: &Value, loc: &str) -> 
                 note: text_of(s("note")).filter(|n| !n.trim().is_empty()),
                 ..LineView::default()
             }),
+        // Story 23-11 — one record of a merge, named as at filing.
+        Some(line @ ("merge_kept" | "merge_duplicate")) => target
+            .filter(|t| matches!(t.table, ProposalTargetTable::Titles | ProposalTargetTable::Contributors))
+            .map(|t| LineView {
+                line: if line == "merge_kept" { "merge_kept" } else { "merge_duplicate" },
+                target_id: Some(t.id),
+                name: text_of(s("name")).unwrap_or_default(),
+                on_contributor: t.table == ProposalTargetTable::Contributors,
+                note: text_of(s("note")).filter(|n| !n.trim().is_empty()),
+                ..LineView::default()
+            }),
         _ => None,
     };
     let mut line = parsed.unwrap_or_else(|| unknown(values));
@@ -911,7 +961,11 @@ pub async fn review_detail(
                     line.target_name = names.volume_name(id);
                     line.target_href = line.target_name.as_ref().map(|_| format!("/volume/{id}"));
                 }
-                "label" => {
+                "merge_kept" | "merge_duplicate" if line.on_contributor => {
+                    line.target_name = names.contributors.get(&id).cloned();
+                    line.target_href = line.target_name.as_ref().map(|_| format!("/contributor/{id}"));
+                }
+                "label" | "merge_kept" | "merge_duplicate" => {
                     line.target_name = names.titles.get(&id).map(|t| t.title.clone());
                     line.target_href = line.target_name.as_ref().map(|_| format!("/title/{id}"));
                 }
@@ -929,7 +983,7 @@ pub async fn review_detail(
     let kind = detail.proposal.kind;
     // Cover and label proposals are accepted or rejected as they are.
     let can_edit = detail.proposal.status == ProposalStatus::Pending
-        && !matches!(kind, ProposalKind::Cover | ProposalKind::LabelAttach);
+        && !matches!(kind, ProposalKind::Cover | ProposalKind::LabelAttach | ProposalKind::Merge);
     let live_lines = detail.items.len();
     let lines: Vec<LineView> = detail
         .items

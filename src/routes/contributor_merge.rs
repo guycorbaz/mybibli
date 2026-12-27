@@ -26,6 +26,7 @@ use crate::models::contributor::ContributorModel;
 use crate::models::contributor_merge::RememberedNameModel;
 use crate::routes::merge_view::{FieldView, MergeSearch};
 use crate::services::cover_consistency::Actor;
+use crate::services::merge_proposals::{Answered, Pair};
 use crate::services::contributor_merge::{self, Comparison, MergeOutcome, MergeRequest, Side};
 use crate::utils::html_escape;
 
@@ -37,6 +38,14 @@ fn t(key: &str, loc: &str) -> String {
 }
 
 pub struct CompareView {
+    /// The kept contributor's page, whose merge routes the form calls.
+    pub base_url: String,
+    /// `None` on a proposal's page: rejecting it is the way out.
+    pub cancel_label: Option<String>,
+    /// The proposal this comparison answers (story 23-11).
+    pub proposal: Option<Answered>,
+    /// `false` for a librarian (D7): both records, no choice, no button.
+    pub can_merge: bool,
     pub duplicate_id: u64,
     pub kept_version: i32,
     pub duplicate_version: i32,
@@ -76,6 +85,10 @@ fn remember_label(name: &str, kept: &str, loc: &str) -> String {
 fn compare_view(c: &Comparison, loc: &str) -> CompareView {
     let (kept, duplicate) = (&c.kept, &c.duplicate);
     CompareView {
+        base_url: format!("/contributor/{}", kept.id),
+        cancel_label: Some(t("common.cancel", loc)),
+        proposal: None,
+        can_merge: true,
         duplicate_id: duplicate.id,
         kept_version: kept.version,
         duplicate_version: duplicate.version,
@@ -100,6 +113,28 @@ fn compare_view(c: &Comparison, loc: &str) -> CompareView {
         remember_help: t("merge.remember_help", loc),
         submit_label: t("merge.confirm", loc),
     }
+}
+
+/// The comparison on the page of a merge proposal (story 23-11); `None` when
+/// a record is gone.
+pub(crate) async fn proposal_view(
+    pool: &crate::db::DbPool,
+    pair: Pair,
+    answered: Answered,
+    can_merge: bool,
+    loc: &str,
+) -> Result<Option<CompareView>, AppError> {
+    let Some(c) = contributor_merge::compare(pool, pair.kept, pair.duplicate).await? else {
+        return Ok(None);
+    };
+    let mut view = compare_view(&c, loc);
+    view.cancel_label = None;
+    view.proposal = Some(answered);
+    view.can_merge = can_merge;
+    if !can_merge {
+        crate::routes::merge_view::without_choices(&mut view.fields);
+    }
+    Ok(Some(view))
 }
 
 async fn live_contributor(state: &AppState, id: u64, loc: &str) -> Result<ContributorModel, AppError> {
@@ -190,6 +225,9 @@ pub struct MergeForm {
     pub biography: Option<Side>,
     /// A ticked box.
     pub remember: Option<String>,
+    /// The merge proposal this accepts (story 23-11).
+    pub proposal: Option<u64>,
+    pub proposal_version: Option<i32>,
 }
 
 impl MergeForm {
@@ -202,6 +240,10 @@ impl MergeForm {
             name: self.name.unwrap_or(Side::Kept),
             biography: self.biography.unwrap_or(Side::Kept),
             remember: self.remember.is_some(),
+            // No proposal has version 0: a missing one reads as a change.
+            proposal: self
+                .proposal
+                .map(|id| Answered { id, version: self.proposal_version.unwrap_or_default() }),
         }
     }
 
@@ -212,13 +254,17 @@ impl MergeForm {
             Side::Duplicate => "duplicate",
         };
         let r = self.request(0);
-        let mut html = hidden_inputs(&[
+        let mut fields = vec![
             ("duplicate", r.duplicate_id.to_string()),
             ("kept_version", r.kept_version.to_string()),
             ("duplicate_version", r.duplicate_version.to_string()),
             ("name", side(r.name).to_string()),
             ("biography", side(r.biography).to_string()),
-        ]);
+        ];
+        if let Some(p) = r.proposal {
+            fields.extend([("proposal", p.id.to_string()), ("proposal_version", p.version.to_string())]);
+        }
+        let mut html = hidden_inputs(&fields);
         if r.remember {
             html.push_str(r#"<input type="hidden" name="remember" value="1">"#);
         }
@@ -389,6 +435,8 @@ mod tests {
             name: None,
             biography: Some(Side::Duplicate),
             remember: Some("1".into()),
+            proposal: Some(9),
+            proposal_version: Some(4),
         };
         let html = form.hidden_fields();
         for expected in [
@@ -396,6 +444,8 @@ mod tests {
             r#"name="duplicate_version" value="5""#,
             r#"name="name" value="kept""#,
             r#"name="biography" value="duplicate""#,
+            r#"name="proposal" value="9""#,
+            r#"name="proposal_version" value="4""#,
             "data-modal-lock-while-busy",
             r#"name="remember" value="1""#,
         ] {

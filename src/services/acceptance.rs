@@ -408,6 +408,8 @@ pub async fn accept(
             series_update_acceptance::accept(pool, id, user_id, version).await?,
             Applied::SeriesUpdate,
         ),
+        // Story 23-11 — accepted by the merge itself (`merge_proposals`).
+        ProposalKind::Merge => return Err(AcceptError::WrongKind { kind }),
         ProposalKind::VolumeValue => wrap(
             volume_value_acceptance::accept(pool, id, user_id, version).await?,
             Applied::VolumeValue,

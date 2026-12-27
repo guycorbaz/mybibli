@@ -31,6 +31,7 @@ use crate::routes::merge_view::{FieldView, ImageAlts, MergeSearch};
 use crate::routes::volume_move::{bounded_query, candidate_display};
 use crate::services::title_id_search::parse_title_id;
 use crate::services::cover_consistency::Actor;
+use crate::services::merge_proposals::{Answered, Pair};
 use crate::services::title_merge::{self, Comparison, MergeOutcome, MergeRequest, MovingVolume, Record, Refusal};
 
 fn t(key: &str, loc: &str) -> String {
@@ -45,6 +46,14 @@ pub struct MovingGroup {
 }
 
 pub struct CompareView {
+    /// The kept title's page, whose merge routes the form calls.
+    pub base_url: String,
+    /// `None` on a proposal's page: rejecting it is the way out.
+    pub cancel_label: Option<String>,
+    /// The proposal this comparison answers (story 23-11).
+    pub proposal: Option<Answered>,
+    /// `false` for a librarian (D7): both records, no choice, no button.
+    pub can_merge: bool,
     pub duplicate_id: u64,
     pub kept_version: i32,
     pub duplicate_version: i32,
@@ -210,10 +219,7 @@ fn field_views(c: &Comparison, loc: &str) -> Vec<FieldView> {
     // Empty on both sides says nothing.
     fields.retain(|f| !(f.kept.is_empty() && f.duplicate.is_empty()));
     if c.refusal.is_some() {
-        for f in &mut fields {
-            f.choice = false;
-            f.both = None;
-        }
+        crate::routes::merge_view::without_choices(&mut fields);
     }
     fields
 }
@@ -244,6 +250,10 @@ fn compare_view(c: &Comparison, loc: &str) -> CompareView {
         moving.retain(|g| !g.lines.is_empty());
     }
     CompareView {
+        base_url: format!("/title/{}", c.kept.title.id),
+        cancel_label: Some(t("common.cancel", loc)),
+        proposal: None,
+        can_merge: true,
         duplicate_id: c.duplicate.title.id,
         kept_version: c.kept.title.version,
         duplicate_version: c.duplicate.title.version,
@@ -258,6 +268,28 @@ fn compare_view(c: &Comparison, loc: &str) -> CompareView {
         will_move: t("merge.will_move", loc),
         moving,
     }
+}
+
+/// The comparison on the page of a merge proposal (story 23-11); `None` when
+/// a record is gone.
+pub(crate) async fn proposal_view(
+    pool: &crate::db::DbPool,
+    pair: Pair,
+    answered: Answered,
+    can_merge: bool,
+    loc: &str,
+) -> Result<Option<CompareView>, AppError> {
+    let Some(c) = title_merge::compare(pool, pair.kept, pair.duplicate).await? else {
+        return Ok(None);
+    };
+    let mut view = compare_view(&c, loc);
+    view.cancel_label = None;
+    view.proposal = Some(answered);
+    view.can_merge = can_merge;
+    if !can_merge {
+        crate::routes::merge_view::without_choices(&mut view.fields);
+    }
+    Ok(Some(view))
 }
 
 pub async fn merge_page(
@@ -327,7 +359,8 @@ type Posted = BTreeMap<String, String>;
 /// The request a form asks for; `None` when a field, a side or a number is
 /// not one the page can post.
 fn read_request(kept_id: u64, posted: &Posted) -> Option<MergeRequest> {
-    const OWN: [&str; 5] = ["duplicate", "kept_version", "duplicate_version", "shown", "_csrf_token"];
+    const OWN: [&str; 7] =
+        ["duplicate", "kept_version", "duplicate_version", "shown", "proposal", "proposal_version", "_csrf_token"];
     let choices = posted.iter().map(|(k, v)| (k.as_str(), v.as_str())).filter(|(k, _)| !OWN.contains(k));
     Some(MergeRequest {
         kept_id,
@@ -336,6 +369,13 @@ fn read_request(kept_id: u64, posted: &Posted) -> Option<MergeRequest> {
         duplicate_version: posted.get("duplicate_version")?.parse().ok()?,
         shown: posted.get("shown")?.clone(),
         choices: title_merge::parse_choices(choices)?,
+        proposal: match posted.get("proposal") {
+            Some(proposal) => Some(Answered {
+                id: proposal.parse().ok()?,
+                version: posted.get("proposal_version")?.parse().ok()?,
+            }),
+            None => None,
+        },
     })
 }
 
@@ -369,6 +409,9 @@ pub async fn merge_modal(
         ("duplicate_version", request.duplicate_version.to_string()),
         ("shown", request.shown.clone()),
     ];
+    if let Some(p) = request.proposal {
+        fields.extend([("proposal", p.id.to_string()), ("proposal_version", p.version.to_string())]);
+    }
     fields.extend(request.choices.iter().map(|(field, choice)| (*field, choice.as_str().to_string())));
     let template = MergeModalTemplate {
         title: rust_i18n::t!("merge.modal_title", locale = loc, name = duplicate.title, kept = kept.title)

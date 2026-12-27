@@ -18,8 +18,10 @@ use crate::error::AppError;
 use crate::middleware::auth::{Role, Session};
 use crate::middleware::htmx::{HtmxResponse, HxRequest, OobSwapMode, OobUpdate};
 use crate::middleware::locale::Locale;
-use crate::models::proposal::ProposalStatus;
+use crate::models::proposal::{ProposalKind, ProposalModel, ProposalStatus};
+use crate::routes::{contributor_merge, title_merge};
 use crate::services::acceptance::{self, AcceptOutcome, CoverDirs};
+use crate::services::merge_proposals::{self, Answered, MergeTable, Pair};
 use crate::services::proposal_accept;
 use crate::services::proposal_edit;
 use crate::services::proposal_review::{
@@ -79,16 +81,15 @@ pub struct ListRow {
 /// Story 12-4 (#561) — the parts of a list row beyond the summary
 /// (pure — unit tested).
 pub fn row_extras(
-    kind: crate::models::proposal::ProposalKind,
+    kind: ProposalKind,
     status: ProposalStatus,
     subject: Option<&crate::services::proposal_history::ProposalSubject>,
     target_text: &str,
     target_href: Option<&str>,
     loc: &str,
 ) -> (Option<(String, String)>, Option<String>, Option<String>) {
-    use crate::models::proposal::ProposalKind;
     use crate::services::proposal_history::ProposalSubject;
-    let view = target_href.map(|href| {
+    let view = target_href.and_then(|href| {
         let key = match kind {
             ProposalKind::SeriesCreate
             | ProposalKind::SeriesAttach
@@ -98,8 +99,11 @@ pub fn row_extras(
             ProposalKind::LabelAttach if href.starts_with("/volume/") => "proposals.view_volume",
             ProposalKind::LabelAttach => "proposals.view_title",
             ProposalKind::VolumeValue => "proposals.view_volume",
+            // Story 23-11 — two titles; two contributors have no such link.
+            ProposalKind::Merge if !href.starts_with("/title/") => return None,
+            ProposalKind::Merge => "proposals.view_title",
         };
-        (href.to_string(), rust_i18n::t!(key, locale = loc).to_string())
+        Some((href.to_string(), rust_i18n::t!(key, locale = loc).to_string()))
     });
     let proposed_fields = match subject {
         Some(ProposalSubject::Metadata { fields, .. }) if !fields.is_empty() => {
@@ -294,6 +298,14 @@ pub struct DetailBody {
     pub can_reject: bool,
     /// Story 11-17 — a pending series proposal can be accepted here.
     pub can_accept: bool,
+    /// Story 23-11 — the comparison of a pending merge, and what a librarian
+    /// reads instead of the buttons (D7). Set by `with_merge`.
+    pub title_merge: Option<title_merge::CompareView>,
+    pub contributor_merge: Option<contributor_merge::CompareView>,
+    pub admin_only: bool,
+    pub is_merge: bool,
+    pub merge_kept: String,
+    pub merge_absorbed: String,
     /// Story 11-19 — the lines offer edit / remove affordances.
     pub can_edit: bool,
     /// Story 11-19 — per line (index-aligned with `lines`): "edited by
@@ -513,8 +525,15 @@ impl DetailBody {
             decided_by,
             reason: p.rejection_reason.clone(),
             is_rejected: p.status == ProposalStatus::Rejected,
-            can_reject: p.status == ProposalStatus::Pending,
+            // A merge: for an administrator only, see `with_merge`.
+            can_reject: p.status == ProposalStatus::Pending && p.kind != ProposalKind::Merge,
             can_accept,
+            title_merge: None,
+            contributor_merge: None,
+            admin_only: false,
+            is_merge: p.kind == ProposalKind::Merge,
+            merge_kept: rust_i18n::t!("merge.kept", locale = loc).to_string(),
+            merge_absorbed: rust_i18n::t!("merge.absorbed", locale = loc).to_string(),
             sources: p
                 .sources
                 .iter()
@@ -526,13 +545,58 @@ impl DetailBody {
                 .collect(),
             lines: d.lines,
             has_staged_cover: d.has_staged_cover,
-            accepted_cover: p.kind == crate::models::proposal::ProposalKind::Cover
+            accepted_cover: p.kind == ProposalKind::Cover
                 && p.status == ProposalStatus::Accepted,
             omnibus_labels,
             fill_labels,
             current_date_labels,
             cover_dims,
         }
+    }
+}
+
+/// Story 23-11 — a pending merge: the comparison of the merge pages, with its
+/// choices and buttons for an administrator only (D7).
+async fn with_merge(
+    state: &AppState,
+    session: &Session,
+    pair: Option<Pair>,
+    mut body: DetailBody,
+    loc: &str,
+) -> Result<DetailBody, AppError> {
+    let is_admin = session.role >= Role::Admin;
+    (body.can_reject, body.admin_only) = (is_admin, !is_admin);
+    let Some(pair) = pair else { return Ok(body) };
+    let answered = Answered { id: body.id, version: body.version };
+    match pair.table {
+        MergeTable::Titles => {
+            body.title_merge = title_merge::proposal_view(&state.pool, pair, answered, is_admin, loc).await?;
+        }
+        MergeTable::Contributors => {
+            body.contributor_merge =
+                contributor_merge::proposal_view(&state.pool, pair, answered, is_admin, loc).await?;
+        }
+    }
+    Ok(body)
+}
+
+/// Story 23-11 (D7) — a merge is final: only an administrator decides it.
+/// A proposal's kind never changes, so no lock is needed.
+pub(crate) async fn require_decider(
+    state: &AppState,
+    session: &Session,
+    id: u64,
+    loc: &'static str,
+) -> Result<(), AppError> {
+    if session.role >= Role::Admin {
+        return Ok(());
+    }
+    let proposal = ProposalModel::find(&mut *state.pool.acquire().await?, id).await?;
+    match proposal {
+        Some(p) if p.kind == ProposalKind::Merge => {
+            Err(AppError::Forbidden(loc))
+        }
+        _ => Ok(()),
     }
 }
 
@@ -598,14 +662,31 @@ pub(crate) async fn load_detail(
 /// `GET /proposals/{id}`.
 pub async fn proposal_detail_page(
     State(state): State<AppState>,
-    session: Session,
+    mut session: Session,
     Extension(locale): Extension<Locale>,
     OriginalUri(uri): OriginalUri,
     Path(id): Path<u64>,
 ) -> Result<Response, AppError> {
     let loc = locale.0;
     session.require_role_with_return(Role::Librarian, &format!("/proposals/{id}"), loc)?;
-    let detail = load_detail(&state, id, loc).await?;
+    let mut detail = load_detail(&state, id, loc).await?;
+    let is_pending_merge = |d: &ReviewDetail| {
+        d.proposal.kind == ProposalKind::Merge && d.proposal.status == ProposalStatus::Pending
+    };
+    if is_pending_merge(&detail) {
+        merge_proposals::outdate_if_moved(&state.pool, id).await;
+        detail = load_detail(&state, id, loc).await?;
+        if !is_pending_merge(&detail) {
+            // The navigation counted it before this check.
+            session.pending_proposals = session.pending_proposals.map(|n| n.saturating_sub(1));
+        }
+    }
+    let pending_merge = is_pending_merge(&detail);
+    let pair = detail.target.pair();
+    let mut body = DetailBody::build(detail, loc, state.time_zone());
+    if pending_merge {
+        body = with_merge(&state, &session, pair, body, loc).await?;
+    }
     let template = ProposalDetailTemplate {
         base: crate::utils::base_context(
             &session,
@@ -616,7 +697,7 @@ pub async fn proposal_detail_page(
         ),
         l: ProposalLabels { loc },
         heading: rust_i18n::t!("proposals.detail_title", locale = loc, id = id).to_string(),
-        body: DetailBody::build(detail, loc, state.time_zone()),
+        body,
     };
     render(&template, "proposal_detail")
 }
@@ -702,6 +783,7 @@ pub async fn reject_modal(
 ) -> Result<Response, AppError> {
     let loc = locale.0;
     session.require_role_with_return(Role::Librarian, &format!("/proposals/{id}"), loc)?;
+    require_decider(&state, &session, id, loc).await?;
     if !is_htmx {
         return Ok(StatusCode::METHOD_NOT_ALLOWED.into_response());
     }
@@ -758,6 +840,7 @@ pub async fn reject(
 ) -> Result<Response, AppError> {
     let loc = locale.0;
     session.require_role(Role::Librarian, loc)?;
+    require_decider(&state, &session, id, loc).await?;
     let user_id = session
         .user_id
         .ok_or_else(|| ReviewError::UnknownDecider.into_app_error(loc))?;
@@ -812,6 +895,7 @@ pub async fn accept_modal(
 ) -> Result<Response, AppError> {
     let loc = locale.0;
     session.require_role_with_return(Role::Librarian, &format!("/proposals/{id}"), loc)?;
+    require_decider(&state, &session, id, loc).await?;
     if !is_htmx {
         return Ok(StatusCode::METHOD_NOT_ALLOWED.into_response());
     }
@@ -886,6 +970,7 @@ pub async fn accept(
 ) -> Result<Response, AppError> {
     let loc = locale.0;
     session.require_role(Role::Librarian, loc)?;
+    require_decider(&state, &session, id, loc).await?;
     let user_id = session
         .user_id
         .ok_or_else(|| ReviewError::UnknownDecider.into_app_error(loc))?;
