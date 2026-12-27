@@ -1,6 +1,6 @@
 # Story 23.8: The agent proposes to clear a field (#589 part 2)
 
-Status: in-progress
+Status: done
 
 ## Story
 
@@ -19,6 +19,10 @@ Acceptance criteria: `epics.md`, story 23.8. Decision: D15. Text `proposals.will
 - A rejection blocks the field as for any metadata proposal, whether it was to be set or emptied.
 
 No new lock: same rows, same order as story 23.7.
+
+### Local gates — 2026-12-27
+
+Clippy 0. Rust: 2196 unit and 1234 integration tests passed. Browser suite: 577 passed, 2 skipped.
 
 ## Senior Developer Review (AI)
 
