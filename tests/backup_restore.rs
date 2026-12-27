@@ -815,8 +815,16 @@ async fn a_load_puts_no_value_of_the_backup_in_the_log(pool: DbPool) {
     let logging = pool.connect_options().as_ref().clone().log_statements("debug".parse().unwrap());
     let logging = DbPool::connect_with(logging).await.unwrap();
     let failure = async {
-        // The capture works: that pool's own statements are logged.
-        sqlx::query("SELECT 'CONTROLVALUE'").execute(&logging).await.unwrap();
+        // The capture works: that pool's own statements are logged. A test
+        // running beside this one may register the statement log as unheard
+        // while this subscriber arrives: `tracing` is then asked again.
+        for _ in 0..20 {
+            sqlx::query("SELECT 'CONTROLVALUE'").execute(&logging).await.unwrap();
+            if String::from_utf8_lossy(&captured.0.lock().unwrap()).contains("CONTROLVALUE") {
+                break;
+            }
+            tracing::callsite::rebuild_interest_cache();
+        }
         restore::load::load(&logging, &verified, &fx.f.covers()).await.unwrap_err()
     }
     .with_subscriber(subscriber)
