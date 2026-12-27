@@ -469,6 +469,14 @@ async fn merge_once(pool: &DbPool, request: &MergeRequest, actor: &Actor) -> Res
             columns.extend(field_columns);
         }
     }
+    // Not a plain column, hence not in `differing`: the page offers it only
+    // when the lists differ. Marked, no download adds a credit back (23-9);
+    // the duplicate's own mark follows for the same reason.
+    if chosen("contributors").is_some()
+        || duplicate.parsed_manually_edited_fields().iter().any(|f| f == "contributors")
+    {
+        by_hand.push("contributors");
+    }
     let marks = if by_hand.is_empty() {
         kept.manually_edited_fields.clone()
     } else {

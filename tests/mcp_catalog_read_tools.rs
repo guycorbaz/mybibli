@@ -303,11 +303,18 @@ async fn get_title_is_enriched_for_the_agent(pool: DbPool) {
     assert_eq!(doc["genre_name"], "BD");
     assert_eq!(doc["has_cover"], true);
     assert_eq!(doc["manually_edited_fields"], json!(["title", "publisher"]));
+    // Story 23-9: `credit_id` names this person in this role on this title.
+    let credit_ids: Vec<u64> = sqlx::query_scalar("SELECT id FROM title_contributors WHERE title_id = ? AND contributor_id = ? AND deleted_at IS NULL ORDER BY id")
+        .bind(id)
+        .bind(herge)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
     assert_eq!(
         doc["contributors"],
         json!([
-            {"id": herge, "name": "Hergé", "role": "Auteur"},
-            {"id": herge, "name": "Hergé", "role": "Illustrateur"}
+            {"id": herge, "credit_id": credit_ids[0], "name": "Hergé", "role": "Auteur"},
+            {"id": herge, "credit_id": credit_ids[1], "name": "Hergé", "role": "Illustrateur"}
         ]),
         "soft-deleted contributor absent"
     );

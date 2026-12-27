@@ -16,6 +16,7 @@ pub mod cover_consistency;
 pub mod cover_proposals;
 pub mod cover_staging;
 pub mod cover_uploads;
+pub mod credit_corrections;
 pub mod dashboard;
 pub mod data_repairs;
 pub mod default_genre;

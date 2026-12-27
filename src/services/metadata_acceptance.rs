@@ -53,6 +53,7 @@ use crate::services::acceptance::{
     lock_pending_in, mark_stale_in, mark_title_moved_in,
 };
 use crate::services::contributor::ContributorService;
+use crate::services::credit_corrections::{StoredCredit, parse_credit, unchanged_in};
 use crate::services::metadata_clearing::{clearable, is_clear};
 use crate::services::metadata_proposals::{
     PROPOSABLE_FIELDS, ProposedFields, normalize_text, validate_request,
@@ -101,6 +102,8 @@ pub struct StoredMetadata {
     pub title_id: u64,
     pub scalars: Vec<StoredScalar>,
     pub contributors: Option<Vec<StoredContributor>>,
+    /// Story 23-9.
+    pub credits: Vec<StoredCredit>,
 }
 
 /// Whether `field` is a multi-line text field.
@@ -119,6 +122,7 @@ pub fn parse_items(items: &[ProposalItemRow]) -> Result<StoredMetadata, String> 
         title_id: 0,
         scalars: Vec::new(),
         contributors: None,
+        credits: Vec::new(),
     };
     for row in items {
         let target = match row.target {
@@ -130,6 +134,14 @@ pub fn parse_items(items: &[ProposalItemRow]) -> Result<StoredMetadata, String> 
         }
         let v: Value = serde_json::from_str(&row.proposed_values_json)
             .map_err(|e| format!("item {}: invalid JSON: {e}", row.id))?;
+        if v.get("line").and_then(Value::as_str) == Some("credit") {
+            let credit = parse_credit(&v).ok_or_else(|| format!("item {}: malformed credit", row.id))?;
+            if out.credits.iter().any(|c| c.credit_id == credit.credit_id) {
+                return Err(format!("item {}: credit {} twice", row.id, credit.credit_id));
+            }
+            out.credits.push(credit);
+            continue;
+        }
         if v.get("line").and_then(Value::as_str) != Some("field") {
             return Err(format!("item {}: not a field line", row.id));
         }
@@ -261,6 +273,9 @@ pub fn revalidate(stored: &StoredMetadata, current_year: i32) -> Result<Proposed
             })
             .collect();
         map.insert("contributors".into(), Value::Array(entries));
+    }
+    if map.is_empty() && clear.is_empty() && !stored.credits.is_empty() {
+        return Ok(ProposedFields::default());
     }
     validate_request(&map, &clear, &roles, &genres, current_year).map_err(|e| e.to_string())
 }
@@ -450,26 +465,40 @@ async fn accept_in(
         let conflict = AcceptConflict::IsbnTaken { isbn: isbn.clone(), title: holder };
         return mark_stale_in(conn, id, conflict).await;
     }
+    // Story 23-9 — the corrected credits are still those the agent saw.
+    if !unchanged_in(conn, title.id, &stored.credits).await? {
+        let conflict = AcceptConflict::FieldChanged { field: "contributors".to_string() };
+        return mark_stale_in(conn, id, conflict).await;
+    }
     let mut credits: HashSet<(u64, u64)> = HashSet::new();
     let mut live_roles: Vec<(u64, String)> = Vec::new();
-    if let Some(list) = &stored.contributors {
+    let wanted_roles: Vec<(u64, &str)> = stored
+        .contributors
+        .iter()
+        .flatten()
+        .map(|c| (c.role_id, c.role.as_str()))
+        .chain(stored.credits.iter().filter_map(|c| c.new_role.as_ref().map(|(id, n)| (*id, n.as_str()))))
+        .collect();
+    if stored.contributors.is_some() {
         credits = TitleContributorModel::lock_credits_in(conn, title.id)
             .await?
             .into_iter()
             .collect();
-        let mut ids: Vec<u64> = list.iter().map(|c| c.role_id).collect();
+    }
+    if !wanted_roles.is_empty() {
+        let mut ids: Vec<u64> = wanted_roles.iter().map(|(id, _)| *id).collect();
         ids.sort_unstable();
         ids.dedup();
         live_roles = ContributorRoleModel::live_among_in(conn, &ids).await?;
-        if let Some(gone) = list
+        if let Some((_, gone)) = wanted_roles
             .iter()
-            .find(|c| !live_roles.iter().any(|(rid, _)| *rid == c.role_id))
+            .find(|(id, _)| !live_roles.iter().any(|(rid, _)| rid == id))
         {
             return mark_stale_in(
                 conn,
                 id,
                 AcceptConflict::RoleGone {
-                    role: gone.role.clone(),
+                    role: gone.to_string(),
                 },
             )
             .await;
@@ -522,7 +551,7 @@ async fn accept_in(
             _ => false,
         } || valid.clear.contains(f))
         .collect();
-    if !fields.is_empty() {
+    if !fields.is_empty() || !stored.credits.is_empty() {
         // `publication_year` is tracked as `publication_date`, the column
         // the re-download guard knows. Media type, genre and ISBN are never
         // written by a download: marking them would only force its
@@ -534,6 +563,9 @@ async fn accept_in(
                 "publication_year" => "publication_date",
                 other => other,
             })
+            // Story 23-9 — a corrected credit list is the librarian's: the
+            // background fetch adds no author to it any more.
+            .chain((!stored.credits.is_empty()).then_some("contributors"))
             .collect();
         TitleModel::apply_proposed_fields_in(
             conn,
@@ -576,6 +608,15 @@ async fn accept_in(
         media_type_change: writes.media_type.map(|new| (title.media_type.clone(), new.to_string())),
         isbn_change: writes.isbn.map(|new| (title.isbn.clone(), new.to_string())),
     };
+    if !stored.credits.is_empty() {
+        crate::services::credit_corrections::apply_in(conn, title.id, &stored.credits).await?;
+        applied.fields.push("contributors");
+        // The additions compare with the corrected credits.
+        for c in &stored.credits {
+            credits.remove(&(c.contributor_id, c.role_id));
+        }
+        credits.extend(stored.credits.iter().filter_map(|c| Some((c.contributor_id, c.new_role.as_ref()?.0))));
+    }
     if let (Some(list), Some(valid_list)) = (&stored.contributors, &valid.contributors) {
         // Paired before the decision (`paired_contributors`).
         let trail = ProposalModel::item_trail(conn, id).await?;

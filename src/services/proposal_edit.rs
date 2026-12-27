@@ -368,6 +368,10 @@ fn field_hint(p: &FieldProblem, loc: &str) -> String {
         | P::NotClearable
         | P::SetAndCleared
         | P::AlreadyEmpty
+        | P::UnknownCredit { .. }
+        | P::CreditTwice
+        | P::RemoveOrRole
+        | P::SameRole
         | P::TooManyContributors { .. } => {
             t!("proposals.edit_error_invalid", locale = loc)
         }
@@ -408,7 +412,7 @@ pub fn keep_of(kind: ProposalKind, line: &LineView, live_lines: usize) -> Option
         "current_value" => Some(Keep::LastLine),
         // Story 16-3 — a list price filed without a current value.
         "list_price" if live_lines <= 1 => Some(Keep::LastLine),
-        "field" | "contributors" if kind == ProposalKind::Metadata && live_lines <= 1 => {
+        "field" | "contributors" | "credit" if kind == ProposalKind::Metadata && live_lines <= 1 => {
             Some(Keep::LastLine)
         }
         _ => None,
@@ -420,7 +424,7 @@ pub fn keep_of(kind: ProposalKind, line: &LineView, live_lines: usize) -> Option
 pub fn removable(kind: ProposalKind, line: &LineView, live_lines: usize) -> bool {
     matches!(
         line.line,
-        "title" | "tome" | "field" | "contributors" | "tome_removal" | "list_price"
+        "title" | "tome" | "field" | "contributors" | "credit" | "tome_removal" | "list_price"
     ) && keep_of(kind, line, live_lines).is_none()
 }
 
@@ -1115,6 +1119,14 @@ pub fn line_summary(line: &LineView, loc: &str) -> String {
                 .collect::<Vec<_>>()
                 .join(", ")
                 .as_str()
+        )
+        .to_string(),
+        // Story 23-9.
+        "credit" => t!(
+            "proposals.summary_field",
+            locale = loc,
+            field = line.field_label.as_str(),
+            value = line.credit_text.as_str()
         )
         .to_string(),
         // Story 13-9.

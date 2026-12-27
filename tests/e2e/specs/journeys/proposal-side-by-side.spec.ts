@@ -262,6 +262,52 @@ test.describe("Story 11-20 — side-by-side view for metadata and covers", () =>
     await revokeProposeKey(page, key.label);
   });
 
+  // Story 23-9 (#589).
+  test("a wrong role is corrected: the line says it, the title page shows it", async ({ page, baseURL }) => {
+    const key = await newProposeKey(page, "side-credits");
+    expect(baseURL, "baseURL must be configured").toBeTruthy();
+    const agent = await playwrightRequest.newContext({ baseURL: baseURL! });
+    try {
+      await page.context().clearCookies();
+      await loginAs(page, "librarian");
+      const titleId = await scanSettledTitle(page, agent, key.plaintext, "SB", 6);
+      const read = async () =>
+        (await mcpCallTool(agent, key.plaintext, "get_title", { id: titleId })).structuredContent;
+      // The author is stored just after the publisher the helper waits for.
+      await expect.poll(async () => (await read()).contributors.length, { timeout: 15000 }).toBe(1);
+      const [credit] = (await read()).contributors;
+      // An unknown role is refused with the library's list: take another one.
+      const refused = await mcpCallTool(agent, key.plaintext, "propose_title_metadata", {
+        title_id: titleId,
+        credits: [{ credit_id: credit.credit_id, role: "SB no such role" }],
+        sources: [SOURCE],
+      });
+      expect(refused.isError).toBe(true);
+      const known = (refused.content[0].text as string).match(/roles are: (.*)\./)![1]!.split(", ");
+      const role = known.find((name) => name !== credit.role)!;
+      const filed = await mcpCallTool(agent, key.plaintext, "propose_title_metadata", {
+        title_id: titleId,
+        credits: [{ credit_id: credit.credit_id, role }],
+        sources: [SOURCE],
+      });
+      expect(filed.isError, JSON.stringify(filed.content)).toBe(false);
+
+      await page.goto(`/proposals/${filed.structuredContent.proposal_id}`);
+      const line = page.locator("#proposal-items > li").first();
+      await expect(line.locator("[data-credit]")).toContainText(credit.name);
+      await expect(line.locator("[data-credit]")).toContainText(`${credit.role} → ${role}`);
+      await expect(line.getByRole("button", { name: EDIT })).toHaveCount(0);
+      await checkAccessibility(page);
+      await acceptFromDetail(page);
+      expect((await read()).contributors.map((c: { name: string; role: string }) => [c.name, c.role])).toEqual([
+        [credit.name, role],
+      ]);
+    } finally {
+      await agent.dispose();
+    }
+    await revokeProposeKey(page, key.label);
+  });
+
   test("a cover is compared with the placeholder, then with the current cover", async ({
     page,
     baseURL,

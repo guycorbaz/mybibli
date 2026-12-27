@@ -39,7 +39,7 @@ impl McpTool for GetTitle {
         "Return one title of the library catalog by its numeric id: bibliographic fields \
          (title, subtitle, description, language, media type, ISBN/ISSN/UPC, publisher, \
          publication date, genre, Dewey code, page count…), its contributors with their \
-         roles, its physical volumes with their shelf location, condition and `created_at` \
+         roles (`credit_id` names one of them for a correction), its physical volumes with their shelf location, condition and `created_at` \
          (when the volume was entered), and its series assignments with positions \
          (`end_position` set for an omnibus covering several positions). Also `created_at` \
          (when the title was entered) and `updated_at` (its last change, including automatic \

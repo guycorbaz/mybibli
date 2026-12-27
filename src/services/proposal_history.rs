@@ -271,7 +271,7 @@ impl ProposalSubject {
             ProposalKind::Metadata => {
                 let mut title_id = None;
                 let mut fields = BTreeSet::new();
-                for l in lines.iter().filter(|l| l.line == Some("field")) {
+                for l in lines.iter().filter(|l| matches!(l.line, Some("field" | "credit"))) {
                     let id = target_of(l, ProposalTargetTable::Titles)?;
                     if *title_id.get_or_insert(id) != id {
                         return None;

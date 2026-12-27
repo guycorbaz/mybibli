@@ -392,6 +392,8 @@ pub struct LineView {
     pub current_truncated: bool,
     pub contributors_current: Vec<ContributorView>,
     pub contributors_proposed: Vec<ContributorView>,
+    /// Story 23-9 — what a `credit` line does.
+    pub credit_text: String,
     /// Story 11-20 — how the proposed value compares with the current
     /// one (`field` / `contributors` lines; [`change_of`]).
     pub change: Change,
@@ -711,6 +713,18 @@ pub fn parse_line(target: Option<ProposalTarget>, values: &Value, loc: &str) -> 
             tome_title: text_of(s("title")).unwrap_or_default(),
             isbn: text_of(s("isbn")),
             ..LineView::default()
+        }),
+        // Story 23-9.
+        Some("credit") => target_of(ProposalTargetTable::Titles).and_then(|id| {
+            let credit = crate::services::credit_corrections::parse_credit(values)?;
+            Some(LineView {
+                line: "credit",
+                target_id: Some(id),
+                field: "contributors".to_string(),
+                field_label: field_label("contributors", loc),
+                credit_text: crate::services::credit_corrections::describe(&credit, loc),
+                ..LineView::default()
+            })
         }),
         Some("field") => {
             let id = target_of(ProposalTargetTable::Titles);

@@ -8,6 +8,7 @@ use super::args;
 use super::proposal_args::{filed_document, sources_property, tool_error};
 use crate::mcp::tool::{McpTool, ToolContext, ToolError, ToolFuture};
 use crate::models::media_type::MediaType;
+use crate::services::credit_corrections::CreditRequest;
 use crate::services::metadata_clearing::CLEARABLE_FIELDS;
 use crate::services::metadata_proposals::{
     MAX_CONTRIBUTORS, MAX_DESCRIPTION_CHARS, MAX_DEWEY_CHARS, MAX_PAGE_COUNT, MAX_PUBLISHER_CHARS,
@@ -28,7 +29,19 @@ struct Args {
     fields: Map<String, Value>,
     #[serde(default)]
     clear: Vec<String>,
+    #[serde(default)]
+    credits: Vec<CreditArg>,
     sources: Vec<String>,
+}
+
+/// Story 23-9 — a credit to remove or to correct.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CreditArg {
+    credit_id: u64,
+    #[serde(default)]
+    remove: bool,
+    role: Option<String>,
 }
 
 /// Validate the raw arguments' shape (pure — unit tested); the field
@@ -36,7 +49,7 @@ struct Args {
 fn parse_args(args: Value, api_key_id: u64) -> Result<MetadataProposalRequest, ToolError> {
     let a: Args = args::parse_object(
         args,
-        "{\"title_id\": <id>, \"fields\"?: {…}, \"clear\"?: [<field>], \"sources\": [<url>], \"version\"?: <int>}",
+        "{\"title_id\": <id>, \"fields\"?: {…}, \"clear\"?: [<field>], \"credits\"?: [{\"credit_id\": <id>, \"remove\": true | \"role\": <role>}], \"sources\": [<url>], \"version\"?: <int>}",
     )?;
     Ok(MetadataProposalRequest {
         api_key_id,
@@ -44,6 +57,11 @@ fn parse_args(args: Value, api_key_id: u64) -> Result<MetadataProposalRequest, T
         version: a.version,
         fields: a.fields,
         clear: a.clear,
+        credits: a
+            .credits
+            .into_iter()
+            .map(|c| CreditRequest { credit_id: c.credit_id, remove: c.remove, role: c.role })
+            .collect(),
         sources: a.sources,
     })
 }
@@ -66,7 +84,9 @@ impl McpTool for ProposeTitleMetadata {
          to add (each with its name and one of the library's contributor roles, as get_title \
          shows them, e.g. \"Auteur\"). To propose emptying a wrong value for which you have no \
          right one, name the field in `clear` (`subtitle`, `description`, `publisher`, \
-         `publication_year`, `dewey_code`, `page_count` only), never by an empty value. Read the title with get_title first and pass its \
+         `publication_year`, `dewey_code`, `page_count` only), never by an empty value. To propose removing a wrongly credited person, or correcting \
+         their role, name the credit in `credits` by the `credit_id` of get_title; the person's \
+         own record stays. Read the title with get_title first and pass its \
          `version`. Every proposal needs `sources`: the http(s) URLs where you found the \
          information. This files ONE proposal for a librarian to accept, edit or reject; it \
          does not change the catalog. Each field is stored next to the title's current \
@@ -75,10 +95,11 @@ impl McpTool for ProposeTitleMetadata {
          the same way). Returns `proposal_id`, `status` (`pending`), `item_count` and \
          `unchanged_fields`. Refused with an explanation when: the title id is unknown or \
          deleted, or its `version` no longer matches (read it again); every proposed value \
-         is already the title's; `fields` and `clear` are both empty. Refused field by field, every bad field \
+         is already the title's; `fields`, `clear` and `credits` are all empty. Refused field by field, every bad field \
          named at once and nothing filed, when: a field is not one of the twelve above; a value \
          is not of the expected type, or empty; a field named in `clear` cannot be emptied or is also in `fields` (one already empty is \
-         refused too, once the rest is valid); `title` or `subtitle` exceeds 500 characters, `publisher` 255, `description` \
+         refused too, once the rest is valid); an entry of `credits` names a credit the title does not have, names \
+         one twice, gives both or neither of `remove` and `role`, or gives the role it already has; `title` or `subtitle` exceeds 500 characters, `publisher` 255, `description` \
          10000, `dewey_code` 32; a single-line value contains a control character (line \
          breaks and tabs are allowed in `description` only); `dewey_code` is not made of \
          digits, '.' and '/' with at least one digit; `publication_year` is before 1000 or after next year; \
@@ -177,7 +198,7 @@ impl McpTool for ProposeTitleMetadata {
                             "type": "array",
                             "minItems": 1,
                             "maxItems": MAX_CONTRIBUTORS,
-                            "description": "Contributors to add to the title (none is removed). Whether the person already exists in the library is settled when the librarian accepts.",
+                            "description": "Contributors to add to the title (to remove or correct one, see `credits`). Whether the person already exists in the library is settled when the librarian accepts.",
                             "items": {
                                 "type": "object",
                                 "properties": {
@@ -205,6 +226,22 @@ impl McpTool for ProposeTitleMetadata {
                     "uniqueItems": true,
                     "items": {"type": "string", "enum": CLEARABLE_FIELDS},
                     "description": "Fields whose current value is wrong and should be emptied; once accepted, no source fills them again by itself."
+                },
+                "credits": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": MAX_CONTRIBUTORS,
+                    "description": "Corrections of the title's present credits: each entry has `remove`: true, or the right `role`.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "credit_id": {"type": "integer", "minimum": 1, "description": "`credit_id` of the contributor in get_title."},
+                            "remove": {"type": "boolean", "description": "true: the person did not take part in this title."},
+                            "role": {"type": "string", "minLength": 1, "description": "The right role, one of the library's; case is ignored."}
+                        },
+                        "required": ["credit_id"],
+                        "additionalProperties": false
+                    }
                 },
                 "sources": sources_property()
             },

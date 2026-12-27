@@ -99,7 +99,7 @@ mod tests {
         use crate::services::metadata_proposals::MetadataProposalError as M;
         assert!(matches!(
             tool_error(M::NoFields, "t"),
-            ToolError::InvalidArguments(m) if m.contains("`fields` is empty")
+            ToolError::InvalidArguments(m) if m.contains("are all empty")
         ));
         assert!(matches!(
             tool_error(M::TitleNotFound { title_id: 3 }, "t"),
