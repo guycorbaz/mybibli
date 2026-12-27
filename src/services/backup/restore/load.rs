@@ -24,11 +24,11 @@ use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 
 use flate2::read::GzDecoder;
-use sqlx::{Executor, MySqlConnection};
+use sqlx::{ConnectOptions, Executor, MySqlConnection};
 
 use super::covers::StagedCovers;
 use super::verify::{HashingReader, Member, Verified, member_kind};
-use crate::db::DbPool;
+use crate::db::{DbPool, error_without_values};
 use crate::services::backup::archive::MemberEntry;
 
 /// Why a load stopped. The message is for the log.
@@ -43,7 +43,18 @@ impl std::fmt::Display for LoadError {
 
 impl From<sqlx::Error> for LoadError {
     fn from(e: sqlx::Error) -> Self {
-        LoadError(format!("database: {e}"))
+        LoadError(format!("database: {}", error_without_values(&e)))
+    }
+}
+
+impl From<sqlx::migrate::MigrateError> for LoadError {
+    fn from(e: sqlx::migrate::MigrateError) -> Self {
+        use sqlx::migrate::MigrateError::{Execute, ExecuteMigration};
+        LoadError(match &e {
+            Execute(inner) => format!("migrations: {}", error_without_values(inner)),
+            ExecuteMigration(inner, version) => format!("migration {version}: {}", error_without_values(inner)),
+            other => format!("migrations: {other}"),
+        })
     }
 }
 
@@ -240,9 +251,10 @@ fn read_archive(
 /// failure the staged covers are removed and the database is left as the
 /// load left it (the caller rolls back).
 pub async fn load(pool: &DbPool, verified: &Verified, covers_dir: &Path) -> Result<Loaded, LoadError> {
-    let mut conn = pool.acquire().await?;
-    // Session settings change (FK checks, SQL mode): never back to the pool.
-    conn.close_on_drop();
+    // A connection of its own: session settings change (FK checks, SQL mode),
+    // and the statements hold the library's values, password hashes and
+    // provider keys included, which sqlx would log (story 23-14).
+    let mut conn = pool.connect_options().as_ref().clone().disable_statement_logging().connect().await?;
     conn.execute("SET time_zone = '+00:00'").await?;
     let dropped = drop_all_tables(&mut conn).await?;
     tracing::info!(tables = dropped, file = %verified.file_name, "Restore: every table dropped; loading the backup");
@@ -256,7 +268,7 @@ pub async fn load(pool: &DbPool, verified: &Verified, covers_dir: &Path) -> Resu
     let mut failed: Option<LoadError> = None;
     while let Some(statement) = rx.recv().await {
         if let Err(e) = conn.execute(statement.as_str()).await {
-            failed = Some(LoadError(format!("statement {} failed: {e}", statements + 1)));
+            failed = Some(LoadError(format!("statement {} failed: {}", statements + 1, error_without_values(&e))));
             break;
         }
         statements += 1;

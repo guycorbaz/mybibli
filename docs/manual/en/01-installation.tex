@@ -205,7 +205,6 @@ explanatory comment; the values that matter for a bundled-database
 install are:
 
 \begin{lstlisting}
-DATABASE_URL=mysql://mybibli:mybibli_password@db:3306/mybibli?charset=utf8mb4
 MYSQL_HOST=db
 MYSQL_DATABASE=mybibli
 MYSQL_USER=mybibli
@@ -220,18 +219,23 @@ MYBIBLI_TRUSTED_PROXIES=      # behind a reverse proxy: its IP or network
                               # (e.g. 172.18.0.0/16), so logs show the client
 \end{lstlisting}
 
-The \texttt{DATABASE\_URL} \emph{must} reference the same user,
-password and database name as the \texttt{MYSQL\_*} values — the
-compose file rebuilds the URL from those parts but the Rust binary
-reads \texttt{DATABASE\_URL} directly, so the two must agree.
+The compose file builds the connection string from the
+\texttt{MYSQL\_*} values. The \texttt{DATABASE\_URL} line of
+\texttt{.env} is only for running mybibli outside Docker; leave it as
+it is.
 
 \begin{warning}
-The default passwords in \texttt{.env.example}
-(\texttt{mybibli\_password}, \texttt{root\_password}) are
-placeholders, not credentials to keep. Change them before the first
-\texttt{docker compose up}. After the database has been created,
-rotating these passwords requires also rewriting the MariaDB user
-entries — easier to get it right the first time.
+Both passwords are required: \texttt{docker compose up} stops with a
+message while one is empty. Use letters and digits only, since the
+password becomes part of a URL. MariaDB keeps the passwords it was
+created with: changing them later means changing them in MariaDB too. On
+an install that never set them, they are the former defaults,
+\texttt{mybibli\_password} and \texttt{root\_password}: change them as
+section~\ref{sec:upgrade-db-port} says.
+
+The database is not published on the host: only mybibli reaches it, over
+the compose network. A tool that connected to port 3306 of the host no
+longer can; run its commands with \texttt{docker compose exec db}.
 \end{warning}
 
 \subsection*{3. Start the stack}
@@ -308,7 +312,11 @@ Edit \texttt{docker-compose.yml} and remove the bundled database:
 \subsection*{3. Point \texttt{.env} at the external database}
 
 \begin{lstlisting}
-DATABASE_URL=mysql://mybibli:strong-password@host.docker.internal:3307/mybibli?charset=utf8mb4
+MYSQL_HOST=host.docker.internal
+MYSQL_PORT=3307
+MYSQL_DATABASE=mybibli
+MYSQL_USER=mybibli
+MYSQL_PASSWORD=strong-password
 \end{lstlisting}
 
 Substitute the host name and port that match your network. From a
@@ -317,8 +325,8 @@ mybibli container running on the same Docker bridge as the NAS host,
 recent Linux Docker installs; on older Docker engines, use the LAN
 IP of the NAS instead (e.g.\ \texttt{192.168.1.10}).
 
-The \texttt{MYSQL\_*} variables are now unused — leave them blank or
-delete them.
+\texttt{MYSQL\_ROOT\_PASSWORD} is now unused: it belonged to the
+bundled database.
 
 \subsection*{4. Start the application}
 
@@ -360,13 +368,13 @@ and silently flips an opt-out.
 \midrule
 \endhead
 \multicolumn{3}{l}{\emph{Database}} \\
-\texttt{DATABASE\_URL}        & --- (required) & MariaDB connection string (DSN). \\
-\texttt{MYSQL\_HOST}          & \texttt{db}    & Hostname for the bundled DB service. \\
-\texttt{MYSQL\_PORT}          & \texttt{3306}  & Port for the bundled DB service. \\
+\texttt{DATABASE\_URL}        & --- (required) & MariaDB connection string (DSN). Built by the compose file from the values below. \\
+\texttt{MYSQL\_HOST}          & \texttt{db}    & Host mybibli connects to; \texttt{db} is the bundled service. \\
+\texttt{MYSQL\_PORT}          & \texttt{3306}  & Port mybibli connects to. Not published on the host. \\
 \texttt{MYSQL\_DATABASE}      & \texttt{mybibli} & DB name for the bundled service. \\
 \texttt{MYSQL\_USER}          & \texttt{mybibli} & DB user for the bundled service. \\
-\texttt{MYSQL\_PASSWORD}      & --- & DB user password for the bundled service. \\
-\texttt{MYSQL\_ROOT\_PASSWORD}& --- & Root password for the bundled service. \\
+\texttt{MYSQL\_PASSWORD}      & --- (required) & Password of that user. \\
+\texttt{MYSQL\_ROOT\_PASSWORD}& --- (required) & Root password of the bundled service. \\
 \midrule
 \multicolumn{3}{l}{\emph{HTTP server}} \\
 \texttt{HOST}                 & \texttt{0.0.0.0} & Bind address inside the container. \\

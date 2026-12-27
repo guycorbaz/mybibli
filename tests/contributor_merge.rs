@@ -271,7 +271,7 @@ async fn a_scan_naming_the_merged_contributor_credits_the_kept_one(pool: DbPool)
         Arc::new(registry),
         5,
         state.metadata_chain_provider_timeouts(),
-        state.http_client.clone(),
+        state.cover_client.clone(),
         std::env::temp_dir(),
         false,
     )

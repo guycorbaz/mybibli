@@ -172,7 +172,7 @@ async fn probe_once(
     {
         Ok(_) => ProviderStatus::Reachable,
         Err(e) => {
-            tracing::debug!(url = %url, error = %e, "provider_health probe failed");
+            tracing::debug!(url = %url, error = %crate::metadata::http::error_text(e), "provider_health probe failed");
             ProviderStatus::Unreachable
         }
     }

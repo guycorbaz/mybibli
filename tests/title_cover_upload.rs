@@ -66,3 +66,42 @@ async fn an_upload_is_refused_in_the_readers_language_or_leads_back_to_the_title
     assert!(covers.join(format!("{title}.jpg")).is_file());
     std::fs::remove_dir_all(&covers).unwrap();
 }
+
+/// Story 23-14 — a reader who leaves the page right after confirming (the
+/// request is dropped) does not lose the image.
+#[sqlx::test(migrations = "./migrations")]
+async fn an_upload_goes_to_its_end_when_the_reader_leaves(pool: DbPool) {
+    seed_librarian(&pool, "leaving_librarian").await;
+    let title = sqlx::query("INSERT INTO titles (title, media_type, genre_id) VALUES ('Left', 'book', (SELECT MIN(id) FROM genres))")
+        .execute(&pool)
+        .await
+        .unwrap()
+        .last_insert_id();
+    let covers = tempfile::tempdir().unwrap();
+    let mut state = state_with_pool(pool.clone());
+    state.covers_dir = covers.path().to_path_buf();
+    let router = mybibli::routes::build_router(state);
+    let browser = Browser::login(&router, "leaving_librarian").await;
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgb8(image::RgbImage::new(20, 30))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+
+    // The write waits for this lock while the reader leaves.
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM titles WHERE id = ? FOR UPDATE").bind(title).fetch_one(&mut *held).await.unwrap();
+    let left = tokio::time::timeout(std::time::Duration::from_secs(2), upload(&router, &browser, title, &png, true)).await;
+    assert!(left.is_err(), "the upload waits for the title's lock");
+    held.rollback().await.unwrap();
+
+    let mut address: Option<String> = None;
+    for _ in 0..100 {
+        address = sqlx::query_scalar("SELECT cover_image_url FROM titles WHERE id = ?").bind(title).fetch_one(&pool).await.unwrap();
+        if address.is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(address.is_some_and(|a| a.starts_with(&format!("/covers/{title}.jpg?v="))));
+    assert!(covers.path().join(format!("{title}.jpg")).is_file());
+}

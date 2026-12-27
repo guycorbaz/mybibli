@@ -433,6 +433,16 @@ docker compose exec db mariadb -u root -p mybibli \
       WHERE username = '<USER>' AND deleted_at IS NULL;"
 \end{lstlisting}
 
+End the sessions opened with the old password, which the web interface
+would do by itself:
+
+\begin{lstlisting}
+docker compose exec db mariadb -u root -p mybibli \
+  -e "UPDATE sessions SET deleted_at = NOW() WHERE deleted_at IS NULL \
+      AND user_id = (SELECT id FROM users \
+      WHERE username = '<USER>' AND deleted_at IS NULL);"
+\end{lstlisting}
+
 Then confirm the row before closing the session:
 
 \begin{lstlisting}

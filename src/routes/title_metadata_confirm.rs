@@ -18,7 +18,8 @@ use crate::middleware::locale::Locale;
 use crate::models::genre::GenreModel;
 use crate::models::title::TitleModel;
 use crate::utils::feedback_html;
-use crate::services::cover::{CoverService, resolve_cover_url_with_fallback};
+use crate::services::cover::{CoverService, encode_cover, resolve_cover_url_with_fallback};
+use crate::tasks::metadata_fetch::store_confirmed_cover;
 use crate::services::title::{FieldConflict, TitleService};
 
 
@@ -109,7 +110,7 @@ pub async fn redownload_metadata(
     // either branch consumes it. Both the direct-apply path and the conflict-
     // confirmation form share the same resolved URL.
     let resolved_cover_url =
-        resolve_cover_url_with_fallback(&state.http_client, &metadata, &code, &code_type).await;
+        resolve_cover_url_with_fallback(&state.cover_client, &metadata, &code, &code_type).await;
 
     // Story 13-10 (#579) — strip the tome marker from the proposed title;
     // its number is recorded once the title is saved (review L3).
@@ -542,32 +543,11 @@ pub async fn confirm_metadata(
     crate::services::tome::record_confirmed_tome(pool, id, &updated.title, Some(&form.new_title), form.new_detected_tome).await;
 
     // Download new cover if URL provided and accepted
-    if !form.new_cover_url.is_empty() && form.accept_cover.is_some() {
-        let covers_dir = &state.covers_dir;
-        match CoverService::download_and_resize(
-            &state.http_client,
-            &form.new_cover_url,
-            id,
-            covers_dir,
-        )
-        .await
-        {
-            Ok(local_path) => {
-                let cache_busted = format!("{}?v={}", local_path, chrono::Utc::now().timestamp());
-                match sqlx::query(
-                    "UPDATE titles SET cover_image_url = ?, version = version + 1, updated_at = NOW() \
-                     WHERE id = ? AND version = ? AND deleted_at IS NULL"
-                )
-                .bind(&cache_busted).bind(id).bind(updated.version).execute(pool).await {
-                    Ok(r) if r.rows_affected() > 0 => { updated_count += 1; }
-                    Ok(_) => { tracing::warn!(title_id = id, "Cover URL update: version conflict, skipped"); }
-                    Err(e) => { tracing::warn!(title_id = id, error = %e, "Cover URL update failed"); }
-                }
-            }
-            Err(e) => {
-                tracing::warn!(title_id = id, error = %e, "Cover download failed during re-download");
-            }
-        }
+    if !form.new_cover_url.is_empty()
+        && form.accept_cover.is_some()
+        && replace_cover(&state, id, updated.version, &form.new_cover_url).await
+    {
+        updated_count += 1;
     }
 
     // Re-fetch title to get fresh state (including cover URL update)
@@ -597,6 +577,37 @@ pub async fn confirm_metadata(
 }
 
 // ---- Helpers ----
+
+/// Downloads the accepted cover and puts it in place, unless the title changed
+/// meanwhile. A failure is logged: the metadata is already saved.
+async fn replace_cover(state: &AppState, title_id: u64, version: i32, url: &str) -> bool {
+    let encoded = match CoverService::download_bytes(&state.cover_client, url).await {
+        Ok(bytes) => encode_cover(&bytes),
+        Err(e) => Err(e),
+    };
+    let encoded = match encoded {
+        Ok(encoded) => encoded,
+        Err(e) => {
+            tracing::warn!(title_id, error = %e, "Cover download failed during re-download");
+            return false;
+        }
+    };
+    let (pool, covers_dir) = (state.pool.clone(), state.covers_dir.clone());
+    let stored = crate::services::maintenance::run_to_end(async move {
+        store_confirmed_cover(&pool, title_id, version, &covers_dir, &encoded.jpeg).await
+    });
+    match stored.await {
+        Ok(true) => true,
+        Ok(false) => {
+            tracing::warn!(title_id, "Cover not replaced: the title changed during the download");
+            false
+        }
+        Err(e) => {
+            tracing::warn!(title_id, error = %e, "Cover not replaced during re-download");
+            false
+        }
+    }
+}
 
 async fn apply_metadata_to_title(
     pool: &crate::db::DbPool,
@@ -667,30 +678,7 @@ async fn apply_metadata_to_title(
     // which gives the Open Library Covers fallback a single source of truth across
     // the background-fetch + re-fetch paths (fix #228, extends #225).
     if let Some(cover_url) = cover_url {
-        match CoverService::download_and_resize(
-            &state.http_client,
-            cover_url,
-            title.id,
-            &state.covers_dir,
-        )
-        .await
-        {
-            Ok(local_path) => {
-                let cache_busted = format!("{}?v={}", local_path, chrono::Utc::now().timestamp());
-                match sqlx::query(
-                    "UPDATE titles SET cover_image_url = ?, version = version + 1, updated_at = NOW() \
-                     WHERE id = ? AND version = ? AND deleted_at IS NULL"
-                )
-                .bind(&cache_busted).bind(title.id).bind(updated.version).execute(pool).await {
-                    Ok(r) if r.rows_affected() > 0 => {}
-                    Ok(_) => { tracing::warn!(title_id = title.id, "Cover URL update: version conflict, skipped"); }
-                    Err(e) => { tracing::warn!(title_id = title.id, error = %e, "Cover URL update failed"); }
-                }
-            }
-            Err(e) => {
-                tracing::warn!(title_id = title.id, error = %e, "Cover download failed during re-download");
-            }
-        }
+        replace_cover(state, title.id, updated.version, cover_url).await;
         // Re-fetch to get fresh cover_image_url
         return Ok(TitleModel::find_by_id(pool, title.id)
             .await?

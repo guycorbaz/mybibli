@@ -44,7 +44,7 @@ async fn listed_codes_are_rewritten_once(pool: DbPool) {
     let short = title(&pool, "en", Some("google_books"), None).await;
 
     // The startup step runs it.
-    mybibli::services::startup::prepare_database(&pool).await;
+    mybibli::services::startup::prepare_database(&pool).await.expect("prepare database");
     for (id, expected) in [
         (bnf, "fr"),
         (trashed, "nl"),

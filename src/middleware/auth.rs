@@ -486,7 +486,6 @@ async fn resolve_stored(state: &AppState, token: &str, timeout_secs: u64) -> Opt
                 // Best-effort cleanup: the next request retries.
                 tracing::warn!(
                     error = %e,
-                    token = %row.token,
                     "failed to soft-delete inconsistent session row (#41)",
                 );
             }

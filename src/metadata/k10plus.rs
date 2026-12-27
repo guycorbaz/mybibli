@@ -180,7 +180,7 @@ impl K10plusProvider {
         {
             Ok(r) => r,
             Err(e) => {
-                tracing::info!(isbn = %safe_isbn, error = %e, "K10plus SRU unreachable; continuing without zones");
+                tracing::info!(isbn = %safe_isbn, error = %super::http::error_text(e), "K10plus SRU unreachable; continuing without zones");
                 return None;
             }
         };
@@ -192,7 +192,7 @@ impl K10plusProvider {
             );
             return None;
         }
-        let body = match response.text().await {
+        let body = match super::http::read_text(response).await {
             Ok(t) => t,
             Err(e) => {
                 tracing::debug!(isbn = %safe_isbn, error = %e, "K10plus SRU body read failed");

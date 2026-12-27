@@ -164,20 +164,65 @@ pub async fn upload_cover(
             tracing::info!(title_id = id, reason = %msg, "Cover upload refused");
             AppError::BadRequest(too_large(loc))
         }
-        crate::services::cover::CoverError::Io(msg) => AppError::Internal(msg),
         crate::services::cover::CoverError::Network(msg) => AppError::Internal(msg),
     })?;
 
-    // Story 23-6: the marks are read again, and the file written, under the
-    // title's lock: a change made meanwhile (a merge, an edit, a download)
-    // keeps its marks, and never leaves its image under this address.
+    // Story 23-14: a reader who leaves the page right after confirming does
+    // not lose the image.
+    let (pool, covers_dir) = (pool.clone(), state.covers_dir.clone());
+    let (user, name, size) = (session.user_id.unwrap_or(0), title.title, bytes.len());
+    let stored = crate::services::maintenance::run_to_end(async move {
+        let Some(cover_url) = store_uploaded_cover(&pool, &covers_dir, id, &encoded.jpeg).await? else {
+            return Ok(false);
+        };
+        if let Err(e) = crate::models::admin_audit::AdminAuditModel::create(
+            &pool,
+            user,
+            "title_cover_upload",
+            Some("title"),
+            Some(id),
+            Some(serde_json::json!({ "title": name, "size_bytes": size, "cover_url": cover_url })),
+        )
+        .await
+        {
+            tracing::warn!(error = %e, title_id = id, "Failed to log title_cover_upload audit");
+        }
+        Ok(true)
+    })
+    .await?;
+    if !stored {
+        return Err(AppError::NotFound(rust_i18n::t!("error.not_found", locale = loc).to_string()));
+    }
+
+    // HTMX path (modal submit): 200 + HX-Redirect, so the browser loads the
+    // title page with its new cover. Never a 303 there: the browser follows
+    // it by itself, HTMX does not see the header and the old cover stays
+    // (story 23-2). Direct form (no HTMX): a plain redirect.
+    let title_page = format!("/title/{id}");
+    if is_htmx {
+        Ok(([(axum::http::HeaderName::from_static("hx-redirect"), title_page)], "").into_response())
+    } else {
+        Ok(axum::response::Redirect::to(&title_page).into_response())
+    }
+}
+
+/// Writes an uploaded cover and records it; its address, or `None` when the
+/// title is gone. Story 23-6: the marks are read again, and the file written,
+/// under the title's lock: a change made meanwhile (a merge, an edit, a
+/// download) keeps its marks, and never leaves its image under this address.
+async fn store_uploaded_cover(
+    pool: &crate::db::DbPool,
+    covers_dir: &std::path::Path,
+    id: u64,
+    jpeg: &[u8],
+) -> Result<Option<String>, AppError> {
     let mut tx = pool.begin().await?;
+    let Some(title) = TitleModel::find_by_id_in(&mut tx, id, true).await? else {
+        return Ok(None);
+    };
     // The cover is marked as set by hand: no later fetch overwrites it.
-    let edited_json = TitleModel::find_by_id_in(&mut tx, id, true)
-        .await?
-        .ok_or_else(|| AppError::NotFound(rust_i18n::t!("error.not_found", locale = loc).to_string()))?
-        .manually_edited_with(&["cover_image_url"]);
-    let path = crate::services::cover_staging::write_cover(&state.covers_dir, id, &encoded.jpeg)
+    let edited_json = title.manually_edited_with(&["cover_image_url"]);
+    let path = crate::services::cover_staging::write_cover(covers_dir, id, jpeg)
         .await
         .map_err(|e| AppError::Internal(format!("cover write: {e}")))?;
     // Story 12-2 (review): cache-busted like an accepted cover, so every
@@ -196,33 +241,5 @@ pub async fn upload_cover(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-
-    if let Err(e) = crate::models::admin_audit::AdminAuditModel::create(
-        pool,
-        session.user_id.unwrap_or(0),
-        "title_cover_upload",
-        Some("title"),
-        Some(id),
-        Some(serde_json::json!({
-            "title": title.title,
-            "size_bytes": bytes.len(),
-            "cover_url": cover_url,
-        })),
-    )
-    .await
-    {
-        tracing::warn!(error = %e, title_id = id, "Failed to log title_cover_upload audit");
-    }
-
-    // HTMX path (modal submit): 200 + HX-Redirect, so the browser loads the
-    // title page with its new cover. Never a 303 there: the browser follows
-    // it by itself, HTMX does not see the header and the old cover stays
-    // (story 23-2). Direct form (no HTMX): a plain redirect.
-    let _ = cover_url; // already on disk; URL kept for audit completeness
-    let title_page = format!("/title/{id}");
-    if is_htmx {
-        Ok(([(axum::http::HeaderName::from_static("hx-redirect"), title_page)], "").into_response())
-    } else {
-        Ok(axum::response::Redirect::to(&title_page).into_response())
-    }
+    Ok(Some(cover_url))
 }

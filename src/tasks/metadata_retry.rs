@@ -378,7 +378,7 @@ async fn retry_row(
         state.registry.clone(),
         ctx.timeout_secs,
         ctx.per_provider_timeouts.clone(),
-        state.http_client.clone(),
+        state.cover_client.clone(),
         state.covers_dir.clone(),
         true,
     )

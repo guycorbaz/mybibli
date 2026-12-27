@@ -57,17 +57,14 @@ impl MetadataProvider for MusicBrainzProvider {
             .header("Accept", "application/json")
             .send()
             .await
-            .map_err(|e| MetadataError::Network(e.to_string()))?;
+            .map_err(super::http::request_failed)?;
 
         if !response.status().is_success() {
             let status = response.status().as_u16();
             return Err(MetadataError::Network(format!("{status}")));
         }
 
-        let json: serde_json::Value = response
-            .json()
-            .await
-            .map_err(|e| MetadataError::Parse(e.to_string()))?;
+        let json: serde_json::Value = super::http::read_json(response).await?;
 
         parse_musicbrainz_response(&json)
     }

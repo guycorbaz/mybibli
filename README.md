@@ -88,7 +88,7 @@ mybibli runs as two containers on any x86-64 machine with Docker — the app, fr
 mkdir mybibli && cd mybibli
 curl -O https://raw.githubusercontent.com/guycorbaz/mybibli/main/docker-compose.yml
 curl -o .env https://raw.githubusercontent.com/guycorbaz/mybibli/main/.env.example
-$EDITOR .env                             # change MYSQL_PASSWORD and MYSQL_ROOT_PASSWORD
+$EDITOR .env                             # choose MYSQL_PASSWORD and MYSQL_ROOT_PASSWORD
 mkdir -p backups && chmod 700 backups    # mybibli writes its backups here, and never creates the folder
 docker compose up -d
 ```

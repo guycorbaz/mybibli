@@ -312,13 +312,15 @@ pub async fn create_or_update_admin(
 
 /// Idempotent re-submit path: the user navigated back to Step 1 from
 /// Step 2 and re-submitted. We update the existing admin instead of
-/// inserting. Re-uses `UserModel::update` (story 8-3 chain).
+/// inserting. Re-uses `UserModel::update` (story 8-3 chain),
+/// which ends the other sessions of the account on a new password.
 pub async fn update_existing_admin(
     pool: &DbPool,
     user_id: u64,
     version: i32,
     new_username: &str,
     new_password: Option<&str>,
+    kept_session: Option<&str>,
 ) -> Result<(), AppError> {
     let new_username = new_username.trim();
     if new_username.is_empty() {
@@ -340,6 +342,7 @@ pub async fn update_existing_admin(
         new_username,
         "admin",
         password_hash.as_deref(),
+        kept_session,
     )
     .await
 }

@@ -112,13 +112,8 @@ pub async fn reset_admin_password(
 
     // Same invalidation as story 8-3 deactivation: soft-delete every live
     // session so nothing minted under the old password survives the reset.
-    let sessions_killed = sqlx::query(
-        "UPDATE sessions SET deleted_at = NOW() WHERE user_id = ? AND deleted_at IS NULL",
-    )
-    .bind(user_id)
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
+    let sessions_killed =
+        crate::models::session::SessionModel::end_all_of_user_in(&mut tx, user_id, None).await?;
 
     tx.commit().await?;
 

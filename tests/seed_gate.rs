@@ -263,3 +263,25 @@ async fn gate_disabled_is_idempotent(pool: MySqlPool) {
     let second = seed_gate::apply_with(&pool, false).await.unwrap();
     assert_eq!(second, 0);
 }
+
+/// Story 23-14 — a gate that cannot remove the seeded accounts stops the
+/// start-up instead of letting mybibli serve them.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_failed_gate_is_an_error_of_the_start_up(pool: MySqlPool) {
+    use mybibli::services::startup::prepare_database;
+    use sqlx::Executor;
+
+    let mut conn = pool.acquire().await.unwrap();
+    conn.execute(
+        "CREATE TRIGGER keep_users BEFORE DELETE ON users FOR EACH ROW \
+         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'kept'",
+    )
+    .await
+    .expect("a trigger refusing the delete");
+    assert!(prepare_database(&pool).await.is_err());
+    assert_eq!(count_seeded_active(&pool).await, 2);
+
+    conn.execute("DROP TRIGGER keep_users").await.unwrap();
+    prepare_database(&pool).await.expect("the gate succeeds");
+    assert_eq!(count_seeded_active(&pool).await, 0);
+}

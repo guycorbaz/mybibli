@@ -119,6 +119,60 @@ impl SessionModel {
         Ok(())
     }
 
+    /// End every live session of `user_id` but `kept`, and return how many
+    /// (deactivation, password change, administrator reset). The caller holds
+    /// the user row's lock; the sessions are then locked by primary key, so
+    /// no other user's session is waited on.
+    pub async fn end_all_of_user_in(
+        tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+        user_id: u64,
+        kept: Option<&str>,
+    ) -> Result<u64, AppError> {
+        let tokens: Vec<String> = sqlx::query_scalar(
+            "SELECT token FROM sessions WHERE user_id = ? AND deleted_at IS NULL ORDER BY token",
+        )
+        .bind(user_id)
+        .fetch_all(&mut **tx)
+        .await?;
+        let mut ended = 0;
+        for token in tokens.iter().filter(|t| Some(t.as_str()) != kept) {
+            ended += sqlx::query("UPDATE sessions SET deleted_at = NOW() WHERE token = ? AND deleted_at IS NULL")
+                .bind(token)
+                .execute(&mut **tx)
+                .await?
+                .rows_affected();
+        }
+        Ok(ended)
+    }
+
+    /// The session of a sign-in whose password was checked against
+    /// `password_hash`. `false`, and no session, when the user has another
+    /// password by now or was deactivated: the read of the user row waits for
+    /// a change in progress (story 23-14), so a sign-in with the old password
+    /// never outlives it.
+    pub async fn insert_signed_in(
+        pool: &DbPool,
+        token: &str,
+        csrf_token: &str,
+        user_id: u64,
+        password_hash: &str,
+    ) -> Result<bool, AppError> {
+        // UTC_TIMESTAMP: the expiry check is on `Utc::now()`, whatever the
+        // server's `time_zone`.
+        let inserted = sqlx::query(
+            "INSERT INTO sessions (token, user_id, csrf_token, data, last_activity) \
+             SELECT ?, u.id, ?, '{}', UTC_TIMESTAMP() FROM users u \
+             WHERE u.id = ? AND BINARY u.password_hash = ? AND u.deleted_at IS NULL LOCK IN SHARE MODE",
+        )
+        .bind(token)
+        .bind(csrf_token)
+        .bind(user_id)
+        .bind(password_hash)
+        .execute(pool)
+        .await?;
+        Ok(inserted.rows_affected() == 1)
+    }
+
     /// Returns true if `last_activity` is more than `timeout_secs` ago compared
     /// to `now`. Extracted as a pure function to make expiry boundaries trivial
     /// to unit-test.

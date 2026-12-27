@@ -17,7 +17,7 @@
 //!
 //! v1 cover-handling decision: a wishlist row stores the REMOTE URL the
 //! provider chain resolved (CSP `img-src` allowlists the common image
-//! hosts). Local download via `CoverService::download_and_resize` is a
+//! hosts). Local download via `CoverService::download_bytes` is a
 //! deliberate follow-up — keeps the synchronous insert latency low and
 //! the cover-storage layout simple. The AC's "Cover download reuses
 //! CoverService" intent is partially honoured via
@@ -259,7 +259,7 @@ pub async fn wishlist_preview_isbn(
         match metadata {
             Some(m) => {
                 let cover_url = crate::services::cover::resolve_cover_url_with_fallback(
-                    &state.http_client,
+                    &state.cover_client,
                     &m,
                     isbn,
                     &CodeType::Isbn,

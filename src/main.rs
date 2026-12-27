@@ -215,8 +215,14 @@ async fn main() {
     // a restore — seed gate (#173), FK order validation (8-7), legacy env
     // vars (8-5), stored ISBNs (17-3), ISBN-10 as UPC (13-3), HTML
     // descriptions (13-4), default skills (17-6), instance id (19-6). Each
-    // is non-fatal and logged.
-    mybibli::services::startup::prepare_database(&pool).await;
+    // is non-fatal and logged, but the seed gate: without it the seeded
+    // accounts would be served (story 23-14).
+    if let Err(e) = mybibli::services::startup::prepare_database(&pool).await {
+        tracing::error!(error = %e, "Refusing to start: the seeded accounts could not be removed from the database");
+        eprintln!("[mybibli] Refusing to start: the seeded accounts could not be removed from the database ({e}).");
+        drop(_log_guard);
+        std::process::exit(1);
+    }
 
     // CR #459 — MYBIBLI_RESET_ADMIN one-shot startup hatch. Read once,
     // after migrations + seed gate, before the HTTP listener binds. On a
@@ -326,13 +332,18 @@ async fn main() {
     // restarting the process.
     let settings_arc = Arc::new(RwLock::new(app_settings));
 
-    // Create shared HTTP client
+    // The metadata sources' HTTP client. Covers have their own, which only
+    // reaches public addresses (story 23-14).
     let http_client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(30))
         .user_agent("mybibli/1.0")
+        // A redirect must not pass on the address, which may hold an API key.
+        .referer(false)
         .build()
         .expect("Failed to create HTTP client");
+    let cover_client = mybibli::services::cover_client::CoverClient::from_env()
+        .expect("Failed to create the cover HTTP client");
 
     // Build provider registry (registration order = chain priority)
     let mut registry = ProviderRegistry::new();
@@ -485,7 +496,7 @@ async fn main() {
     let state = AppState {
         pool,
         settings: settings_arc.clone(),
-        http_client: http_client.clone(),
+        cover_client,
         registry: registry.clone(),
         covers_dir,
         provider_health: provider_health_map.clone(),

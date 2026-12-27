@@ -105,7 +105,7 @@ pub async fn fetch_metadata_chain(
     registry: Arc<ProviderRegistry>,
     timeout_secs: u64,
     per_provider_timeouts: crate::metadata::chain::ProviderTimeouts,
-    http_client: reqwest::Client,
+    cover_client: crate::services::cover_client::CoverClient,
     covers_dir: PathBuf,
     force_refresh: bool,
 ) {
@@ -118,7 +118,7 @@ pub async fn fetch_metadata_chain(
         registry,
         timeout_secs,
         per_provider_timeouts,
-        http_client,
+        cover_client,
         covers_dir,
         force_refresh,
     )
@@ -149,7 +149,7 @@ pub async fn fetch_metadata_chain_outcome(
     registry: Arc<ProviderRegistry>,
     timeout_secs: u64,
     per_provider_timeouts: crate::metadata::chain::ProviderTimeouts,
-    http_client: reqwest::Client,
+    cover_client: crate::services::cover_client::CoverClient,
     covers_dir: PathBuf,
     force_refresh: bool,
 ) -> FetchOutcome {
@@ -227,11 +227,11 @@ pub async fn fetch_metadata_chain_outcome(
                 None
             } else {
                 // Resolve cover URL via the shared fallback helper (fix #225 + #228).
-                resolve_cover_url_with_fallback(&http_client, &metadata, &code, &code_type).await
+                resolve_cover_url_with_fallback(&cover_client, &metadata, &code, &code_type).await
             };
 
             let outcome = if let Some(cover_url) = cover_url.as_deref() {
-                let fetched = match CoverService::download_bytes(&http_client, cover_url).await {
+                let fetched = match CoverService::download_bytes(&cover_client, cover_url).await {
                     Ok(bytes) => crate::services::cover::encode_cover(&bytes).map(|e| e.jpeg),
                     Err(e) => Err(e),
                 };
@@ -253,7 +253,7 @@ pub async fn fetch_metadata_chain_outcome(
                         }
                     }
                     Err(e) => {
-                        tracing::warn!(title_id = title_id, cover_url = %cover_url, error = %e, "Cover download failed");
+                        tracing::warn!(title_id = title_id, cover_url = %crate::services::cover_client::loggable_url(cover_url), error = %e, "Cover download failed");
                         if let Err(db_err) = update_cover_image_url(&pool, title_id, None).await {
                             tracing::warn!(title_id = title_id, error = %db_err, "Failed to clear cover_image_url after download failure");
                         }
@@ -609,9 +609,8 @@ pub async fn cover_is_manual(pool: &DbPool, title_id: u64) -> bool {
 /// `covers/{id}.jpg` and record its URL, in one short transaction under
 /// the title row lock, unless the cover was set by hand meanwhile: an
 /// accepted cover proposal marks it under that lock before its file is
-/// promoted, so a download that was in flight never replaces it on disk
-/// (a manual upload still writes its file before marking — pre-existing
-/// window, D-11-18-12). Returns whether the cover was stored.
+/// promoted, and an upload writes its file under it, so a download that was
+/// in flight never replaces it on disk. Returns whether the cover was stored.
 pub async fn store_fetched_cover(
     pool: &DbPool,
     title_id: u64,
@@ -633,36 +632,61 @@ pub async fn store_fetched_cover(
         );
         return Ok(false);
     }
-    // Written aside, then renamed: a failed write never truncates the
-    // cover in place.
-    let target = covers_dir.join(format!("{title_id}.jpg"));
-    let tmp = covers_dir.join(format!(
-        ".tmp-{}",
-        crate::services::cover_staging::new_staged_name()
-    ));
-    if let Err(e) = tokio::fs::write(&tmp, jpeg).await {
-        let _ = tokio::fs::remove_file(&tmp).await;
-        return Err(AppError::Internal(format!("cover write: {e}")));
+    install_cover_in(&mut tx, title_id, covers_dir, jpeg, false).await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// Story 23-14 — the cover the librarian accepted in a re-download, already
+/// encoded. It replaces a cover set by hand, since they asked for it, but not
+/// a title changed since their confirmation (`version`): a cover uploaded or
+/// chosen while the download ran stays, on disk too. Returns whether the
+/// cover was stored.
+pub async fn store_confirmed_cover(
+    pool: &DbPool,
+    title_id: u64,
+    version: i32,
+    covers_dir: &std::path::Path,
+    jpeg: &[u8],
+) -> Result<bool, AppError> {
+    let mut tx = pool.begin().await?;
+    let unchanged = TitleModel::find_by_id_in(&mut tx, title_id, true)
+        .await?
+        .is_some_and(|t| t.version == version);
+    if !unchanged {
+        return Ok(false);
     }
-    if let Err(e) = tokio::fs::rename(&tmp, &target).await {
-        let _ = tokio::fs::remove_file(&tmp).await;
-        return Err(AppError::Internal(format!("cover rename: {e}")));
-    }
+    install_cover_in(&mut tx, title_id, covers_dir, jpeg, true).await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// The file and its address, under the title row lock the caller holds.
+async fn install_cover_in(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    title_id: u64,
+    covers_dir: &std::path::Path,
+    jpeg: &[u8],
+    bump_version: bool,
+) -> Result<(), AppError> {
+    let path = crate::services::cover_staging::write_cover(covers_dir, title_id, jpeg)
+        .await
+        .map_err(|e| AppError::Internal(format!("cover write: {e}")))?;
     sqlx::query(
-        "UPDATE titles SET cover_image_url = ?, updated_at = NOW() \
+        "UPDATE titles SET cover_image_url = ?, version = version + ?, updated_at = NOW() \
          WHERE id = ? AND deleted_at IS NULL",
     )
     // Story 12-2 (review): a cache-busted URL, so every cover write
     // changes the stored URL — what a pending cover proposal compares.
     .bind(crate::services::cover_acceptance::cache_busted(
-        &format!("/covers/{title_id}.jpg"),
+        &path,
         chrono::Utc::now().timestamp(),
     ))
+    .bind(i32::from(bump_version))
     .bind(title_id)
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
-    tx.commit().await?;
-    Ok(true)
+    Ok(())
 }
 
 /// Update cover_image_url for a title (set to local path or NULL).

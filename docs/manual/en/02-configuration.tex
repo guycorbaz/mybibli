@@ -532,13 +532,13 @@ available actions are:
 \begin{itemize}
   \item \textbf{Create user} (top of the page) — username, password,
         role.
-  \item \textbf{Edit} — change role or rename. Cannot change another
-        user's password from this view; password resets go through
-        the user's own \texttt{Account} page.
+  \item \textbf{Edit} — change role, rename, or set a new password (empty:
+        unchanged). A new password ends the user's open sessions; when
+        you change your own, only the one you are using stays open.
   \item \textbf{Deactivate} — soft-delete the user. Their sessions
         are wiped immediately; they cannot log back in.
-  \item \textbf{Reactivate} — undo a deactivation (from the
-        \texttt{Trash} tab).
+  \item \textbf{Reactivate} — undo a deactivation: filter the list
+        on deactivated users, then click the button on the user's row.
 \end{itemize}
 
 Two safety guards apply:

@@ -481,7 +481,7 @@ impl LibraryOfCongressProvider {
                     return Err(SruFailure::Challenge(status));
                 }
                 Ok(response) if response.status().is_success() => {
-                    return response.text().await.map_err(|e| {
+                    return super::http::read_text(response).await.map_err(|e| {
                         tracing::warn!(isbn = %safe_isbn, error = %e, "Library of Congress SRU body read failed");
                         SruFailure::Body(e.to_string())
                     });
@@ -506,19 +506,20 @@ impl LibraryOfCongressProvider {
                         isbn = %safe_isbn,
                         attempt = attempt,
                         delay_ms = delay,
-                        error = %e,
+                        error = %super::http::error_text(e),
                         "LoC SRU transport failure, retrying"
                     );
                     tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
                 }
                 Err(e) => {
+                    let e = super::http::error_text(e);
                     tracing::info!(
                         isbn = %safe_isbn,
                         attempts = attempt,
                         error = %e,
                         "LoC SRU unreachable after retries"
                     );
-                    return Err(SruFailure::Transport(e.to_string()));
+                    return Err(SruFailure::Transport(e));
                 }
             }
         }

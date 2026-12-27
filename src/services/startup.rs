@@ -2,22 +2,25 @@
 //! migrations, shared with a restore (DRY): a restored database goes
 //! through exactly what a freshly started one does.
 //!
-//! Every step is non-fatal, as at boot: a failure is logged and the next
-//! step runs (each repair is retried at the next start). Not here: the
+//! The seed gate is the one step that must succeed (story 23-14): mybibli is
+//! not served with the accounts the migrations seed. After it, a failure is
+//! logged and the next step runs (each repair is retried at the next start).
+//! Not here: the
 //! `MYBIBLI_RESET_ADMIN` hatch (boot only, it exits the process) and the
 //! startup purge (the scheduler does it after a restore).
 
 use crate::db::DbPool;
+use crate::error::AppError;
 use crate::services::{auto_purge, seed_gate};
 
-/// Run the post-migration database steps, in boot order.
-pub async fn prepare_database(pool: &DbPool) {
+/// Run the post-migration database steps, in boot order. An error means the
+/// seed gate failed: the caller must not serve this database.
+pub async fn prepare_database(pool: &DbPool) -> Result<(), AppError> {
     // Issue #173 — production gate against the dev seed migrations.
     // Soft-deletes any user whose hash still matches the documented seed
     // hash unless MYBIBLI_SEED_DEV_USERS=1 opts back in (dev/E2E). Runs
     // right after the migrations so the setup wizard's
-    // `active_admin_count == 0` predicate sees the correct count. A failed
-    // gate leaves the seeded users in place, worth flagging in logs.
+    // `active_admin_count == 0` predicate sees the correct count.
     match seed_gate::apply(pool).await {
         Ok(removed) if removed > 0 => {
             tracing::info!(
@@ -27,7 +30,8 @@ pub async fn prepare_database(pool: &DbPool) {
         }
         Ok(_) => {}
         Err(e) => {
-            tracing::error!(error = %e, "Seed gate failed (continuing, see issue #173)");
+            tracing::error!(error = %e, "Seed gate failed: the seeded accounts could not be removed");
+            return Err(e.into());
         }
     }
 
@@ -92,4 +96,6 @@ pub async fn prepare_database(pool: &DbPool) {
     if let Err(e) = crate::services::instance_id::ensure(pool).await {
         tracing::warn!(error = %e, "Instance id could not be created (non-fatal, continuing)");
     }
+
+    Ok(())
 }

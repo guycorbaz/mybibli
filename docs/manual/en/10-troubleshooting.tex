@@ -32,7 +32,9 @@ Run \texttt{docker compose logs mybibli} and look for one of:
 \begin{itemize}
   \item \texttt{missing required environment variable:
         DATABASE\_URL}\index{troubleshooting!DATABASE\_URL} — the
-        \texttt{.env} file is missing or the variable is unset. See
+        variable is unset in your own compose file or outside Docker.
+        With the shipped compose file, a missing \texttt{.env} stops
+        \texttt{docker compose} itself, which asks for the password. See
         section~\ref{sec:env-vars}.
   \item \texttt{Failed to create database pool} — the database
         hostname / port / credentials in \texttt{DATABASE\_URL} are

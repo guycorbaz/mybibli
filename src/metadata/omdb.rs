@@ -78,17 +78,14 @@ impl MetadataProvider for OmdbProvider {
             .query(&[("s", upc), ("type", "movie"), ("apikey", &api_key)])
             .send()
             .await
-            .map_err(|e| MetadataError::Network(e.to_string()))?;
+            .map_err(super::http::request_failed)?;
 
         if !response.status().is_success() {
             let status = response.status().as_u16();
             return Err(MetadataError::Network(format!("{status}")));
         }
 
-        let json: serde_json::Value = response
-            .json()
-            .await
-            .map_err(|e| MetadataError::Parse(e.to_string()))?;
+        let json: serde_json::Value = super::http::read_json(response).await?;
 
         // OMDb returns {"Response":"False"} on no results
         if json.get("Response").and_then(|v| v.as_str()) == Some("False") {
@@ -115,12 +112,9 @@ impl MetadataProvider for OmdbProvider {
             .query(&[("i", imdb_id.as_str()), ("apikey", &api_key)])
             .send()
             .await
-            .map_err(|e| MetadataError::Network(e.to_string()))?;
+            .map_err(super::http::request_failed)?;
 
-        let detail_json: serde_json::Value = detail_response
-            .json()
-            .await
-            .map_err(|e| MetadataError::Parse(e.to_string()))?;
+        let detail_json: serde_json::Value = super::http::read_json(detail_response).await?;
 
         parse_omdb_detail(&detail_json)
     }
@@ -308,5 +302,21 @@ mod tests {
 
         let result = parse_omdb_detail(&json).unwrap().unwrap();
         assert!(result.cover_url.as_deref().unwrap().starts_with("https://"));
+    }
+
+    /// Story 23-14 — a failed request says nothing of the key it carried.
+    #[tokio::test]
+    async fn a_failed_request_does_not_show_the_key() {
+        let provider = OmdbProvider {
+            client: Client::new(),
+            settings: Arc::new(RwLock::new(AppSettings {
+                omdb_api_key: "SECRETKEY".to_string(),
+                ..AppSettings::default()
+            })),
+            base_url: "http://127.0.0.1:1".to_string(),
+        };
+        let e = provider.lookup_by_upc("5051889004578").await.unwrap_err();
+        assert!(matches!(e, MetadataError::Network(_)), "{e}");
+        assert!(!format!("{e} {e:?}").contains("SECRETKEY"), "{e}");
     }
 }

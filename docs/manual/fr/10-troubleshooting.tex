@@ -33,9 +33,11 @@ lignes :
 
 \begin{itemize}
   \item \texttt{missing required environment variable:
-        DATABASE\_URL}\index{dépannage!DATABASE\_URL} — le fichier
-        \texttt{.env} est absent ou la variable n'est pas
-        positionnée. Voir section~\ref{sec:env-vars}.
+        DATABASE\_URL}\index{dépannage!DATABASE\_URL} — la variable
+        n'est pas définie dans votre propre fichier compose ou hors de
+        Docker. Avec le fichier compose fourni, un \texttt{.env} absent
+        arrête \texttt{docker compose} lui-même, qui réclame le mot de
+        passe. Voir section~\ref{sec:env-vars}.
   \item \texttt{Failed to create database pool} — l'hôte / port /
         identifiants dans \texttt{DATABASE\_URL} sont faux, ou la
         base n'est pas joignable. Depuis l'hôte, essayez

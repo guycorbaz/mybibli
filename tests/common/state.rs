@@ -27,7 +27,7 @@ pub fn state_with_pool(pool: DbPool) -> AppState {
     AppState {
         pool,
         settings: Arc::new(RwLock::new(mybibli::config::AppSettings::default())),
-        http_client: reqwest::Client::new(),
+        cover_client: mybibli::services::cover_client::CoverClient::new(false).expect("cover client"),
         registry: Arc::new(mybibli::metadata::registry::ProviderRegistry::new()),
         covers_dir: PathBuf::from("/tmp"),
         provider_health: mybibli::tasks::provider_health::new_provider_health_map(),

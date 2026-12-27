@@ -3,6 +3,7 @@ use sqlx::Row;
 
 use crate::db::DbPool;
 use crate::error::AppError;
+use crate::models::session::SessionModel;
 
 fn validate_role(role: &str) -> Result<(), AppError> {
     if !matches!(role, "librarian" | "admin" | "all" | "") {
@@ -250,6 +251,11 @@ impl UserModel {
 
     /// Update a user with optimistic locking. Password is optional (None = don't change).
     /// Username change may trigger unique constraint violation → AppError::Conflict("username_taken").
+    ///
+    /// Story 23-14: a new password ends the user's sessions in the same
+    /// transaction, except `kept_session`, the one the acting administrator
+    /// is using (it only matters when they change their own password).
+    /// Lock order: user row, then sessions, as a deactivation and a sign-in.
     pub async fn update(
         pool: &DbPool,
         id: u64,
@@ -257,8 +263,11 @@ impl UserModel {
         new_username: &str,
         new_role: &str,
         new_password_hash: Option<&str>,
+        kept_session: Option<&str>,
     ) -> Result<(), AppError> {
         tracing::info!(user_id = id, username = %new_username, role = %new_role, "Updating user");
+
+        let mut tx = pool.begin().await?;
 
         let result = if let Some(hash) = new_password_hash {
             sqlx::query(
@@ -270,7 +279,7 @@ impl UserModel {
             .bind(hash)
             .bind(id)
             .bind(version)
-            .execute(pool)
+            .execute(&mut *tx)
             .await
         } else {
             sqlx::query(
@@ -281,14 +290,20 @@ impl UserModel {
             .bind(new_role)
             .bind(id)
             .bind(version)
-            .execute(pool)
+            .execute(&mut *tx)
             .await
         };
 
         match result {
             Ok(res) => {
                 crate::services::locking::check_update_result(res.rows_affected(), "user")?;
-                tracing::info!(user_id = id, "User updated");
+                let sessions_ended = if new_password_hash.is_some() {
+                    SessionModel::end_all_of_user_in(&mut tx, id, kept_session).await?
+                } else {
+                    0
+                };
+                tx.commit().await?;
+                tracing::info!(user_id = id, sessions_ended, "User updated");
                 Ok(())
             }
             Err(sqlx::Error::Database(e)) => {
@@ -356,14 +371,7 @@ impl UserModel {
         crate::services::locking::check_update_result(update_result.rows_affected(), "user")?;
 
         // Invalidate all live sessions for this user
-        let sessions_killed: sqlx::mysql::MySqlQueryResult = sqlx::query(
-            "UPDATE sessions SET deleted_at = NOW() WHERE user_id = ? AND deleted_at IS NULL"
-        )
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
-
-        let sessions_killed_count = sessions_killed.rows_affected();
+        let sessions_killed_count = SessionModel::end_all_of_user_in(&mut tx, id, None).await?;
 
         tx.commit().await?;
 
@@ -490,7 +498,7 @@ mod tests {
     async fn test_update_with_password(pool: sqlx::Pool<sqlx::MySql>) -> Result<(), Box<dyn std::error::Error>> {
         let id = UserModel::create(&pool, "eve", "old_hash", "librarian").await?;
         let user = UserModel::find_by_id(&pool, id).await?.unwrap();
-        UserModel::update(&pool, id, user.version, "eve_new", "admin", Some("new_hash")).await?;
+        UserModel::update(&pool, id, user.version, "eve_new", "admin", Some("new_hash"), None).await?;
         let updated = UserModel::find_by_id(&pool, id).await?.unwrap();
         assert_eq!(updated.username, "eve_new");
         assert_eq!(updated.role, "admin");
@@ -502,7 +510,7 @@ mod tests {
     async fn test_update_without_password_keeps_hash(pool: sqlx::Pool<sqlx::MySql>) -> Result<(), Box<dyn std::error::Error>> {
         let id = UserModel::create(&pool, "frank", "original_hash", "librarian").await?;
         let user = UserModel::find_by_id(&pool, id).await?.unwrap();
-        UserModel::update(&pool, id, user.version, "frank", "admin", None).await?;
+        UserModel::update(&pool, id, user.version, "frank", "admin", None, None).await?;
         // Verify the role changed but we can't directly check hash; we'd need to re-query the raw password_hash column
         let updated = UserModel::find_by_id(&pool, id).await?.unwrap();
         assert_eq!(updated.role, "admin");
@@ -515,7 +523,7 @@ mod tests {
         let id = UserModel::create(&pool, "grace", "hash", "librarian").await?;
         let user = UserModel::find_by_id(&pool, id).await?.unwrap();
         // Try update with stale version - should fail with conflict
-        let result = UserModel::update(&pool, id, user.version - 1, "grace", "admin", None).await;
+        let result = UserModel::update(&pool, id, user.version - 1, "grace", "admin", None, None).await;
         assert!(matches!(result, Err(AppError::VersionMismatch { entity: "user" })));
         Ok(())
     }
@@ -583,6 +591,57 @@ mod tests {
         .await?;
         assert_eq!(active_sessions, 0);
         Ok(())
+    }
+
+    async fn seed_sessions(pool: &DbPool, user_id: u64, tokens: &[&str]) {
+        for token in tokens {
+            sqlx::query("INSERT INTO sessions (user_id, token, csrf_token, data) VALUES (?, ?, 'c', '{}')")
+                .bind(user_id)
+                .bind(token)
+                .execute(pool)
+                .await
+                .unwrap();
+        }
+    }
+
+    async fn live_sessions(pool: &DbPool, user_id: u64) -> Vec<String> {
+        sqlx::query_scalar("SELECT token FROM sessions WHERE user_id = ? AND deleted_at IS NULL ORDER BY token")
+            .bind(user_id)
+            .fetch_all(pool)
+            .await
+            .unwrap()
+    }
+
+    /// Story 23-14 — a new password ends the user's sessions, but the acting
+    /// administrator's own; nobody else's; and nothing without a new password.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_new_password_ends_the_other_sessions_of_that_user(pool: DbPool) {
+        let user = UserModel::create(&pool, "pw_user", "hash", "admin").await.unwrap();
+        let other = UserModel::create(&pool, "pw_other", "hash", "admin").await.unwrap();
+        seed_sessions(&pool, user, &["u1", "u2", "u3"]).await;
+        seed_sessions(&pool, other, &["o1"]).await;
+
+        UserModel::update(&pool, user, 1, "pw_user2", "admin", None, None).await.unwrap();
+        assert_eq!(live_sessions(&pool, user).await, ["u1", "u2", "u3"], "no new password");
+
+        UserModel::update(&pool, user, 2, "pw_user2", "admin", Some("h2"), Some("u2")).await.unwrap();
+        assert_eq!(live_sessions(&pool, user).await, ["u2"], "the session in use is kept");
+
+        // Changed by another administrator: their session is not this user's.
+        UserModel::update(&pool, user, 3, "pw_user2", "admin", Some("h3"), Some("o1")).await.unwrap();
+        assert!(live_sessions(&pool, user).await.is_empty());
+        assert_eq!(live_sessions(&pool, other).await, ["o1"]);
+    }
+
+    /// A refused update ends no session.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_refused_password_change_ends_no_session(pool: DbPool) {
+        let user = UserModel::create(&pool, "pw_stale", "hash", "librarian").await.unwrap();
+        UserModel::create(&pool, "pw_taken", "hash", "librarian").await.unwrap();
+        seed_sessions(&pool, user, &["s1"]).await;
+        assert!(UserModel::update(&pool, user, 7, "pw_stale", "librarian", Some("h2"), None).await.is_err());
+        assert!(UserModel::update(&pool, user, 1, "pw_taken", "librarian", Some("h2"), None).await.is_err());
+        assert_eq!(live_sessions(&pool, user).await, ["s1"]);
     }
 
     #[sqlx::test(migrations = "./migrations")]

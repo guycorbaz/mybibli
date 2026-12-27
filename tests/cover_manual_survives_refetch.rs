@@ -14,7 +14,7 @@
 //!     SQLX_OFFLINE=true DATABASE_URL='mysql://root:root_test@localhost:3307/mybibli_rust_test' \
 //!         cargo test --test cover_manual_survives_refetch
 
-use mybibli::tasks::metadata_fetch::update_cover_image_url;
+use mybibli::tasks::metadata_fetch::{store_confirmed_cover, update_cover_image_url};
 use sqlx::MySqlPool;
 use sqlx::Row;
 
@@ -136,4 +136,29 @@ async fn other_field_in_guard_set_does_not_block_cover_update(pool: MySqlPool) {
         Some("/covers/new.jpg".to_string()),
         "guard on title/publisher must not bleed into cover protection"
     );
+}
+
+/// Story 23-14 — the cover accepted in a re-download replaces the one in
+/// place, set by hand or not, but never a title changed while it downloaded.
+#[sqlx::test(migrations = "./migrations")]
+async fn an_accepted_cover_is_stored_unless_the_title_changed_meanwhile(pool: MySqlPool) {
+    let covers = tempfile::tempdir().unwrap();
+    let id = seed_title_with_cover(&pool, "Accepted", Some("/covers/x.jpg"), Some(r#"["cover_image_url"]"#)).await;
+    let file = covers.path().join(format!("{id}.jpg"));
+    let version: i32 = sqlx::query_scalar("SELECT version FROM titles WHERE id = ?")
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+    assert!(store_confirmed_cover(&pool, id, version, covers.path(), b"accepted").await.unwrap());
+    assert_eq!(std::fs::read(&file).unwrap(), b"accepted");
+    let address = read_cover(&pool, id).await.unwrap();
+    assert!(address.starts_with(&format!("/covers/{id}.jpg?v=")), "{address}");
+
+    // The version moved with that write: a slower download is dropped, on disk too.
+    assert!(!store_confirmed_cover(&pool, id, version, covers.path(), b"late").await.unwrap());
+    assert_eq!(std::fs::read(&file).unwrap(), b"accepted");
+    assert_eq!(read_cover(&pool, id).await.unwrap(), address);
+    assert_eq!(std::fs::read_dir(covers.path()).unwrap().count(), 1, "no file left aside");
 }

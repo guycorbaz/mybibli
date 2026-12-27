@@ -11,6 +11,7 @@ pub mod contributor;
 pub mod contributor_merge;
 pub mod cover;
 pub mod cover_acceptance;
+pub mod cover_client;
 pub mod cover_consistency;
 pub mod cover_proposals;
 pub mod cover_staging;

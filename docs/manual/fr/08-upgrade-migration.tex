@@ -35,6 +35,54 @@ explicite pour qu'un \texttt{pull} non surveillé n'amène pas une
 release sur laquelle vous n'avez pas lu les notes.
 \end{tip}
 
+\section{Fermer le port de la base d'un ancien fichier compose}\label{sec:upgrade-db-port}
+
+Tirer une nouvelle image ne change pas votre \texttt{docker-compose.yml}.
+Les anciens exemplaires de ce fichier publient la base embarquée sur le
+port 3306 de l'hôte, et emploient des mots de passe connus quand
+\texttt{.env} n'en définit pas. Si le service \texttt{db:} du vôtre a un
+bloc \texttt{ports:}, ou si \texttt{docker compose} refuse de démarrer
+faute de mot de passe, faites ceci une fois. Une base externe
+n'est pas concernée : \texttt{.env} a seulement besoin de son
+\texttt{MYSQL\_PASSWORD}.
+
+\begin{enumerate}
+  \item Vérifiez que \texttt{.env} contient les mots de passe en vigueur
+        \emph{aujourd'hui}, sous \texttt{MYSQL\_PASSWORD} et
+        \texttt{MYSQL\_ROOT\_PASSWORD}. Si vous ne les avez jamais définis,
+        ce sont \texttt{mybibli\_password} et \texttt{root\_password} ;
+        avec le fichier autrefois montré sur Docker Hub, \texttt{mybibli} et
+        \texttt{changeme}. Faites une sauvegarde
+        (chapitre~\ref{ch:backup}), puis lancez
+        \texttt{docker compose up -d}.
+  \item Si l'un des deux est encore une de ces valeurs, choisissez-en
+        un nouveau (lettres et chiffres) et gardez l'autre tel quel ; sinon, passez à l'étape 4. Ouvrez la
+        console de MariaDB, avec le mot de passe root d'aujourd'hui :
+\begin{lstlisting}
+docker compose exec db mariadb -u root -p
+\end{lstlisting}
+        puis tapez les lignes des mots de passe que vous changez, la
+        première pour \texttt{MYSQL\_PASSWORD}, les deux autres pour le mot de
+        passe root (et votre
+        \texttt{MYSQL\_USER} si ce n'est pas \texttt{mybibli}) :
+\begin{lstlisting}
+ALTER USER 'mybibli'@'%' IDENTIFIED BY '<NOUVEAU>';
+ALTER USER 'root'@'%' IDENTIFIED BY '<NOUVEAU_ROOT>';
+ALTER USER 'root'@'localhost' IDENTIFIED BY '<NOUVEAU_ROOT>';
+exit
+\end{lstlisting}
+  \item Écrivez les nouvelles valeurs dans \texttt{.env}, à la place
+        des anciennes. Si votre \texttt{docker-compose.yml} contient
+        lui-même les mots de passe, comme l'ancien fichier de Docker Hub,
+        changez-les aussi à cet endroit, y compris dans
+        \texttt{DATABASE\_URL}.
+  \item Dans \texttt{docker-compose.yml}, supprimez le bloc
+        \texttt{ports:} du service \texttt{db:}, s'il y en a un (pas celui
+        de \texttt{mybibli:}).
+  \item Lancez \texttt{docker compose up -d} : les deux conteneurs sont
+        recréés, les données restent dans leur volume.
+\end{enumerate}
+
 \section{Sauter des versions intermédiaires}
 
 Passer d'une installation bien plus ancienne (1.3.x par exemple)

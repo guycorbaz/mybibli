@@ -32,6 +32,49 @@ library, an association), pin to an explicit version tag so an
 unattended pull does not bring in a release you have not read about.
 \end{tip}
 
+\section{Closing the database port of an older compose file}\label{sec:upgrade-db-port}
+
+Pulling a new image does not change your \texttt{docker-compose.yml}.
+Older copies of that file publish the bundled database on port 3306 of
+the host, and use known passwords when \texttt{.env} sets none. If the
+\texttt{db:} service of yours has a \texttt{ports:} block, or if
+\texttt{docker compose} refuses to start for want of a password, do this
+once. An external database is not concerned: \texttt{.env} only needs its
+\texttt{MYSQL\_PASSWORD}.
+
+\begin{enumerate}
+  \item Make sure \texttt{.env} holds the passwords in use \emph{today},
+        as \texttt{MYSQL\_PASSWORD} and \texttt{MYSQL\_ROOT\_PASSWORD}. If
+        you never set them, they are \texttt{mybibli\_password} and
+        \texttt{root\_password}; with the file once shown on Docker Hub,
+        \texttt{mybibli} and \texttt{changeme}. Make a backup
+        (chapter~\ref{ch:backup}), then run \texttt{docker compose up -d}.
+  \item If either is still one of the values just named, choose a new
+        one (letters and digits) and keep the other as it is; otherwise go to step 4. Open the console of
+        MariaDB, with today's root password:
+\begin{lstlisting}
+docker compose exec db mariadb -u root -p
+\end{lstlisting}
+        then type the lines of the passwords you change, the first for
+        \texttt{MYSQL\_PASSWORD}, the two others for the root password (and your \texttt{MYSQL\_USER}
+        if it is not \texttt{mybibli}):
+\begin{lstlisting}
+ALTER USER 'mybibli'@'%' IDENTIFIED BY '<NEW_PASSWORD>';
+ALTER USER 'root'@'%' IDENTIFIED BY '<NEW_ROOT_PASSWORD>';
+ALTER USER 'root'@'localhost' IDENTIFIED BY '<NEW_ROOT_PASSWORD>';
+exit
+\end{lstlisting}
+  \item Write the new values in \texttt{.env}, in place of the old
+        ones. If your \texttt{docker-compose.yml} holds the passwords
+        itself, as the former Docker Hub file did, change them there
+        too, \texttt{DATABASE\_URL} included.
+  \item In \texttt{docker-compose.yml}, delete the \texttt{ports:} block of
+        the \texttt{db:} service, if there is one (not the one of
+        \texttt{mybibli:}).
+  \item Run \texttt{docker compose up -d}: both containers are recreated,
+        the data stays in its volume.
+\end{enumerate}
+
 \section{Skipping intermediate versions}
 
 Going from a much older install (say, 1.3.x) directly to the

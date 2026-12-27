@@ -100,27 +100,30 @@ pouvez pas désactiver le compte avec lequel vous êtes connecté).
 \begin{warning}
 La garde ne compte que les admins \emph{actifs}. Si vous
 désactivez en masse des admins et que la garde se déclenche,
-défaites en réactivant quelqu'un depuis l'onglet corbeille. Il n'y
-a aucun chemin de récupération via l'assistant ou la base sans
-SQL manuel.
+défaites en réactivant quelqu'un. Si plus aucun administrateur ne peut
+se connecter, voyez la section~\ref{sec:reset-admin-password}.
 \end{warning}
 
 \section{Réinitialisation de mot de passe}
 
 mybibli n'implémente pas l'envoi de courriels de réinitialisation
 de mot de passe — les déploiements familiaux / petite communauté
-tirent rarement profit de la plomberie email. Un admin peut
-réinitialiser le mot de passe d'un autre utilisateur en :
+tirent rarement profit de la plomberie email. Un admin choisit
+un nouveau mot de passe pour n'importe quel utilisateur, lui-même
+compris :
 
 \begin{enumerate}
-  \item Ouvrant \texttt{/admin > Users}.
-  \item Choisissant l'utilisateur, cliquant \textbf{Désactiver}.
-  \item Cliquant \textbf{Réactiver} depuis l'onglet corbeille.
-  \item Re-créant l'utilisateur avec un mot de passe frais.
+  \item Ouvrez \texttt{/admin > Utilisateurs}.
+  \item Sur la ligne de l'utilisateur, cliquez \textbf{Modifier}.
+  \item Tapez le nouveau mot de passe et cliquez \textbf{Enregistrer}.
 \end{enumerate}
 
-Un utilisateur qui connaît son mot de passe actuel peut le changer
-depuis la page \texttt{/account}.
+Les sessions ouvertes de l'utilisateur prennent fin ; il se reconnecte
+avec le nouveau mot de passe. Si vous changez le vôtre, seule la session
+que vous utilisez reste ouverte. Un bibliothécaire ne peut pas changer
+lui-même son mot de passe : un admin le fait. Un admin qui a oublié le
+sien, sans autre admin pour l'aider, suit la
+section~\ref{sec:reset-admin-password}.
 
 \section{Sessions anonymes}
 
