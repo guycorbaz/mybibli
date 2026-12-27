@@ -498,6 +498,121 @@ was picked, when the target is the volume's current title, when the
 target or the volume was deleted in the meantime, or when someone else
 changed the volume since the dialog opened (reload and try again).
 
+\section{Merging duplicates}\label{sec:merge-duplicates}
+\index{duplicates!merging}\index{merging duplicates}
+
+The same person entered twice (``Seron,'' and ``Pierre Seron''), the
+same book catalogued twice: an administrator can merge the two records
+into one. Librarians do not see the link.
+
+\begin{warning}
+\textbf{A merge is final.} Nothing undoes it: restoring the duplicate
+from the Trash brings back the record alone, without what was moved.
+Make a backup \emph{before} you merge:
+
+\begin{enumerate}
+  \item Open \textbf{Admin → Backups} and click \textbf{Back up now}.
+  \item Wait for the answer under the button, \emph{Backup written:
+        \dots}.
+\end{enumerate}
+
+Restoring that backup (section~\ref{sec:backups-restore}) puts the
+whole library back as it was then: what was entered since is lost. So
+check the result soon after the merge.
+\end{warning}
+
+\subsection{Two contributors}\label{sec:merge-contributors}
+
+\begin{enumerate}
+  \item Open the page of the contributor you want to \textbf{keep}: click
+        the name on the page of one of their titles. Then click
+        \textbf{Merge a duplicate}.
+  \item In \emph{Type part of the duplicate's name}, type at least two
+        characters, choose the duplicate in the list, and click
+        \textbf{Next}.
+  \item Compare the two records side by side: \emph{Kept} on one side,
+        \emph{Duplicate, moved to the Trash} on the other, each with its
+        number of titles. When the name or the biography differs, choose
+        the value to keep. The kept record's value is already chosen, or
+        the duplicate's when the kept record has none.
+  \item Leave the box \emph{Remember ``\dots''} ticked if the other
+        name is the same person's; untick it when another person may
+        have the same name (see below).
+  \item Click \textbf{Merge}, then \textbf{Merge} again in the
+        confirmation window.
+\end{enumerate}
+
+The duplicate's titles are now credited to the kept contributor, with
+the same roles. A title that credited both in the same role keeps one
+credit. The duplicate goes to the Trash.
+
+\paragraph{Remembered names.}\index{remembered names} A source may keep
+sending the name that disappeared. When it is remembered, the next
+title that a source, or a proposal of the AI assistant, brings under
+that name is credited to the kept contributor. A name you type yourself
+is never replaced: typing it creates a contributor of that name, or
+takes the one that exists.
+
+The contributor's page lists these names to librarians and
+administrators, under \emph{Names also credited to this contributor}.
+An administrator removes one with \textbf{Forget ``\dots''}. No title
+changes; the name is simply no longer replaced.
+
+\subsection{Two titles}\label{sec:merge-titles}
+
+\begin{enumerate}
+  \item Open the page of the title you want to \textbf{keep} and click
+        \textbf{Merge a duplicate}.
+  \item In \emph{Title, ISBN or \#number of the duplicate}, type part
+        of the title, its ISBN, or its number with a \texttt{\#}
+        (section~\ref{sec:title-id-search}). Choose the duplicate in the
+        list and click \textbf{Next}.
+  \item Compare the two records side by side, cover included. For each
+        field that differs, choose the value to keep. The kept title's
+        value is already chosen, or the duplicate's when the kept title
+        has none. Contributors are chosen as a whole list: one, the
+        other, or \emph{Keep both lists}.
+  \item Read \emph{Moved to the kept title}: what will follow.
+  \item Click \textbf{Merge}, then \textbf{Merge} again in the
+        confirmation window.
+\end{enumerate}
+
+These follow to the kept title:
+
+\begin{itemize}
+  \item every volume, with its V-code, location and loans. A volume on
+        loan stays on loan to the same borrower;
+  \item the duplicate's place in each series the kept title is not in.
+        When both are in the same series, the kept title keeps its own
+        place;
+  \item the labels the kept title does not have.
+\end{itemize}
+
+The duplicate then goes to the Trash. Proposals of the AI assistant
+that were waiting on it become outdated. Where two values differed, the
+one you chose is protected like a hand edit: a later metadata download
+does not overwrite it.
+
+\subsection{When a merge is refused}
+
+\begin{itemize}
+  \item \textbf{The ISBN, ISSN or UPC of the two titles differ.} They
+        are different editions, not duplicates: keep both. An ISBN-10
+        and its ISBN-13 count as the same, and a code missing on one
+        side is no obstacle.
+  \item \textbf{The media types differ,} for example a book and a DVD.
+        Two printed types (book, comic, magazine, report) can be merged.
+        If one title is filed under the wrong type, correct it first.
+  \item \textbf{One of the records changed} while you were comparing:
+        nothing is merged. Reload the page, check, and try again.
+  \item \textbf{The chosen name belongs to a third contributor:}
+        nothing is merged. Merge that one first, or choose the other
+        name.
+\end{itemize}
+
+An AI assistant can point duplicates out to you
+(section~\ref{sec:proposals-merge}).
+
 \section{Series and tome numbers}\label{sec:tome-number}
 
 A title is placed in a series from the \emph{Series} section of its

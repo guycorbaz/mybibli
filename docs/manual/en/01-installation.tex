@@ -212,7 +212,6 @@ MYSQL_PASSWORD=<choose-a-strong-password>
 MYSQL_ROOT_PASSWORD=<choose-a-strong-password>
 
 HOST_PORT=8080         # change if 8080 is already taken on the host
-APP_LANGUAGE=en        # or 'fr' for the French UI by default
 
 MYBIBLI_COOKIE_SECURE=false   # set to true only behind HTTPS
 MYBIBLI_TRUSTED_PROXIES=      # behind a reverse proxy: its IP or network
@@ -386,7 +385,6 @@ and silently flips an opt-out.
 \texttt{MYBIBLI\_LOG\_DIR}    & \texttt{/var/log/mybibli} & v1.7.0+. Directory for daily-rotating log files inside the container. Mapped to the \texttt{mybibli\_logs} named volume. \\
 \texttt{LOGS\_HOST\_PATH}     & \texttt{./logs-host} & v1.7.0+. Optional bind-mount host path; used only when you uncomment the bind-mount line in \texttt{docker-compose.yml}. \\
 \texttt{RUST\_LOG}            & \texttt{mybibli=info} & Legacy tracing filter. Honored when \texttt{MYBIBLI\_LOG\_LEVEL} is unset. \\
-\texttt{APP\_LANGUAGE}        & \texttt{en}     & Default UI language for anonymous visitors. v1.7.0 adds \texttt{de} + \texttt{it} to \texttt{en} / \texttt{fr}. \\
 \texttt{COVERS\_DIR}          & \texttt{./covers} & Filesystem path for cover-image storage. \\
 \texttt{COVERS\_HOST\_PATH}   & \texttt{./covers-host} & Optional bind-mount host path; used only when you uncomment the bind-mount line in \texttt{docker-compose.yml}. \\
 \texttt{MYBIBLI\_BACKUP\_DIR} & \texttt{./backups} & v1.29.0+. Folder, inside the container, where mybibli writes and reads its backups (\texttt{/app/backups} in the image). Never created by mybibli: mount it (section~\ref{sec:install-backups}). \\
@@ -436,7 +434,8 @@ administrator account. The wizard has four steps:
         overdue threshold (in days). The default language is used for
         visitors whose own language is unknown, and for a new title when
         neither its source nor the form gives one. The language you are
-        reading the wizard in is pre-selected.
+        reading the wizard in is pre-selected. This choice also names the
+        starting data (below).
   \item \textbf{Done.} A summary screen. After confirming, the wizard
         writes \texttt{settings.setup\_completed\_at} and disables
         itself for the lifetime of the installation.
@@ -448,6 +447,22 @@ right step (it queries the database on every load — there is no
 client state to lose). Once the administrator account exists, only an
 administrator can go on: any other visitor is asked to sign in, and a
 librarian is refused.
+
+\subsection*{The starting data}\label{sec:starting-data}
+\index{starting data}
+
+A new library is not empty: it starts with genres (Novel, Comics,
+Crime, \dots), conditions (New, Good, Worn, Damaged), contributor roles
+(Author, Illustrator, Translator, \dots) and location types (Room,
+Furniture, Shelf, Box). When you click \textbf{Complete setup}, mybibli
+gives them their names in the default language chosen at step~3:
+English, French, German or Italian.
+
+This happens once, and only in a library that holds no title and no
+location yet, Trash included. Changing the default language later in \texttt{/admin >
+System} renames nothing, and an existing library keeps its names after
+an upgrade. Rename, add or delete these entries as you like in
+\texttt{/admin > Reference data} (section~\ref{sec:reference-data}).
 
 \section{Verifying the install}
 

@@ -545,6 +545,126 @@ volume, quand la cible ou le volume a été supprimé entre-temps, ou quand
 quelqu'un d'autre a modifié le volume depuis l'ouverture de la fenêtre
 (rechargez la page et recommencez).
 
+\section{Fusionner des doublons}\label{sec:merge-duplicates}
+\index{doublons!fusion}\index{fusion de doublons}
+
+La même personne saisie deux fois (« Seron, » et « Pierre Seron »), le
+même livre catalogué deux fois : un administrateur peut réunir les deux
+fiches en une seule. Les bibliothécaires ne voient pas le lien.
+
+\begin{warning}
+\textbf{Une fusion est définitive.} Rien ne l'annule : restaurer le
+doublon depuis la corbeille ramène la fiche seule, sans ce qui a été
+déplacé. Faites une sauvegarde \emph{avant} de fusionner :
+
+\begin{enumerate}
+  \item Ouvrez \textbf{Admin → Sauvegardes} et cliquez
+        \textbf{Sauvegarder maintenant}.
+  \item Attendez la réponse sous le bouton, \emph{Sauvegarde écrite :
+        \dots}.
+\end{enumerate}
+
+Restaurer cette sauvegarde (section~\ref{sec:backups-restore}) remet
+toute la bibliothèque dans l'état d'alors : ce qui a été saisi depuis
+est perdu. Vérifiez donc le résultat peu après la fusion.
+\end{warning}
+
+\subsection{Deux contributeurs}\label{sec:merge-contributors}
+
+\begin{enumerate}
+  \item Ouvrez la page du contributeur à \textbf{conserver} : cliquez
+        son nom sur la page d'un de ses titres. Cliquez ensuite
+        \textbf{Fusionner un doublon}.
+  \item Dans \emph{Tapez une partie du nom du doublon}, tapez au moins
+        deux caractères, choisissez le doublon dans la liste et cliquez
+        \textbf{Suivant}.
+  \item Comparez les deux fiches côte à côte : \emph{Conservée} d'un
+        côté, \emph{Doublon, mis à la corbeille} de l'autre, chacune avec
+        son nombre de titres. Quand le nom ou la biographie diffère,
+        choisissez la valeur à garder. Celle de la fiche conservée est
+        déjà choisie, ou celle du doublon si la fiche conservée n'en a
+        pas.
+  \item Laissez la case \emph{Retenir « \dots »} cochée si l'autre nom
+        est bien celui de la même personne ; décochez-la si une autre
+        personne peut porter ce nom (voir plus bas).
+  \item Cliquez \textbf{Fusionner}, puis de nouveau \textbf{Fusionner}
+        dans la fenêtre de confirmation.
+\end{enumerate}
+
+Les titres du doublon sont désormais attribués au contributeur conservé,
+avec les mêmes rôles. Un titre qui créditait les deux dans le même rôle
+ne garde qu'un crédit. Le doublon va dans la corbeille.
+
+\paragraph{Les noms retenus.}\index{noms retenus} Une source peut
+continuer à donner le nom qui a disparu. S'il est retenu, le prochain
+titre qu'une source, ou une proposition de l'assistant IA, apporte sous
+ce nom est attribué au contributeur conservé. Un nom que vous tapez
+vous-même n'est jamais remplacé : le taper crée un contributeur de ce
+nom, ou prend celui qui existe.
+
+La page du contributeur montre ces noms aux bibliothécaires et aux
+administrateurs, sous \emph{Noms aussi attribués à ce contributeur}. Un
+administrateur en retire un avec \textbf{Oublier « \dots »}. Aucun titre
+ne change ; le nom n'est simplement plus remplacé.
+
+\subsection{Deux titres}\label{sec:merge-titles}
+
+\begin{enumerate}
+  \item Ouvrez la page du titre à \textbf{conserver} et cliquez
+        \textbf{Fusionner un doublon}.
+  \item Dans \emph{Titre, ISBN ou \#numéro du doublon}, tapez une partie
+        du titre, son ISBN, ou son numéro précédé de \texttt{\#}
+        (section~\ref{sec:title-id-search}). Choisissez le doublon dans
+        la liste et cliquez \textbf{Suivant}.
+  \item Comparez les deux fiches côte à côte, couverture comprise. Pour
+        chaque champ différent, choisissez la valeur à garder. Celle du
+        titre conservé est déjà choisie, ou celle du doublon si le titre
+        conservé n'en a pas. Les contributeurs se choisissent par liste
+        entière : l'une, l'autre, ou \emph{Garder les deux listes}.
+  \item Lisez \emph{Déplacé vers le titre conservé} : ce qui va suivre.
+  \item Cliquez \textbf{Fusionner}, puis de nouveau \textbf{Fusionner}
+        dans la fenêtre de confirmation.
+\end{enumerate}
+
+Voici ce qui passe au titre conservé :
+
+\begin{itemize}
+  \item tous les volumes, avec leur code V, leur emplacement et leurs
+        prêts. Un volume prêté reste prêté au même emprunteur ;
+  \item la place du doublon dans chaque série où le titre conservé n'est
+        pas. Quand les deux sont dans la même série, le titre conservé
+        garde sa propre place ;
+  \item les étiquettes que le titre conservé n'a pas.
+\end{itemize}
+
+Le doublon va ensuite dans la corbeille. Les propositions de l'assistant
+IA qui attendaient à son sujet deviennent périmées. Là où deux valeurs
+différaient, celle que vous avez choisie est protégée comme une
+modification à la main : un téléchargement ultérieur des métadonnées ne
+l'écrase pas.
+
+\subsection{Quand une fusion est refusée}
+
+\begin{itemize}
+  \item \textbf{L'ISBN, l'ISSN ou l'UPC des deux titres diffèrent.} Ce
+        sont des éditions différentes, pas des doublons : gardez les
+        deux. Un ISBN-10 et son ISBN-13 comptent comme le même, et un
+        code absent d'un côté n'empêche rien.
+  \item \textbf{Les types de média diffèrent,} par exemple un livre et
+        un DVD. Deux types imprimés (livre, bande dessinée, revue,
+        rapport) peuvent être fusionnés. Si un titre a un mauvais type,
+        corrigez-le d'abord.
+  \item \textbf{L'une des fiches a changé} pendant que vous compariez :
+        rien n'est fusionné. Rechargez la page, vérifiez, puis
+        réessayez.
+  \item \textbf{Le nom choisi est celui d'un troisième contributeur :}
+        rien n'est fusionné. Fusionnez d'abord celui-là, ou choisissez
+        l'autre nom.
+\end{itemize}
+
+Un assistant IA peut vous signaler des doublons
+(section~\ref{sec:proposals-merge}).
+
 \section{Séries et numéros de tome}\label{sec:tome-number}
 
 Un titre se place dans une série depuis la section \emph{Séries} de sa

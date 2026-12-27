@@ -327,7 +327,8 @@ read in the log of that first start:
         (\texttt{warn}) one line per title left alone, with
         \texttt{stored}, \texttt{isbn} and
         \texttt{colliding\_title\_ids}. Find the duplicates by searching
-        the ISBN, keep one, and correct or delete the others by hand.
+        the ISBN, then merge them (section~\ref{sec:merge-duplicates}),
+        or correct the wrong ISBN.
   \item[\texttt{Stored ISBN: title changed meanwhile; left unchanged}]
         (\texttt{info}) the title was saved between the read and the
         write; rare at start-up.
@@ -354,7 +355,8 @@ the counts converted and skipped. After the first start of 1.23.0 the
 count converted is zero. A title whose ISBN-13 already belongs to
 another title is left unchanged and logged at \texttt{warn} at every
 start (\texttt{ISBN-10 stored as UPC: another title already holds this
-ISBN; left unchanged (see \#591)}, with both ids) until you resolve the duplicate.
+ISBN; left unchanged (see \#591)}, with both ids) until you merge the
+two (section~\ref{sec:merge-duplicates}).
 
 \subsection*{API key revocation}
 

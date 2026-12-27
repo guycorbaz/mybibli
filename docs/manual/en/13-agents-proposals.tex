@@ -8,7 +8,7 @@ reads your catalog and suggests improvements: a series and its missing
 tomes, a missing description or publisher, a cover. Every suggestion
 arrives as a \emph{proposal}\index{proposal} that waits on the
 \textbf{Proposals} page until a librarian accepts, edits or rejects
-it.
+it. A proposed merge of two duplicates waits for an administrator.
 
 This chapter walks through:
 
@@ -33,7 +33,7 @@ This chapter walks through:
 \textbf{An agent never writes the catalog.} It reads titles, series
 and contributors, and it files proposals. Nothing changes in the
 catalog until a Librarian or an Admin accepts a proposal on the
-Proposals page. Rejecting, or simply ignoring, a proposal leaves the
+Proposals page --- an Admin only, for a merge. Rejecting, or simply ignoring, a proposal leaves the
 catalog exactly as it was.
 \end{note}
 
@@ -53,8 +53,15 @@ With a \emph{propose} key an agent can:
   \item propose a correction of a title's main title (spelling,
         punctuation, or the real title of a record that only carries
         its ISBN), and values for its subtitle, description,
-        publisher, publication year, Dewey code, and contributors to
-        add;
+        publisher, publication year, Dewey code, media type, genre,
+        language, ISBN and page count;
+  \item propose to \emph{empty} a field that is wrong: subtitle,
+        description, publisher, publication year, Dewey code or page
+        count, never another one;
+  \item propose contributors to add to a title, to remove from it, or
+        whose role on it is wrong;
+  \item point out two titles, or two contributors, entered twice, and
+        propose to merge them;
   \item propose a cover image;
   \item propose one of your management labels on a title or a volume
         it finds doubtful --- for example \emph{Code douteux};
@@ -80,8 +87,10 @@ It cannot:
         volumes, series, contributors, locations, loans, labels;
   \item see borrowers, loans, users, settings or other keys'
         proposals;
-  \item erase a value: a proposal only fills or corrects a field, it
-        never empties one, and it only \emph{adds} contributors;
+  \item delete a record: a proposal can empty a field or take a
+        contributor off a title, but the contributor's own record stays;
+  \item choose what a merge keeps: it only names the two records, an
+        administrator compares them and decides;
   \item make the server download anything: a proposed cover is sent
         as an image, and the web addresses the agent cites as
         sources are shown to you as links, never fetched by mybibli.
@@ -269,7 +278,7 @@ npx @modelcontextprotocol/inspector --cli \
   --header "Authorization: Bearer mybibli_pr_..." \
   --method tools/list
 \end{lstlisting}
-        Expected: the fourteen tools of section~\ref{sec:agents-tools}.
+        Expected: the twenty tools of section~\ref{sec:agents-tools}.
   \item \textbf{Call one}:
 \begin{lstlisting}
 npx @modelcontextprotocol/inspector --cli \
@@ -358,7 +367,8 @@ not named. For reference:
         V-code hits as well. Each result carries \texttt{created\_at}
         and \texttt{last\_added\_at} (its latest addition).
   \item[\texttt{get\_title}] One title in full: fields, contributors
-        and roles, volumes with their full location path
+        and roles (each credit with its number, \texttt{credit\_id}),
+        volumes with their full location path
         (\texttt{location\_path}), condition and date added, series
         positions, whether it has a cover, fields edited by hand; its
         own \texttt{created\_at} and \texttt{updated\_at}; the
@@ -413,10 +423,14 @@ home page lists that title (section~\ref{sec:title-id-search}).
         existing series, and/or expected tomes to add to it. A title
         you own may take the position of an expected tome: it then
         fills that tome (section~\ref{sec:expected-tomes}).
-  \item[\texttt{propose\_title\_metadata}] A title correction, subtitle, description,
-        publisher, publication year, Dewey code, and contributors to
-        add, for one title. A proposed description in HTML is
-        converted to plain text when it is filed.
+  \item[\texttt{propose\_title\_metadata}] Values for one title: its
+        title, subtitle, description, publisher, publication year, Dewey
+        code, media type, genre (one of yours, by its exact name),
+        language, ISBN, page count, and contributors to add.
+        \texttt{clear} lists the fields to empty; \texttt{credits}
+        lists the contributors to remove, or whose role changes. A
+        proposed description in HTML is converted to plain text when it
+        is filed.
   \item[\texttt{propose\_cover}] A cover image for one title (JPEG,
         PNG, WebP or GIF, at most 2\,MiB). Since 1.26.0 the agent can send
         the file itself (section~\ref{sec:agents-staging}) rather than
@@ -437,6 +451,11 @@ home page lists that title (section~\ref{sec:title-id-search}).
         an optional note on the condition and edition. The list price
         fills an empty purchase price; since 1.26.0 it may also replace
         one that looks wrong (below).
+  \item[\texttt{propose\_title\_merge}] Two titles that are the same
+        one entered twice: the title to keep, the duplicate, and an
+        optional note of at most 500 characters.
+  \item[\texttt{propose\_contributor\_merge}] The same for two
+        contributors.
 \end{description}
 
 A tool refuses, with an explanation the agent can act on, a proposal
@@ -447,7 +466,10 @@ an expected tome whose ISBN is another book's, an unknown label, a
 label the record already carries or that is already proposed for it,
 a series total below a position you hold, an amount in another
 currency than yours or with more than two decimals, a list price for a
-volume whose purchase price does not look wrong,
+volume whose purchase price does not look wrong, an ISBN another title
+already has, a genre you do not have, a field to empty that is already
+empty, a merge of two titles that are different editions
+(section~\ref{sec:merge-duplicates}) or of a pair already proposed,
 or a proposal you rejected recently (section~\ref{sec:agents-delay}). Each agent may
 have at most 100 pending cover proposals at a time.
 
@@ -483,7 +505,8 @@ first, 25 per page. Two filters narrow it:
         \emph{Rejected}, \emph{Outdated}, or all;
   \item \textbf{Kind} --- \emph{New series}, \emph{Series additions},
         \emph{Metadata}, \emph{Cover}, \emph{Label},
-        \emph{Series changes}, \emph{Volume value}, or all.
+        \emph{Series changes}, \emph{Volume value},
+        \emph{Duplicate to merge}, or all.
 \end{itemize}
 
 Each row names the subject --- the proposed series name, or the
@@ -516,7 +539,11 @@ check them), and the \textbf{Proposed changes}, one card per line:
         A badge in words says whether the field is \emph{New} (empty
         today), \emph{Changed} or \emph{Unchanged}; the proposed value
         of a new or changed field is also set off by a thick border,
-        so the highlight never relies on colour alone.
+        so the highlight never relies on colour alone. A field the
+        assistant proposes to empty says \emph{will be emptied} instead
+        of a value. A contributor to correct has a line of its own:
+        \emph{Remove Pierre Seron (Author)}, or \emph{Pierre Seron:
+        Author → Illustrator}.
   \item \textbf{Cover proposals} --- the current cover (or the
         placeholder) next to the proposed image, and a sentence that
         says whether accepting \emph{adds} a cover or \emph{replaces}
@@ -524,6 +551,8 @@ check them), and the \textbf{Proposed changes}, one card per line:
   \item \textbf{Label proposals} --- the marked record (a title, or a
         volume with its V-code and title), the label, and the
         \emph{Note from the assistant} explaining the doubt.
+  \item \textbf{Merge proposals} --- the two records side by side
+        (section~\ref{sec:proposals-merge}).
 \end{itemize}
 
 \subsection{Editing before you accept}
@@ -539,8 +568,12 @@ the same rules as when the agent filed it.
   \item An expected tome: its position, title and ISBN.
   \item A metadata field: the proposed value (the current value is
         the reference and does not change); for contributors, each
-        name and role --- clear a name to drop that contributor.
+        name and role --- clear a name to drop that contributor. The
+        media type and the genre are chosen from a list.
 \end{itemize}
+
+A field to empty and a contributor to remove or correct have no
+\textbf{Edit}: remove the line if you disagree with it.
 
 \textbf{Remove} takes a line out of the proposal (title, expected
 tome, metadata field or contributor line). The line is not applied
@@ -582,12 +615,38 @@ it. Amounts are not edited here: type another amount on the volume's
 edit page instead. Accepting records a value with today's date, and
 the list price as the purchase price.
 
+\subsection{Duplicates to merge}
+\label{sec:proposals-merge}
+
+A \emph{Duplicate to merge} proposal names two titles, or two
+contributors, that the assistant believes to be the same. Its page
+shows the two records side by side, the sources and the assistant's
+note.
+
+\begin{itemize}
+  \item \textbf{An administrator} chooses the value to keep for each
+        field that differs, then clicks \textbf{Merge}: the same
+        comparison, the same rules and the same confirmation as a merge
+        started by hand (section~\ref{sec:merge-duplicates}). Make a
+        backup first: a merge is final. \textbf{Reject} closes the
+        proposal. There is no \textbf{Accept} button, and nothing to
+        edit.
+  \item \textbf{A librarian} reads the same page, without choices or
+        buttons: \emph{``A merge is final: only an administrator can
+        accept or reject this proposal.''}
+\end{itemize}
+
+The assistant suggests which record to keep. To keep the other one,
+reject the proposal and merge by hand from the page of the record you
+prefer.
+
 \subsection{Accepting}
 
 \textbf{Accept} opens a confirmation that summarises what will be
 written --- the series created or updated and how many titles and
-expected tomes, the fields written to the title, the contributors
-credited, or the cover installed. On confirmation:
+expected tomes, the fields written to the title, the fields emptied,
+the contributors credited, removed or corrected, or the cover
+installed. On confirmation:
 
 \begin{itemize}
   \item a series proposal creates the series, places the titles and
@@ -597,7 +656,11 @@ credited, or the cover installed. On confirmation:
   \item a metadata proposal writes the fields and credits the
         contributors (one already credited in that role is skipped).
         The written fields count as \emph{edited by hand}: a later
-        automatic metadata download never overwrites them;
+        automatic metadata download never overwrites them. The same
+        holds for an emptied field, which stays empty, and for
+        corrected contributors: a download adds no author back. The
+        media type, the genre and the ISBN need no such protection: no
+        download changes them;
   \item a cover proposal installs the image as the title's cover,
         also protected from automatic cover downloads;
   \item a label proposal puts the label on the title or the volume, as
@@ -617,7 +680,9 @@ A proposal is checked again at the moment you accept it. If its
 subject changed since the agent filed it --- the title or series was
 edited or deleted, a position was taken in the meantime, a series of
 the same name now exists, the cover changed, a contributor role was
-deleted --- \textbf{nothing is
+deleted, a contributor to correct is no longer credited that way, the
+proposed genre no longer exists, another title now has the proposed
+ISBN --- \textbf{nothing is
 applied} and the proposal becomes \emph{Outdated}; the message says
 why. Ask the agent for a new proposal based on the catalog as it is
 now, or make the change by hand.
@@ -630,7 +695,7 @@ them in any order. A metadata proposal becomes outdated when one of
 another accepted proposal, or by a metadata download), a cover
 proposal when the title's cover changed --- and both when the title
 itself was deleted or re-identified by hand (its name, ISBN or media
-type corrected; a title correction accepted from a proposal keeps the
+type corrected; the same corrections accepted from a proposal keep the
 other proposals valid) or a proposed contributor role was deleted. Editing a field
 the proposal does not touch outdates nothing.
 
@@ -649,6 +714,10 @@ Editing the record does not outdate it: judge from the note and the
 sources. A series proposal that fills an expected tome becomes
 outdated if, meanwhile, another title took that position or the tome
 was given the ISBN of another book.
+
+A merge proposal becomes outdated as soon as one of its two records was
+edited, deleted, or merged by hand. After a merge, the other proposals
+waiting on the duplicate become outdated too.
 
 Revoking a key (section~\ref{sec:agents-revoke}) also marks all its
 pending proposals as outdated; the detail page then says they were
@@ -673,7 +742,8 @@ the same title and \emph{any one} of the rejected fields --- a rejected
 publisher blocks every proposal that includes the publisher, while the
 year stays open; for a cover, the same title \emph{and the same image}
 --- another image can be proposed at once; for a label, the same label
-on the same title or volume. The rule applies to every key: creating a new key does not
+on the same title or volume; for a merge, the same two records,
+whichever was to be kept. The rule applies to every key: creating a new key does not
 reset it.
 
 The delay is set in \textbf{Administration \(\rightarrow\) System

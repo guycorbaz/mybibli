@@ -57,7 +57,8 @@ migration `20260724000000_titles_unimarc_zones.sql`), `related-table`.
   by-line exactly as printed); the 7xx block holds *structured, indexed* name
   entries. mybibli keeps both — `statement_of_responsibility` for fidelity and
   `title_contributors` for search/indexing. `src/metadata/bnf.rs` already reads
-  200$f as an author fallback; Palier 1 stops discarding it.
+  200$f as an author fallback, only when it is plainly one person's name
+  (story 23-1, `src/metadata/person_name.rs`); Palier 1 stops discarding it.
 - **225 vs 410**: 225 is the collection *as printed on the item* (publisher's
   series, e.g. "Folio SF, 42"); 410 links to the *work-level* series entity.
   mybibli's `series` table models 410; the new `collection_*` columns model 225.

@@ -349,12 +349,11 @@ voyez pendant le catalogage. Elles vivent sous \texttt{/admin >
 Données de référence} :
 
 \begin{description}
-  \item[Genres]\index{genres} Les genres assignés aux titres.
-        mybibli livre un seed de base FR/EN (Fiction, Documentaire,
-        Biographie, \dots) — éditez ou étendez pour coller à votre
-        collection.
+  \item[Genres]\index{genres} Les genres assignés aux titres
+        (Roman, BD, Documentaire, \dots) — éditez ou étendez pour coller
+        à votre collection.
   \item[Rôles de contributeur]\index{rôles de contributeur} Auteur,
-        Illustrateur, Traducteur, Éditeur, Narrateur, \dots Utilisés
+        Illustrateur, Traducteur, Réalisateur, Compositeur, \dots Utilisés
         sur les pages détail de titre pour attribuer les bonnes
         personnes aux bons rôles.
   \item[États de volume]\index{état de volume} L'état physique d'un
@@ -371,6 +370,11 @@ Données de référence} :
         plusieurs. Elles ne sont visibles que des bibliothécaires :
         un visiteur de passage n'en voit rien, nulle part.
 \end{description}
+
+\noindent Une bibliothèque neuve commence avec des entrées dans les
+quatre premières tables, nommées dans la langue par défaut choisie dans
+l'assistant de mise en service (section~\ref{sec:first-boot}). Il n'y a
+aucune étiquette de départ.
 
 \subsection*{Sémantique CRUD}
 
@@ -446,10 +450,10 @@ formulaire de modification et supprimez-le une fois vide.
 
 \subsection*{Les données de référence ne sont pas traduites}
 
-Les valeurs des données de référence sont stockées telles quelles —
-le seed FR crée un genre appelé « Roman » et c'est ce texte
-littéral que verront les utilisateurs anglophones s'ils basculent
-l'interface en anglais. Seule l'ossature de l'interface\index{i18n}
+Les valeurs des données de référence sont stockées telles quelles, une
+fois pour tous. Dans une bibliothèque configurée en français, le genre
+« Roman » reste « Roman » pour un lecteur qui bascule l'interface en
+anglais. Seule l'ossature de l'interface\index{i18n}
 (libellés de boutons, navigation, messages d'erreur) est traduite.
 
 \section{Paramètres système}\label{sec:system}
