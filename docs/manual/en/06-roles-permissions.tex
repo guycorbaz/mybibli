@@ -93,26 +93,28 @@ deactivate the account you are currently logged in as).
 
 \begin{warning}
 The guard counts only \emph{active} admins. If you mass-deactivate
-admins and the guard fires, undo by reactivating someone from the
-trash tab. There is no recovery path through the wizard or the
-database without manual SQL surgery.
+admins and the guard fires, undo by reactivating someone. If no
+administrator can sign in any more, see
+section~\ref{sec:reset-admin-password}.
 \end{warning}
 
 \section{Password reset}
 
 mybibli does not implement password-reset emails — household /
 small-community deployments rarely benefit from the email
-plumbing. An admin can reset another user's password by:
+plumbing. An admin sets a new password for
+any user, themselves included:
 
 \begin{enumerate}
   \item Open \texttt{/admin > Users}.
-  \item Pick the user, click \textbf{Deactivate}.
-  \item Click \textbf{Reactivate} from the trash tab.
-  \item Re-create the user with a fresh password.
+  \item On the user's row, click \textbf{Edit}.
+  \item Type the new password and click \textbf{Save}.
 \end{enumerate}
 
-A user who knows their own password can change it from the
-\texttt{/account} page.
+The user's open sessions end; they sign in again with the new password.
+A librarian cannot change their own password: an admin does it. An admin
+who forgot theirs, with no other admin to help, follows
+section~\ref{sec:reset-admin-password}.
 
 \section{Anonymous sessions}
 
