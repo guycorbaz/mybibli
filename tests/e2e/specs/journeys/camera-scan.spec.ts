@@ -2,7 +2,7 @@ import { test, expect, Page } from "@playwright/test";
 import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import { specVcode } from "../../helpers/vcode";
-import { code128Modules, ean13Modules } from "../../helpers/barcode";
+import { code128Modules, ean13Modules, upcAModules } from "../../helpers/barcode";
 import { simulateScan } from "../../helpers/scanner";
 import { titleIdFromSkeleton } from "../../helpers/catalog";
 import { checkAccessibility } from "../../helpers/accessibility";
@@ -11,6 +11,10 @@ import { checkAccessibility } from "../../helpers/accessibility";
 // fake camera shows the EAN-13 of specIsbn("WC", 1), permission granted.
 const CAMERA_ISBN = specIsbn("WC", 1);
 const TITLE_PAGE_ISBN = specIsbn("WC", 2);
+
+// A UPC-A (CDs, films) with a valid check digit. A USB scanner sends its 12
+// digits; the same symbol read as an EAN-13 is these digits after a 0.
+const UPC_A = "036000291452";
 
 const CAMERA_BUTTON = /^(Camera|Caméra|Kamera|Fotocamera)$/;
 const DIALOG = "#camera-scan-dialog";
@@ -74,6 +78,51 @@ test.describe("Camera scan", () => {
     expect(await decodeDrawn(page, code128Modules(vcode))).toBe(vcode);
     const isbn = specIsbn("WC", 3);
     expect(await decodeDrawn(page, ean13Modules(isbn))).toBe(isbn);
+  });
+
+  test("ZXing reads a UPC-A as its 12 digits, as a USB scanner sends it", async ({ page }) => {
+    await page.goto("/catalog");
+    // Chromium on Linux has no BarcodeDetector: this is the ZXing fallback.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect(await page.evaluate(() => (window as any).mybibliCameraScan.decoderName())).toBe("zxing");
+    expect(await decodeDrawn(page, upcAModules(UPC_A))).toBe(UPC_A);
+  });
+
+  test("BarcodeDetector's UPC-A gives the same 12 digits, whether it reports EAN-13 or UPC-A", async ({
+    page,
+  }) => {
+    // A stand-in BarcodeDetector answering each detect() with the next read:
+    // the same disc as some platforms report it (EAN-13 with a leading 0) and
+    // as others do (UPC-A), then an ISBN, which must stay as read.
+    await page.addInitScript((upc) => {
+      const reads = [
+        { format: "ean_13", rawValue: `0${upc}` },
+        { format: "upc_a", rawValue: upc },
+        { format: "ean_13", rawValue: "9782070360246" },
+      ];
+      class FakeDetector {
+        static getSupportedFormats() {
+          return Promise.resolve(["ean_13", "ean_8", "upc_a", "upc_e", "code_128"]);
+        }
+        detect() {
+          return Promise.resolve([reads.shift()]);
+        }
+      }
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (window as any).BarcodeDetector = FakeDetector;
+    }, UPC_A);
+    await page.goto("/catalog");
+    const results = await page.evaluate(async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const scan = (window as any).mybibliCameraScan;
+      const canvas = document.createElement("canvas");
+      return {
+        name: await scan.decoderName(),
+        reads: [await scan.decode(canvas), await scan.decode(canvas), await scan.decode(canvas)],
+      };
+    });
+    expect(results.name).toBe("native");
+    expect(results.reads).toEqual([UPC_A, UPC_A, "9782070360246"]);
   });
 
   test("a refused camera says why in the dialog; Escape closes it and gives focus back", async ({

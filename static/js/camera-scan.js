@@ -58,6 +58,17 @@
 
     var decoderPromise = null;
 
+    // UPC-A (CDs, films) is an EAN-13 with a leading 0, and decoders differ
+    // on which one they report: ZXing gives the 12 digits when UPC-A is among
+    // its formats, some BarcodeDetector platforms give the 13. A USB scanner
+    // sends a UPC-A as its 12 digits (the default setting), and mybibli keeps
+    // a UPC as read, so the camera gives the 12 digits too: the same disc is
+    // never catalogued twice. Other codes are untouched.
+    function asScannerSends(format, value) {
+        if (format === "ean_13" && /^0\d{12}$/.test(value)) return value.slice(1);
+        return value;
+    }
+
     function nativeDecoder() {
         if (typeof window.BarcodeDetector !== "function"
             || typeof window.BarcodeDetector.getSupportedFormats !== "function") {
@@ -75,7 +86,9 @@
                 name: "native",
                 detect: function (source) {
                     return detector.detect(source).then(function (found) {
-                        return found.length ? found[0].rawValue : null;
+                        return found.length
+                            ? asScannerSends(found[0].format, found[0].rawValue)
+                            : null;
                     });
                 },
             };
@@ -135,7 +148,10 @@
                     try {
                         var luminance = new Z.HTMLCanvasElementLuminanceSource(canvas);
                         var bitmap = new Z.BinaryBitmap(new Z.HybridBinarizer(luminance));
-                        return Promise.resolve(reader.decodeWithState(bitmap).getText());
+                        var result = reader.decodeWithState(bitmap);
+                        var format = result.getBarcodeFormat() === Z.BarcodeFormat.EAN_13
+                            ? "ean_13" : "other";
+                        return Promise.resolve(asScannerSends(format, result.getText()));
                     } catch (e) {
                         // Nothing readable in this frame (NotFound, or a
                         // read that failed its checksum / format): next one.

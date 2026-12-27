@@ -33,6 +33,15 @@ export function ean13Modules(code: string): string {
   return out + "101";
 }
 
+/**
+ * The modules of a UPC-A symbol: the EAN-13 symbol of the same code with a
+ * leading 0 (the two are drawn identically).
+ */
+export function upcAModules(code: string): string {
+  if (!/^\d{12}$/.test(code)) throw new Error(`UPC-A needs 12 digits, got "${code}"`);
+  return ean13Modules(`0${code}`);
+}
+
 // Code-128 symbol widths (ISO/IEC 15417, values 0–106): bar, space, bar,
 // space, bar, space (the stop, 106, has a seventh element, its final bar).
 const CODE128_WIDTHS = (
