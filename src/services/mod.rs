@@ -8,6 +8,7 @@ pub mod backup;
 pub mod borrowers;
 pub mod bulk_cover_fetch;
 pub mod contributor;
+pub mod contributor_merge;
 pub mod cover;
 pub mod cover_acceptance;
 pub mod cover_consistency;

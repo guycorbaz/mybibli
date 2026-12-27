@@ -2,6 +2,7 @@ pub mod admin_audit;
 pub mod api_key;
 pub mod borrower;
 pub mod contributor;
+pub mod contributor_merge;
 pub mod contributor_role;
 pub mod cover_upload;
 pub mod data_repair;

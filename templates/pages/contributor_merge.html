@@ -1,0 +1,109 @@
+{% extends "layouts/base.html" %}
+
+{% block title %}{{ heading }} — mybibli{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto px-4 py-8">
+    <p class="mb-4">
+        <a href="/contributor/{{ contributor.id }}" class="text-sm text-indigo-600 dark:text-indigo-400 hover:underline">&larr; {{ contributor.name }}</a>
+    </p>
+    <h1 class="text-2xl font-bold text-stone-900 dark:text-stone-100">{{ heading }}</h1>
+
+    <div id="merge-panel" class="mt-6" aria-live="polite">
+    {% if let Some(c) = compare %}
+        <p id="merge-choose" class="text-stone-700 dark:text-stone-300">{{ c.choose_values }}</p>
+        {# Story 23-4 (D2): the choices go to the confirmation, which posts
+           them. `group`: the remember box names the name not chosen. #}
+        <form id="merge-form" class="group mt-4"
+              hx-get="/contributor/{{ contributor.id }}/merge/modal"
+              hx-target="#modal-slot" hx-swap="innerHTML">
+            <input type="hidden" name="duplicate" value="{{ c.duplicate_id }}">
+            <input type="hidden" name="kept_version" value="{{ c.kept_version }}">
+            <input type="hidden" name="duplicate_version" value="{{ c.duplicate_version }}">
+            <table class="w-full table-fixed text-sm text-left">
+                <thead>
+                    <tr class="border-b border-stone-300 dark:border-stone-600 text-stone-900 dark:text-stone-100">
+                        <td class="w-1/5 py-2"></td>
+                        <th scope="col" id="merge-col-kept" class="py-2 pr-4 font-semibold">{{ c.kept_heading }}</th>
+                        <th scope="col" id="merge-col-duplicate" class="py-2 font-semibold">{{ c.duplicate_heading }}</th>
+                    </tr>
+                </thead>
+                <tbody class="text-stone-700 dark:text-stone-300">
+                    {% for f in c.fields %}
+                    <tr class="border-b border-stone-200 dark:border-stone-700 align-top">
+                        <th scope="row" id="merge-row-{{ f.field }}" class="py-3 pr-2 font-medium">{{ f.label }}</th>
+                        {% if f.choice %}
+                        <td class="py-3 pr-4">
+                            <label class="flex items-start gap-2">
+                                <input type="radio" id="merge-{{ f.field }}-kept" name="{{ f.field }}" value="kept" class="mt-1"
+                                       aria-labelledby="merge-{{ f.field }}-kept-value merge-row-{{ f.field }} merge-col-kept"
+                                       {% if !f.duplicate_preselected %}checked{% endif %}>
+                                <span id="merge-{{ f.field }}-kept-value" class="min-w-0 break-words whitespace-pre-line">{% if f.kept.is_empty() %}{{ c.empty_value }}{% else %}{{ f.kept }}{% endif %}</span>
+                            </label>
+                        </td>
+                        <td class="py-3">
+                            <label class="flex items-start gap-2">
+                                <input type="radio" id="merge-{{ f.field }}-duplicate" name="{{ f.field }}" value="duplicate" class="mt-1"
+                                       aria-labelledby="merge-{{ f.field }}-duplicate-value merge-row-{{ f.field }} merge-col-duplicate"
+                                       {% if f.duplicate_preselected %}checked{% endif %}>
+                                <span id="merge-{{ f.field }}-duplicate-value" class="min-w-0 break-words whitespace-pre-line">{% if f.duplicate.is_empty() %}{{ c.empty_value }}{% else %}{{ f.duplicate }}{% endif %}</span>
+                            </label>
+                        </td>
+                        {% else %}
+                        <td class="py-3 pr-4 break-words whitespace-pre-line">{% if f.kept.is_empty() %}{{ c.empty_value }}{% else %}{{ f.kept }}{% endif %}</td>
+                        <td class="py-3 break-words whitespace-pre-line">{% if f.duplicate.is_empty() %}{{ c.empty_value }}{% else %}{{ f.duplicate }}{% endif %}</td>
+                        {% endif %}
+                    </tr>
+                    {% endfor %}
+                    <tr>
+                        <th scope="row" class="py-3 pr-2 font-medium">{{ c.titles_label }}</th>
+                        <td id="merge-titles-kept" class="py-3 pr-4">{{ c.kept_titles }}</td>
+                        <td id="merge-titles-duplicate" class="py-3">{{ c.duplicate_titles }}</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            {% if c.remember_kept.is_some() || c.remember_duplicate.is_some() %}
+            <div class="mt-4{% if c.remember_kept.is_none() %} hidden group-has-[#merge-name-duplicate:checked]:block{% endif %}{% if c.remember_duplicate.is_none() %} group-has-[#merge-name-duplicate:checked]:hidden{% endif %}">
+                <label class="flex items-start gap-2 text-stone-800 dark:text-stone-200">
+                    <input type="checkbox" id="merge-remember" name="remember" value="1" checked aria-describedby="merge-remember-help" class="mt-1">
+                    <span class="min-w-0 break-words group-has-[#merge-name-duplicate:checked]:hidden">{% if let Some(text) = c.remember_kept %}{{ text }}{% endif %}</span>
+                    <span class="hidden min-w-0 break-words group-has-[#merge-name-duplicate:checked]:inline">{% if let Some(text) = c.remember_duplicate %}{{ text }}{% endif %}</span>
+                </label>
+                <p id="merge-remember-help" class="ml-6 text-sm text-stone-500 dark:text-stone-400">{{ c.remember_help }}</p>
+            </div>
+            {% endif %}
+
+            <div class="mt-6 flex gap-3">
+                <button type="submit" id="merge-submit"
+                        data-modal-trigger data-modal-focus-fallback="#merge-done-link" aria-haspopup="dialog" aria-expanded="false"
+                        class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700">{{ c.submit_label }}</button>
+                <a href="/contributor/{{ contributor.id }}" class="px-4 py-2 text-sm text-stone-600 dark:text-stone-400">{{ cancel_label }}</a>
+            </div>
+        </form>
+    {% else %}
+        <form method="GET" action="/contributor/{{ contributor.id }}/merge" class="max-w-md">
+            <input type="hidden" id="merge-duplicate-id" name="duplicate" value="" autocomplete="off">
+            <div class="relative">
+                <label for="merge-duplicate" class="block text-sm font-medium text-stone-700 dark:text-stone-300">{{ search_label }}</label>
+                <input type="text" id="merge-duplicate" autocomplete="off" maxlength="255" aria-required="true" autofocus
+                       {% if search_refused %}aria-invalid="true" aria-describedby="merge-duplicate-error"{% endif %}
+                       data-autocomplete-url="/contributor/{{ contributor.id }}/merge/search"
+                       data-autocomplete-listbox="merge-duplicate-listbox"
+                       data-autocomplete-hidden="merge-duplicate-id"
+                       data-autocomplete-required-error="merge-duplicate-error"
+                       class="mt-1 w-full rounded-md border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-700 text-stone-900 dark:text-stone-100 px-3 py-2">
+                <div id="merge-duplicate-listbox" role="listbox" aria-label="{{ search_label }}"
+                     class="hidden absolute z-10 w-full mt-1 bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-600 rounded-md shadow-lg max-h-60 overflow-y-auto **:scroll-mt-0!"></div>
+                <p id="merge-duplicate-error" role="alert" class="{% if !search_refused %}hidden {% endif %}mt-1 text-sm text-red-600 dark:text-red-400">{{ search_choose }}</p>
+            </div>
+            <div class="mt-4 flex gap-3">
+                <button type="submit" id="merge-continue"
+                        class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700">{{ continue_label }}</button>
+                <a href="/contributor/{{ contributor.id }}" class="px-4 py-2 text-sm text-stone-600 dark:text-stone-400">{{ cancel_label }}</a>
+            </div>
+        </form>
+    {% endif %}
+    </div>
+</div>
+{% endblock %}

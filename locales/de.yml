@@ -295,6 +295,8 @@ validation:
   negative_number: "Zahlenfelder dürfen nicht negativ sein."
   invalid_date_format: "Ungültiges Datumsformat. Verwenden Sie JJJJ, JJJJ-MM oder JJJJ-MM-TT."
 contributor:
+  remembered_names: "Namen, die ebenfalls diesem Mitwirkenden zugeordnet werden"
+  forget_name: "„%{name}“ vergessen"
   remove_aria: "%{name} als %{role} entfernen"
   added: "%{name} als %{role} zu %{title} hinzugefügt."
   duplicate: "%{name} ist bereits %{role} dieses Titels."
@@ -359,6 +361,21 @@ title_detail:
   action_edit: Bearbeiten
   action_delete: Löschen
   field_unset: "—"
+merge:
+  action: "Dublette zusammenführen"
+  contributor_search: "Teil des Namens der Dublette eingeben"
+  contributor_choose: "Wählen Sie einen Mitwirkenden aus der Liste."
+  kept: "Bleibt erhalten"
+  absorbed: "Dublette, kommt in den Papierkorb"
+  choose_values: "Wählen Sie für jedes abweichende Feld den Wert, der erhalten bleibt."
+  empty_value: "(leer)"
+  remember_name: "„%{name}“ merken: Nennt eine Quelle diesen Namen, wird „%{kept}“ eingetragen"
+  remember_help: "Deaktivieren, wenn eine andere Person so heißen könnte."
+  modal_title: "„%{name}“ mit „%{kept}“ zusammenführen?"
+  modal_body: "Dies kann nicht rückgängig gemacht werden. Erstellen Sie zuerst eine Sicherung: Verwaltung → Sicherungen."
+  confirm: "Zusammenführen"
+  done: "„%{name}“ wurde mit „%{kept}“ zusammengeführt."
+  changed: "Es wurde nichts zusammengeführt: Einer der beiden Einträge hat sich inzwischen geändert. Laden Sie die Seite neu, prüfen Sie beide und versuchen Sie es erneut."
 contributor_detail:
   titles: Titel
   biography: Biografie

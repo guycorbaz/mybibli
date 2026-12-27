@@ -44,7 +44,7 @@ use sqlx::MySqlConnection;
 use crate::db::DbPool;
 use crate::error::AppError;
 use crate::models::contributor::{ContributorRoleModel, TitleContributorModel};
-use crate::models::proposal::{ProposalItemRow, ProposalKind, ProposalTargetTable};
+use crate::models::proposal::{ItemTrailRow, ProposalItemRow, ProposalKind, ProposalModel, ProposalTargetTable};
 use crate::models::title::{ProposedFieldWrites, TitleModel};
 use crate::services::acceptance::{
     AcceptConflict, AcceptError, AcceptOutcome, StaleCause, in_retried_transaction,
@@ -241,6 +241,20 @@ pub fn paired_contributors(stored: &StoredMetadata, valid: &ProposedFields) -> R
     }
 }
 
+/// Whether a librarian's edit brought this contributor name: it is not among
+/// the names the agent filed (pure).
+fn typed_by_hand(trail: &[ItemTrailRow], name: &str) -> bool {
+    trail
+        .iter()
+        .filter_map(|row| serde_json::from_str::<serde_json::Value>(row.original_values_json.as_deref()?).ok())
+        .filter(|original| original["field"] == "contributors")
+        .any(|original| {
+            original["proposed"].as_array().is_some_and(|list| {
+                list.iter().filter_map(|c| c["name"].as_str()).all(|n| normalize_text(n, false) != name)
+            })
+        })
+}
+
 /// A text value as compared: normal form, empty as absent.
 fn compared(value: Option<&str>, multiline: bool) -> Option<String> {
     value
@@ -429,7 +443,7 @@ async fn accept_in(
         // identity snapshot of the other pending items on this title, so
         // they stay acceptable (12-2's `title_moved`).
         if let Some(new_title) = writes.title {
-            crate::models::proposal::ProposalModel::carry_identity_title(
+            ProposalModel::carry_identity_title(
                 conn,
                 title.id,
                 id,
@@ -450,8 +464,14 @@ async fn accept_in(
     };
     if let (Some(list), Some(valid_list)) = (&stored.contributors, &valid.contributors) {
         // Paired before the decision (`paired_contributors`).
+        let trail = ProposalModel::item_trail(conn, id).await?;
         for (c, v) in list.iter().zip(valid_list) {
-            let contributor = ContributorService::find_or_create_in(conn, &v.name).await?;
+            // Story 23-4 (D14): a name typed by the librarian is taken as is.
+            let contributor = if typed_by_hand(&trail, &v.name) {
+                ContributorService::find_or_create_in(conn, &v.name).await?
+            } else {
+                ContributorService::resolve_source_name_in(conn, &v.name).await?
+            };
             let role = live_roles
                 .iter()
                 .find(|(rid, _)| *rid == c.role_id)
@@ -478,6 +498,26 @@ async fn accept_in(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_the_agent_did_not_file_was_typed_by_hand() {
+        let row = |original: Option<&str>| ItemTrailRow {
+            id: 1,
+            target: None,
+            proposed_values_json: "{}".into(),
+            original_values_json: original.map(Into::into),
+            edited_by_name: None,
+            edited_at: None,
+            removed: false,
+        };
+        let filed = r#"{"line":"field","field":"contributors","proposed":[{"name":"Seron,","role_id":1,"role":"Auteur"}]}"#;
+        let trail = [row(Some(filed))];
+        assert!(!typed_by_hand(&trail, "Seron,"));
+        assert!(typed_by_hand(&trail, "Pierre Seron"));
+        // Never edited, or another line edited: the agent's names.
+        assert!(!typed_by_hand(&[], "Pierre Seron"));
+        assert!(!typed_by_hand(&[row(None), row(Some(r#"{"field":"title","proposed":"T"}"#))], "Pierre Seron"));
+    }
     use crate::models::proposal::ProposalTarget;
 
     fn row(id: u64, title: u64, v: Value) -> ProposalItemRow {

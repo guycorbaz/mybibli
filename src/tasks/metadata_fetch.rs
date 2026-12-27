@@ -551,9 +551,12 @@ async fn add_author_contributor_once(
     author_name: &str,
 ) -> Result<(), AppError> {
     // Story 19-3 (#541, D5): the one find-or-create, race-free against a
-    // parallel fetch of another title by the same new author.
+    // parallel fetch of another title by the same new author. Story 23-4
+    // (#591): a remembered name credits the kept contributor, and the credit
+    // is written in the same transaction (see `add_to_title`).
+    let mut tx = pool.begin().await?;
     let contributor_id =
-        crate::services::contributor::ContributorService::find_or_create(pool, author_name)
+        crate::services::contributor::ContributorService::resolve_source_name_in(&mut tx, author_name)
             .await?
             .id;
 
@@ -562,7 +565,7 @@ async fn add_author_contributor_once(
     let role_id: u64 = match sqlx::query_as::<_, (u64,)>(
         "SELECT id FROM contributor_roles WHERE is_primary AND deleted_at IS NULL LIMIT 1",
     )
-    .fetch_optional(pool)
+    .fetch_optional(&mut *tx)
     .await?
     {
         Some((id,)) => id,
@@ -576,9 +579,9 @@ async fn add_author_contributor_once(
     .bind(title_id)
     .bind(contributor_id)
     .bind(role_id)
-    .execute(pool)
-    .await
-    ?;
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
 
     tracing::debug!(title_id = title_id, author = %author_name, "Added author contributor from metadata");
     Ok(())

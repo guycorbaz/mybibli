@@ -127,7 +127,7 @@ impl ContributorModel {
 
     /// The live contributor `id` (still named `name` when given, column
     /// collation), share-locked by primary key (Rule #22).
-    async fn live_locked_in(
+    pub(crate) async fn live_locked_in(
         conn: &mut MySqlConnection,
         id: u64,
         name: Option<&str>,
@@ -252,19 +252,31 @@ impl ContributorModel {
         name: &str,
         biography: Option<&str>,
     ) -> Result<ContributorUpdate, AppError> {
+        let mut conn = pool.acquire().await?;
+        Self::update_in(&mut conn, id, name, biography).await
+    }
+
+    /// [`Self::update`] on the given connection (story 23-4). Bumps the
+    /// version: a merge page shown before the change is refused.
+    pub async fn update_in(
+        conn: &mut MySqlConnection,
+        id: u64,
+        name: &str,
+        biography: Option<&str>,
+    ) -> Result<ContributorUpdate, AppError> {
         tracing::info!(id = id, name = %name, "Updating contributor");
 
         let result = sqlx::query(
             "UPDATE contributors \
              SET legacy_duplicate_slot = IF(name = ?, legacy_duplicate_slot, 0), \
-                 name = ?, biography = ? \
+                 name = ?, biography = ?, version = version + 1 \
              WHERE id = ? AND deleted_at IS NULL",
         )
         .bind(name)
         .bind(name)
         .bind(biography)
         .bind(id)
-        .execute(pool)
+        .execute(&mut *conn)
         .await;
 
         match result {
@@ -275,12 +287,12 @@ impl ContributorModel {
         }
     }
 
-    pub async fn count_title_associations(pool: &DbPool, id: u64) -> Result<u64, AppError> {
+    pub async fn count_title_associations_in(conn: &mut sqlx::MySqlConnection, id: u64) -> Result<u64, AppError> {
         let row: (i64,) = sqlx::query_as(
             "SELECT COUNT(*) FROM title_contributors WHERE contributor_id = ? AND deleted_at IS NULL",
         )
         .bind(id)
-        .fetch_one(pool)
+        .fetch_one(&mut *conn)
         .await?;
 
         Ok(row.0 as u64)
@@ -325,25 +337,6 @@ impl ContributorModel {
             }
             None => Ok(None),
         }
-    }
-
-    pub async fn soft_delete(pool: &DbPool, id: u64) -> Result<(), AppError> {
-        tracing::info!(id = id, "Soft-deleting contributor");
-
-        let result = sqlx::query(
-            "UPDATE contributors SET deleted_at = NOW() WHERE id = ? AND deleted_at IS NULL",
-        )
-        .bind(id)
-        .execute(pool)
-        .await?;
-
-        if result.rows_affected() == 0 {
-            return Err(AppError::NotFound(
-                rust_i18n::t!("error.not_found", locale = crate::i18n::current_locale()).to_string(),
-            ));
-        }
-
-        Ok(())
     }
 }
 
@@ -455,27 +448,9 @@ impl TitleContributorModel {
             "Adding contributor to title"
         );
 
-        let reactivated = sqlx::query(
-            "UPDATE title_contributors SET deleted_at = NULL, version = version + 1 \
-             WHERE title_id = ? AND contributor_id = ? AND role_id = ? \
-             AND deleted_at IS NOT NULL",
-        )
-        .bind(title_id)
-        .bind(contributor_id)
-        .bind(role_id)
-        .execute(&mut *conn)
-        .await?
-        .rows_affected();
-        if reactivated > 0 {
-            tracing::info!(
-                title_id,
-                contributor_id,
-                role_id,
-                "Removed contributor credit reactivated"
-            );
-            return Ok(());
-        }
-
+        // Story 23-4: the insert goes first. An update of a credit that does
+        // not exist would lock the gap where it belongs, and two adds side by
+        // side would deadlock on their inserts.
         let result = sqlx::query(
             "INSERT INTO title_contributors (title_id, contributor_id, role_id) VALUES (?, ?, ?)",
         )
@@ -491,9 +466,23 @@ impl TitleContributorModel {
                 // Story 22-4: only this credit's key (the acceptance reads
                 // the code as "already present").
                 if duplicate_on(&e, "uq_title_contributor_role") {
-                    Err(AppError::BadRequest(
-                        "DUPLICATE_CONTRIBUTOR_ROLE".to_string(),
-                    ))
+                    // The credit exists: live, or removed and made live again.
+                    let reactivated = sqlx::query(
+                        "UPDATE title_contributors SET deleted_at = NULL, version = version + 1 \
+                         WHERE title_id = ? AND contributor_id = ? AND role_id = ? \
+                         AND deleted_at IS NOT NULL",
+                    )
+                    .bind(title_id)
+                    .bind(contributor_id)
+                    .bind(role_id)
+                    .execute(&mut *conn)
+                    .await?
+                    .rows_affected();
+                    if reactivated == 0 {
+                        return Err(AppError::BadRequest("DUPLICATE_CONTRIBUTOR_ROLE".to_string()));
+                    }
+                    tracing::info!(title_id, contributor_id, role_id, "Removed contributor credit reactivated");
+                    Ok(())
                 } else {
                     Err(AppError::from(e))
                 }
