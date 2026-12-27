@@ -1,6 +1,6 @@
 # Story 23.9: The agent corrects contributors (#589 part 3, closes #589)
 
-Status: in-progress
+Status: done
 
 ## Story
 
@@ -30,6 +30,10 @@ Order: proposal → title → contributors (shared, by id) → credits (by id).
 | I4 | Another title's credit of the same person is locked | No wait | `a_correction_does_not_lock_the_credits_of_another_title` |
 | I5 | The new role is already held, or two credits swap roles | One credit per role, no error | `a_role_already_held_merges_the_credits` |
 | I6 | A download runs after the acceptance, before or after the purge | The removed credit does not come back | `credits_are_corrected_and_stay_so` |
+
+### Local gates — 2026-12-27
+
+Clippy 0. Rust: 2199 unit and 1241 integration tests passed. Browser suite: 578 passed, 2 skipped.
 
 ## Senior Developer Review (AI)
 
