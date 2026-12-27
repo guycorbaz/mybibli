@@ -308,7 +308,8 @@ pub fn build_router_with_mcp(state: AppState, mcp_config: crate::mcp::McpConfig)
             axum::routing::get(contributors::delete_modal),
         )
         // Story 23-5 (#591): compare two titles, administrators only.
-        .route("/title/{id}/merge", axum::routing::get(title_merge::merge_page))
+        .route("/title/{id}/merge", axum::routing::get(title_merge::merge_page).post(title_merge::merge_submit))
+        .route("/title/{id}/merge/modal", axum::routing::get(title_merge::merge_modal))
         .route("/title/{id}/merge/search", axum::routing::get(title_merge::merge_search))
         // Story 23-4 (#591): merge a duplicate, administrators only.
         .route(

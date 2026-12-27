@@ -24,6 +24,7 @@ pub mod series;
 pub mod proposal;
 pub mod session;
 pub mod title;
+pub mod title_merge;
 pub mod title_search;
 pub mod title_search_terms;
 pub mod title_tome;

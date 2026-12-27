@@ -373,6 +373,7 @@ merge:
   changed: "Non è stato unito nulla: una delle due schede è cambiata nel frattempo. Ricarica la pagina, controllale, poi riprova."
   title_search: "Titolo, ISBN o #numero del duplicato"
   title_choose: "Scegli un titolo dall’elenco."
+  cover_failed: "I titoli sono stati uniti, ma la copertina del duplicato non è stata copiata. Aggiungila dalla pagina del titolo."
   contributors_both: "Conserva entrambi gli elenchi"
   will_move: "Spostato al titolo conservato"
   refused_code: "Questi titoli non possono essere uniti: %{code} è diverso, quindi sono edizioni diverse."

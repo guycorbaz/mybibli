@@ -22,7 +22,7 @@ use crate::models::title::TitleModel;
 // diagnostic. The manual-upload route is the safety net: a librarian can
 // pick a JPG/PNG/WebP from disk and attach it to the title. The image goes
 // through the EXACT same decode/resize/JPEG-encode pipeline as
-// provider-downloaded covers (`CoverService::process_and_save_bytes`), so
+// provider-downloaded covers (`services::cover::encode_cover`), so
 // the on-disk artifact (`/covers/{title_id}.jpg`) is byte-compatible with
 // the rest of the catalog and re-uploads atomically replace the prior file.
 //
@@ -152,15 +152,8 @@ pub async fn upload_cover(
         )
     })?;
 
-    // Process via the shared CoverService pipeline (magic-byte detection +
-    // resize + JPEG re-encode + atomic write to `{id}.jpg`).
-    let cover_url = crate::services::cover::CoverService::process_and_save_bytes(
-        &bytes,
-        id,
-        &state.covers_dir,
-    )
-    .await
-    .map_err(|e| match e {
+    // The pipeline of every cover: magic-byte detection, resize, JPEG.
+    let encoded = crate::services::cover::encode_cover(&bytes).map_err(|e| match e {
         crate::services::cover::CoverError::InvalidImage(msg) => {
             tracing::info!(title_id = id, reason = %msg, "Cover upload refused");
             AppError::BadRequest(
@@ -174,26 +167,24 @@ pub async fn upload_cover(
         crate::services::cover::CoverError::Io(msg) => AppError::Internal(msg),
         crate::services::cover::CoverError::Network(msg) => AppError::Internal(msg),
     })?;
+
+    // Story 23-6: the marks are read again, and the file written, under the
+    // title's lock: a change made meanwhile (a merge, an edit, a download)
+    // keeps its marks, and never leaves its image under this address.
+    let mut tx = pool.begin().await?;
+    // The cover is marked as set by hand: no later fetch overwrites it.
+    let edited_json = TitleModel::find_by_id_in(&mut tx, id, true)
+        .await?
+        .ok_or_else(|| AppError::NotFound(rust_i18n::t!("error.not_found", locale = loc).to_string()))?
+        .manually_edited_with(&["cover_image_url"]);
+    let path = crate::services::cover_staging::write_cover(&state.covers_dir, id, &encoded.jpeg)
+        .await
+        .map_err(|e| AppError::Internal(format!("cover write: {e}")))?;
     // Story 12-2 (review): cache-busted like an accepted cover, so every
     // cover write changes the stored URL (a pending cover proposal
     // compares it) and browsers drop the previous image.
-    let cover_url = crate::services::cover_acceptance::cache_busted(
-        &cover_url,
-        chrono::Utc::now().timestamp(),
-    );
-
-    // Persist the new URL + mark cover as manually-edited so future
-    // re-fetches don't overwrite it (idempotent — adding "cover_image_url"
-    // to the set when already present is a no-op).
-    let mut edited: std::collections::HashSet<String> = title
-        .parsed_manually_edited_fields()
-        .into_iter()
-        .collect();
-    edited.insert("cover_image_url".to_string());
-    let mut v: Vec<String> = edited.into_iter().collect();
-    v.sort();
-    let edited_json = serde_json::to_string(&v).unwrap_or_default();
-
+    let cover_url =
+        crate::services::cover_acceptance::cache_busted(&path, chrono::Utc::now().timestamp());
     sqlx::query(
         "UPDATE titles SET cover_image_url = ?, manually_edited_fields = ?, \
          version = version + 1, updated_at = NOW() \
@@ -202,8 +193,9 @@ pub async fn upload_cover(
     .bind(&cover_url)
     .bind(&edited_json)
     .bind(id)
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
 
     if let Err(e) = crate::models::admin_audit::AdminAuditModel::create(
         pool,

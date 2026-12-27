@@ -380,6 +380,7 @@ merge:
   changed: "Rien n’a été fusionné : l’une des deux fiches a changé entre-temps. Rechargez la page, vérifiez-les, puis réessayez."
   title_search: "Titre, ISBN ou #numéro du doublon"
   title_choose: "Choisissez un titre dans la liste."
+  cover_failed: "Les titres ont été fusionnés, mais la couverture du doublon n’a pas pu être copiée. Ajoutez-la depuis la page du titre."
   contributors_both: "Garder les deux listes"
   will_move: "Déplacé vers le titre conservé"
   refused_code: "Ces titres ne peuvent pas être fusionnés : leurs %{code} diffèrent, ce sont donc des éditions différentes."

@@ -212,23 +212,28 @@ impl MergeForm {
             Side::Duplicate => "duplicate",
         };
         let r = self.request(0);
-        // `modal.js` keeps the dialog open until the answer: a running merge
-        // cannot be cancelled.
-        let mut html = String::from(r#"<span data-modal-lock-while-busy hidden></span>"#);
-        for (name, value) in [
+        let mut html = hidden_inputs(&[
             ("duplicate", r.duplicate_id.to_string()),
             ("kept_version", r.kept_version.to_string()),
             ("duplicate_version", r.duplicate_version.to_string()),
             ("name", side(r.name).to_string()),
             ("biography", side(r.biography).to_string()),
-        ] {
-            html.push_str(&format!(r#"<input type="hidden" name="{name}" value="{value}">"#));
-        }
+        ]);
         if r.remember {
             html.push_str(r#"<input type="hidden" name="remember" value="1">"#);
         }
         html
     }
+}
+
+/// The choices a confirmation posts again. `modal.js` keeps the dialog open
+/// until the answer: a running merge cannot be cancelled.
+pub(crate) fn hidden_inputs(fields: &[(&str, String)]) -> String {
+    let mut html = String::from(r#"<span data-modal-lock-while-busy hidden></span>"#);
+    for (name, value) in fields {
+        html.push_str(&format!(r#"<input type="hidden" name="{name}" value="{}">"#, html_escape(value)));
+    }
+    html
 }
 
 #[derive(Template)]
@@ -243,7 +248,7 @@ pub struct MergeModalTemplate {
     pub inner_form_html: String,
 }
 
-fn changed(loc: &str) -> AppError {
+pub(crate) fn changed(loc: &str) -> AppError {
     AppError::Conflict(t("merge.changed", loc))
 }
 
@@ -285,10 +290,10 @@ pub async fn merge_modal(
 }
 
 /// The panel after a merge: the message and the way to the kept record.
-fn done_panel(href: &str, kept_name: &str, message: &str) -> String {
+pub(crate) fn done_panel(variant: &str, href: &str, kept_name: &str, message: &str) -> String {
     format!(
         r#"{}<p class="mt-4"><a id="merge-done-link" href="{}" class="text-indigo-600 dark:text-indigo-400 hover:underline">{}</a></p>"#,
-        crate::utils::feedback_html("success", message, ""),
+        crate::utils::feedback_html(variant, message, ""),
         html_escape(href),
         html_escape(kept_name),
     )
@@ -313,7 +318,7 @@ pub async fn merge_submit(
             let message =
                 rust_i18n::t!("merge.done", locale = loc, name = m.gone_name, kept = m.kept_name).to_string();
             Ok(HtmxResponse {
-                main: done_panel(&format!("/contributor/{id}"), &m.kept_name, &message),
+                main: done_panel("success", &format!("/contributor/{id}"), &m.kept_name, &message),
                 oob: vec![],
             }
             .into_response_with_hx_trigger_after_swap("modal-close"))
@@ -400,7 +405,7 @@ mod tests {
 
     #[test]
     fn the_result_escapes_the_names() {
-        let html = done_panel("/contributor/1", "Pierre <Seron>", "“a<b” was merged");
+        let html = done_panel("success", "/contributor/1", "Pierre <Seron>", "“a<b” was merged");
         assert!(html.contains("Pierre &lt;Seron&gt;") && html.contains("a&lt;b"));
         assert!(html.contains(r#"id="merge-done-link" href="/contributor/1""#));
     }

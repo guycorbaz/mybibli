@@ -1,7 +1,8 @@
 /**
- * Story 23-5 (#591) — an administrator compares two records of the same book
- * before a merge: finds the duplicate, sees both side by side with the choices
- * and what will move; a pair with two ISBNs is refused with its reason.
+ * Stories 23-5, 23-6 (#591) — an administrator merges two records of the same
+ * book: finds the duplicate, sees both side by side with the choices and what
+ * will move, confirms. A pair with two ISBNs, and a record changed meanwhile,
+ * are refused with their reason.
  *
  * Spec ID "TM". Asserts only on its own titles (Rule #23).
  */
@@ -11,6 +12,7 @@ import { loginAs } from "../../helpers/auth";
 import { expectHtmxProcessed } from "../../helpers/htmx";
 import { specIsbn } from "../../helpers/isbn";
 import { scanTitleAndVolume } from "../../helpers/loans";
+import { confirmModal } from "../../helpers/modal";
 import { specVcode } from "../../helpers/vcode";
 
 /** Scan a title with one volume; its number. */
@@ -18,7 +20,23 @@ async function newTitle(page: Page, isbn: string, vcode: string): Promise<string
   await scanTitleAndVolume(page, isbn, vcode);
   await page.goto(`/scan?code=${isbn}`);
   await page.waitForURL(/\/title\/\d+/);
-  return page.url().match(/\/title\/(\d+)/)![1]!;
+  const id = page.url().match(/\/title\/(\d+)/)![1]!;
+  // Its metadata arrived: a fetch ending later would change the record.
+  await expect(async () => {
+    await page.goto(`/title/${id}`);
+    await expect(page.locator("#title-metadata h1")).toContainText("Test Title", { timeout: 500 });
+  }).toPass({ timeout: 15000 });
+  return id;
+}
+
+/** Empty a title's ISBN by hand. */
+async function clearIsbn(page: Page, id: string): Promise<void> {
+  await page.goto(`/title/${id}`);
+  await page.locator(`button[hx-get="/title/${id}/edit"]`).click();
+  await expectHtmxProcessed(page.locator("#edit-title-submit"));
+  await page.locator("#edit-isbn").fill("");
+  await page.locator("#edit-title-submit").click();
+  await expect(page.locator("#edit-title-submit")).toHaveCount(0);
 }
 
 async function openMergePage(page: Page, kept: string, duplicate: string): Promise<void> {
@@ -30,7 +48,7 @@ async function openMergePage(page: Page, kept: string, duplicate: string): Promi
   await expect(page.locator("#merge-form")).toBeVisible();
 }
 
-test("an administrator compares two titles before a merge", async ({ page }) => {
+test("an administrator compares two titles, then merges them", async ({ page }) => {
   await loginAs(page, "admin");
   const vcode = specVcode("TM", 1);
   const kept = await newTitle(page, specIsbn("TM", 1), specVcode("TM", 0));
@@ -41,17 +59,8 @@ test("an administrator compares two titles before a merge", async ({ page }) => 
   await expect(page.locator("#merge-refused")).toContainText(/different editions|éditions différentes/);
   await expect(page.locator("#merge-form input[type=radio]")).toHaveCount(0);
 
-  // Without its ISBN, the second record is a duplicate. Its metadata first: a
-  // fetch ending while the form is open would refuse the save.
-  await expect(async () => {
-    await page.goto(`/title/${duplicate}`);
-    await expect(page.locator("#title-metadata h1")).toContainText("Test Title", { timeout: 500 });
-  }).toPass({ timeout: 15000 });
-  await page.locator(`button[hx-get="/title/${duplicate}/edit"]`).click();
-  await expectHtmxProcessed(page.locator("#edit-title-submit"));
-  await page.locator("#edit-isbn").fill("");
-  await page.locator("#edit-title-submit").click();
-  await expect(page.locator("#edit-title-submit")).toHaveCount(0);
+  // Without its ISBN, the second record is a duplicate.
+  await clearIsbn(page, duplicate);
 
   // Nothing chosen: refused next to the field.
   await page.goto(`/title/${kept}/merge`);
@@ -69,10 +78,40 @@ test("an administrator compares two titles before a merge", async ({ page }) => 
   await isbnKept.focus();
   await page.keyboard.press("ArrowRight");
   await expect(page.locator("#merge-isbn-duplicate")).toBeChecked();
+  await page.keyboard.press("ArrowLeft");
+  await expect(isbnKept).toBeChecked();
 
-  // Nothing was written: the volume is still on the duplicate.
-  await page.goto(`/title/${duplicate}`);
+  // Confirmed: the volume joins the kept title, which keeps its ISBN.
+  await expectHtmxProcessed(page.locator("#merge-form"));
+  await page.locator("#merge-submit").click();
+  await confirmModal(page);
+  await expect(page.locator("#merge-panel")).toContainText(/was merged|a été fusionné|merged into|fusionné/);
+  await expect(page.locator("#merge-done-link")).toBeFocused();
+  await page.locator("#merge-done-link").click();
+  await page.waitForURL(new RegExp(`/title/${kept}$`));
   await expect(page.locator("#title-volumes-list")).toContainText(vcode);
+  await expect(page.locator("#title-volumes-list")).toContainText(specVcode("TM", 0));
+  await expect(page.locator("#title-metadata")).toContainText(specIsbn("TM", 1));
+  expect((await page.request.get(`/title/${duplicate}`)).status()).toBe(404);
+});
+
+test("a title changed since the page was shown refuses the merge", async ({ page, context }) => {
+  await loginAs(page, "admin");
+  const kept = await newTitle(page, specIsbn("TM", 4), specVcode("TM", 3));
+  const duplicate = await newTitle(page, specIsbn("TM", 5), specVcode("TM", 4));
+  await clearIsbn(page, duplicate);
+  await openMergePage(page, kept, duplicate);
+
+  // Meanwhile, in another tab, the kept title is saved again.
+  const other = await context.newPage();
+  await clearIsbn(other, kept);
+  await other.close();
+
+  await expectHtmxProcessed(page.locator("#merge-form"));
+  await page.locator("#merge-submit").click();
+  await confirmModal(page);
+  await expect(page.locator("#modal-slot [data-modal-error]")).toContainText(/changed|changé|modifi/);
+  expect((await page.request.get(`/title/${duplicate}`)).status()).toBe(200);
 });
 
 test("a librarian has no merge", async ({ page }) => {

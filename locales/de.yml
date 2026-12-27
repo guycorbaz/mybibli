@@ -378,6 +378,7 @@ merge:
   changed: "Es wurde nichts zusammengeführt: Einer der beiden Einträge hat sich inzwischen geändert. Laden Sie die Seite neu, prüfen Sie beide und versuchen Sie es erneut."
   title_search: "Titel, ISBN oder #Nummer der Dublette"
   title_choose: "Wählen Sie einen Titel aus der Liste."
+  cover_failed: "Die Titel wurden zusammengeführt, aber das Cover der Dublette konnte nicht kopiert werden. Fügen Sie es auf der Seite des Titels hinzu."
   contributors_both: "Beide Listen behalten"
   will_move: "Wird zum behaltenen Titel verschoben"
   refused_code: "Diese Titel können nicht zusammengeführt werden: %{code} ist verschieden, es sind also verschiedene Ausgaben."

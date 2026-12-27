@@ -168,23 +168,47 @@ async fn copy_across(from: &Path, covers_dir: &Path, to: &Path) -> Result<(), St
         Err(e) if e.kind() == ErrorKind::NotFound => return Err(StagingError::Missing),
         Err(e) => return Err(StagingError::Io(e)),
     };
-    let tmp = covers_dir.join(format!("{TMP_PREFIX}{}", new_staged_name()));
-    let write = async {
-        let mut file = tokio::fs::File::create(&tmp).await?;
-        tokio::io::AsyncWriteExt::write_all(&mut file, &bytes).await?;
-        file.sync_all().await?;
-        tokio::fs::rename(&tmp, to).await
-    };
-    if let Err(e) = write.await {
-        let _ = tokio::fs::remove_file(&tmp).await;
-        return Err(StagingError::Io(e));
-    }
+    write_aside(&bytes, covers_dir, to).await?;
     // The cover is in place: a staged copy left behind is the purge's
     // business, not a failed promotion.
     if let Err(e) = tokio::fs::remove_file(from).await
         && e.kind() != ErrorKind::NotFound
     {
         tracing::warn!(file = %from.display(), error = %e, "Promoted cover left in staging");
+    }
+    Ok(())
+}
+
+/// Story 23-6 (#591) — copy the cover of title `from` onto title `to`; the
+/// original stays. Returns the public path.
+pub async fn copy_cover(covers_dir: &Path, from: u64, to: u64) -> Result<String, StagingError> {
+    let bytes = match tokio::fs::read(covers_dir.join(format!("{from}.jpg"))).await {
+        Ok(b) => b,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Err(StagingError::Missing),
+        Err(e) => return Err(StagingError::Io(e)),
+    };
+    write_cover(covers_dir, to, &bytes).await
+}
+
+/// Write a cover already encoded as the one of title `id`; its public path.
+pub async fn write_cover(covers_dir: &Path, id: u64, jpeg: &[u8]) -> Result<String, StagingError> {
+    write_aside(jpeg, covers_dir, &covers_dir.join(format!("{id}.jpg"))).await?;
+    Ok(format!("/covers/{id}.jpg"))
+}
+
+/// Written aside, synced, then renamed: a failed write leaves the cover in
+/// place as it was.
+async fn write_aside(bytes: &[u8], covers_dir: &Path, to: &Path) -> Result<(), StagingError> {
+    let tmp = covers_dir.join(format!("{TMP_PREFIX}{}", new_staged_name()));
+    let write = async {
+        let mut file = tokio::fs::File::create(&tmp).await?;
+        tokio::io::AsyncWriteExt::write_all(&mut file, bytes).await?;
+        file.sync_all().await?;
+        tokio::fs::rename(&tmp, to).await
+    };
+    if let Err(e) = write.await {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        return Err(StagingError::Io(e));
     }
     Ok(())
 }

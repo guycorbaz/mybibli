@@ -463,13 +463,23 @@ impl TitleModel {
     /// title is gone (soft-deleted since the decision). No `version`
     /// bump: the decision already bumped it.
     pub async fn set_cover_url(pool: &DbPool, id: u64, cover_url: &str) -> Result<bool, AppError> {
+        let mut conn = pool.acquire().await?;
+        Self::set_cover_url_in(&mut conn, id, cover_url).await
+    }
+
+    /// [`Self::set_cover_url`] on the given connection.
+    pub async fn set_cover_url_in(
+        conn: &mut sqlx::MySqlConnection,
+        id: u64,
+        cover_url: &str,
+    ) -> Result<bool, AppError> {
         let done = sqlx::query(
             "UPDATE titles SET cover_image_url = ?, updated_at = NOW() \
              WHERE id = ? AND deleted_at IS NULL",
         )
         .bind(cover_url)
         .bind(id)
-        .execute(pool)
+        .execute(&mut *conn)
         .await?;
         Ok(done.rows_affected() == 1)
     }
