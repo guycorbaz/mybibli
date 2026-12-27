@@ -182,6 +182,51 @@ Every mybibli release publishes a GitHub Release page with:
 Read the notes before upgrading. Breaking changes are tagged with a
 prominent \emph{Breaking} label.
 
+\section{What's new in 1.32.0}\label{sec:whats-new-1.32.0}
+
+Version 1.32.0 closes epic 23, ``a tidy catalogue, in your language'',
+and applies the fixes of a full security review. Two automatic
+migrations, no new environment variable; \texttt{APP\_LANGUAGE} is no
+longer read.
+
+\begin{itemize}
+  \item \textbf{Security: check your compose file.} The compose file
+        published until now opened the database on port 3306 of the host,
+        with known default passwords. An upgrade does not change the file
+        you already have: if its \texttt{db:} service has a
+        \texttt{ports:} block, or if you never set your own database
+        passwords, follow section~\ref{sec:upgrade-db-port}.
+  \item \textbf{Security: passwords, covers, start-up.} A new password ends
+        the user's open sessions; an administrator who changes their own
+        keeps the one in use. Covers are downloaded from public addresses only, and no longer through an HTTP proxy.
+        mybibli does not start if its built-in test accounts cannot be
+        removed. No provider key, session token or password hash is
+        written to the log. Log files written by earlier versions may
+        contain a provider key: do not share them, delete the old ones, and
+        renew your Google Books, OMDb and TMDb keys if someone else could
+        read them.
+  \item \textbf{Merging duplicates.} An administrator merges two titles or
+        two contributors, side by side, and chooses each value to keep. A
+        merge is final: make a backup first
+        (section~\ref{sec:merge-duplicates}).
+  \item \textbf{The assistant corrects more.} It may also propose the media
+        type, genre, language, ISBN and page count, a wrong field
+        to empty, a contributor to remove or whose role changes, and a
+        merge. You still decide on each proposal (chapter~\ref{ch:agents}).
+  \item \textbf{Starting data in your language.} On a new install, the
+        genres, conditions, roles and location types are named in the
+        language chosen in the wizard. An existing library does not change.
+  \item \textbf{Messages in your language, and none missing.} Every
+        refusal and error is shown in the reader's language; the
+        series, contributor and borrower search fields say when your session
+        has expired, and a lost connection is named
+        as such.
+  \item \textbf{Author names from the BnF.} A whole sentence is no longer
+        stored as an author. Those already stored stay: merge them into the
+        right contributor; if it does not exist yet, add it to the title
+        first.
+\end{itemize}
+
 \section{What's new in 1.31.2}\label{sec:whats-new-1.31.2}
 
 Version 1.31.2 fixes a security weakness of the setup wizard and several
