@@ -1,6 +1,6 @@
 # Story 23.11: The agent proposes merges (#591 part 5, closes #591)
 
-Status: in-progress
+Status: done
 
 ## Story
 
@@ -33,6 +33,10 @@ Order: proposal → its items → the merge's own locks (series → titles → c
 | I7 | Another proposal on the duplicate is accepted at the same moment | Both end; the second one is outdated | `a_merge_and_another_acceptance_on_the_title_both_end` |
 | I8 | A proposal on other records is locked | No wait | `a_merge_does_not_lock_proposals_of_another_pair` |
 | I9 | The page is opened while a decision on the same record updates the items | The page tries again after the deadlock, and shows it outdated | `a_page_opened_during_a_decision_on_the_record_shows_it_outdated` |
+
+### Local gates — 2026-12-27
+
+Clippy 0. Rust: 2205 unit and 1254 integration tests passed. Browser suite: 580 passed, 2 skipped.
 
 ## Senior Developer Review (AI)
 
