@@ -1,6 +1,6 @@
 # Story 23.7: The agent proposes more fields (#589 part 1)
 
-Status: in-progress
+Status: done
 
 ## Story
 
@@ -37,6 +37,10 @@ Acceptance criteria: `epics.md`, story 23.7. Decision: D15 of epic 23.
 | `proposals.edit_error_unknown_genre` | choose a genre from the list | choisissez un genre dans la liste | wählen Sie ein Genre aus der Liste | scegli un genere dall’elenco |
 | `proposals.edit_error_language` | a two-letter language code (e.g. fr) | un code de langue à deux lettres (p. ex. fr) | ein Sprachcode aus zwei Buchstaben (z. B. fr) | un codice lingua di due lettere (ad es. fr) |
 | `proposals.edit_error_page_count` | a whole number between 1 and %{max} | un nombre entier entre 1 et %{max} | eine ganze Zahl zwischen 1 und %{max} | un numero intero tra 1 e %{max} |
+
+### Local gates — 2026-12-27
+
+Clippy 0. Rust: 2176 unit and 1222 integration tests passed. Browser suite: 568 passed, 2 skipped.
 
 ## Senior Developer Review (AI)
 
