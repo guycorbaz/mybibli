@@ -1,6 +1,6 @@
 # Story 23.6: Merge two titles — the merge
 
-Status: in-progress
+Status: done
 
 ## Story
 
@@ -54,6 +54,10 @@ A chosen value is read from the locked rows. The form carries only field names a
 ## Trial on realistic data — 2026-12-26
 
 No copy of the production library is available here, so a library was generated: 1 200 titles in pairs (accents, quotes, Japanese, emoji, HTML and SQL characters, empty values), 1 823 volumes (some in the Trash), 442 loans, 300 contributors, 60 series, 20 labels. 300 pairs merged with choices drawn at random, contributors included. After each merge: every field is the side chosen, labels and series are the union of both, contributors as chosen. At the end: every volume and loan identical but for its title, no volume on a title in the Trash, the 600 other titles untouched. No error; at most 31 ms a merge. The trial's code is not kept.
+
+### Local gates — 2026-12-27
+
+Clippy 0. Rust: 2174 unit and 1215 integration tests passed. Browser suite: 567 passed, 2 skipped.
 
 ## Senior Developer Review (AI)
 
