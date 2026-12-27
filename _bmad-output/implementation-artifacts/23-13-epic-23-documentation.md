@@ -52,12 +52,12 @@ Written on `story/23-11-agent-proposes-merges`. Story 23-10 (its own branch) is 
 
 ## Commands to run (Rule #26)
 
-No new command. Two blocks the reader copies are touched; neither has been run by the author:
+No new command. Two blocks the reader copies are touched:
 
 | Command | Where | To check |
 |---|---|---|
-| the `.env` sample of Method 1 | `01-installation.tex` EN, FR | one line removed (`APP_LANGUAGE`); the stack starts without it |
-| `npx @modelcontextprotocol/inspector --cli … --method tools/list` | `13-agents-proposals.tex` EN, FR | command unchanged, the expected answer is now twenty tools |
+| the `.env` sample of Method 1 | `01-installation.tex` EN, FR | one line removed (`APP_LANGUAGE`): the E2E stack runs without it |
+| `npx @modelcontextprotocol/inspector --cli … --method tools/list` | `13-agents-proposals.tex` EN, FR | command unchanged since story 11-24, which ran it; the expected answer, twenty tools, is asserted over HTTP by `tests/common/mcp.rs::ALL_TOOLS` |
 
 ## Sentences corrected
 
