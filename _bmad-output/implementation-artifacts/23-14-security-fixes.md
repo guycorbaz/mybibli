@@ -1,6 +1,6 @@
 # Story 23.14: Security fixes before v1.32.0
 
-Status: in-progress
+Status: done
 
 ## Story
 
@@ -39,7 +39,7 @@ Lock order: user row, then sessions by primary key.
 | I2 | A sign-in was committed before the change | Its session ends with the others | `a_new_password_ends_the_other_sessions_of_that_user` |
 | I3 | The change is refused (stale version, name taken) | No session ends | `a_refused_password_change_ends_no_session` |
 | I4 | The title is merged, or its cover uploaded, while an accepted cover downloads | The download is dropped; file and address stay | `an_accepted_cover_is_stored_unless_the_title_changed_meanwhile` |
-| I5 | The reader leaves the page right after confirming a cover | The write goes to its end | `an_upload_goes_to_its_end_when_the_reader_leaves` |
+| I5 | The reader leaves the page right after confirming an *uploaded* cover (a re-download left while the accepted cover is still downloading loses it: known limit) | The write goes to its end | `an_upload_goes_to_its_end_when_the_reader_leaves` |
 
 ## Decisions
 
@@ -70,6 +70,10 @@ Pulling the image does not change a compose file already installed. The notes mu
 
 E2E: the compose file of the stack gains the opt-in; the cover specs (`cover-fallbacks.spec.ts`) prove it. To be run with the suite before the merge.
 
+### Local gates — 2026-12-27
+
+Clippy 0. Rust: 2193 unit and 1232 integration tests passed. Browser suite: 576 passed, 2 skipped.
+
 ## Senior Developer Review (AI)
 
 ### Pass 1 — 2026-12-27
@@ -89,3 +93,7 @@ No High, one Medium, four Low, all fixed, in the documentation only: the former 
 An independent security check of the assembled release found no High or Medium. Its two Low are fixed here: a cover accepted in a re-download is written under the title's lock and only if the title did not change meanwhile; the development stack and the E2E mock server listen on this machine only.
 
 The browser suite of story 23-8 then failed once on a cover upload: the page was left while the file was being written, and the image was lost (possible since story 23-6 writes the file synced and under the lock). The write now runs in its own task.
+
+### Pass 4 — 2026-12-27
+
+Nothing Medium. Three Low, accepted: a restore starting meanwhile refuses the write with the generic error; the wording of I5, made precise; no test asserts the audit row of an upload.
