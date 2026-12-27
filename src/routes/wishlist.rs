@@ -17,7 +17,7 @@
 //!
 //! v1 cover-handling decision: a wishlist row stores the REMOTE URL the
 //! provider chain resolved (CSP `img-src` allowlists the common image
-//! hosts). Local download via `CoverService::download_and_resize` is a
+//! hosts). Local download via `CoverService::download_bytes` is a
 //! deliberate follow-up — keeps the synchronous insert latency low and
 //! the cover-storage layout simple. The AC's "Cover download reuses
 //! CoverService" intent is partially honoured via

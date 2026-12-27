@@ -72,7 +72,10 @@ ALTER USER 'root'@'localhost' IDENTIFIED BY '<NOUVEAU_ROOT>';
 exit
 \end{lstlisting}
   \item Écrivez les nouvelles valeurs dans \texttt{.env}, à la place
-        des anciennes.
+        des anciennes. Si votre \texttt{docker-compose.yml} contient
+        lui-même les mots de passe, comme l'ancien fichier de Docker Hub,
+        changez-les aussi à cet endroit, y compris dans
+        \texttt{DATABASE\_URL}.
   \item Dans \texttt{docker-compose.yml}, supprimez le bloc
         \texttt{ports:} du service \texttt{db:}, s'il y en a un (pas celui
         de \texttt{mybibli:}).

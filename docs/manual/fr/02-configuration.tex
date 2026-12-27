@@ -24,7 +24,7 @@ configuration séparé. Le panneau a huit onglets, dont :
         production} (section~\ref{sec:health-watch}).
   \item \textbf{Users} — créer/désactiver des utilisateurs, changer
         de rôle.
-  \item \textbf{Reference data} — les tables taxonomiques, et le
+  \item \textbf{Données de référence} — les tables taxonomiques, et le
         vocabulaire des étiquettes de gestion
         (section~\ref{sec:management-labels}).
   \item \textbf{Trash} — voir, restaurer et supprimer définitivement
@@ -180,7 +180,7 @@ même (section~\ref{sec:series-total}).
 Chaque nœud de localisation porte un \textbf{type de
 nœud}\index{type de nœud} — « pièce », « étagère », « rangée »,
 « boîte », ce que vous voulez. Les types sont gérés depuis
-\texttt{/admin > Reference data > Location node types}. Ce sont de
+\texttt{/admin > Données de référence > Types d'emplacement}. Ce sont de
 purs libellés ; mybibli n'impose pas qu'une « étagère » soit sous
 une « pièce ».
 
@@ -346,7 +346,7 @@ formulaire se comporte à l'identique.
 
 Quatre tables taxonomiques pilotent les menus déroulants que vous
 voyez pendant le catalogage. Elles vivent sous \texttt{/admin >
-Reference data} :
+Données de référence} :
 
 \begin{description}
   \item[Genres]\index{genres} Les genres assignés aux titres.
@@ -584,15 +584,16 @@ actif et la date de dernière activité. Les actions disponibles :
 \begin{itemize}
   \item \textbf{Créer un utilisateur} (haut de page) — nom, mot de
         passe, rôle.
-  \item \textbf{Éditer} — changer le rôle, renommer ou définir un nouveau
+  \item \textbf{Modifier} — changer le rôle, renommer ou définir un nouveau
         mot de passe (vide : inchangé). Un nouveau mot de passe ferme les
         sessions ouvertes de l'utilisateur ; si vous changez le vôtre,
         seule celle que vous utilisez reste ouverte.
   \item \textbf{Désactiver} — soft-delete l'utilisateur. Ses
         sessions sont effacées immédiatement ; il ne peut plus se
         reconnecter.
-  \item \textbf{Réactiver} — défait une désactivation (depuis
-        l'onglet \texttt{Trash}).
+  \item \textbf{Réactiver} — annule une désactivation : filtrez la
+        liste sur les utilisateurs désactivés, puis cliquez sur le bouton
+        de la ligne de l'utilisateur.
 \end{itemize}
 
 Deux garde-fous s'appliquent :

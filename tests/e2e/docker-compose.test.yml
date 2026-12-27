@@ -91,4 +91,4 @@ services:
       - ./mock-metadata-server:/app
     command: python server.py
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"

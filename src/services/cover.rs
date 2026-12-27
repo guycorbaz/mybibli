@@ -455,18 +455,6 @@ pub fn encode_cover(bytes: &[u8]) -> Result<EncodedCover, CoverError> {
 pub struct CoverService;
 
 impl CoverService {
-    /// Download a cover image from a URL, resize to max 400px width, and save as JPEG 80%.
-    /// Returns the local path (e.g., `/covers/42.jpg`) on success.
-    pub async fn download_and_resize(
-        client: &CoverClient,
-        cover_url: &str,
-        title_id: u64,
-        covers_dir: &Path,
-    ) -> Result<String, CoverError> {
-        let bytes = Self::download_bytes(client, cover_url).await?;
-        Self::process_and_save_bytes(&bytes, title_id, covers_dir).await
-    }
-
     /// The raw image bytes at `cover_url` (bounded by `MAX_COVER_SIZE`),
     /// not yet decoded nor written. Story 11-18: the background fetch
     /// downloads first and writes `covers/{id}.jpg` only after checking,

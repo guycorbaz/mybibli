@@ -38,12 +38,13 @@ Lock order: user row, then sessions by primary key.
 | I1 | A sign-in checked the old password before the change is committed | It waits for the change, then is refused; no session | `a_sign_in_with_the_old_password_does_not_outlive_the_change` |
 | I2 | A sign-in was committed before the change | Its session ends with the others | `a_new_password_ends_the_other_sessions_of_that_user` |
 | I3 | The change is refused (stale version, name taken) | No session ends | `a_refused_password_change_ends_no_session` |
+| I4 | The title is merged, or its cover uploaded, while an accepted cover downloads | The download is dropped; file and address stay | `an_accepted_cover_is_stored_unless_the_title_changed_meanwhile` |
 
 ## Decisions
 
 Taken under the project lead's mandate of 2026-12-27, to be reported.
 
-1. **Compose refusal.** Without a password, `docker compose` stops and says: "set it in .env; if this install never had one, see chapter 1 of the manual".
+1. **Compose refusal.** Without a password, `docker compose` stops and says: "set it in .env; if this install never had one, see chapter 8 of the manual".
 2. **The acting administrator's session is kept** when they change their own password; their other sessions end.
 3. **No proxy for covers.** `HTTP_PROXY` / `HTTPS_PROXY` are ignored for cover downloads: a proxy would connect in mybibli's place, past the address check.
 4. **No start when the seeded accounts cannot be removed.** The process exits with code 1 and the reason in the log.
@@ -81,3 +82,7 @@ No High, one Medium, two Low, all fixed. Medium: an install without passwords wa
 ### Pass 3 — 2026-12-27
 
 No High, one Medium, four Low, all fixed, in the documentation only: the former values of the Docker Hub file are named; one password may need changing without the other; the backup comes once `.env` is filled; an external database is not concerned; an administrator changing their own password keeps the current session.
+
+### Release check — 2026-12-27
+
+An independent security check of the assembled release found no High or Medium. Its two Low are fixed here: a cover accepted in a re-download is written under the title's lock and only if the title did not change meanwhile; the development stack and the E2E mock server listen on this machine only.

@@ -633,6 +633,43 @@ pub async fn store_fetched_cover(
         );
         return Ok(false);
     }
+    install_cover_in(&mut tx, title_id, covers_dir, jpeg, false).await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// Story 23-14 — the cover the librarian accepted in a re-download, already
+/// encoded. It replaces a cover set by hand, since they asked for it, but not
+/// a title changed since their confirmation (`version`): a cover uploaded or
+/// chosen while the download ran stays, on disk too. Returns whether the
+/// cover was stored.
+pub async fn store_confirmed_cover(
+    pool: &DbPool,
+    title_id: u64,
+    version: i32,
+    covers_dir: &std::path::Path,
+    jpeg: &[u8],
+) -> Result<bool, AppError> {
+    let mut tx = pool.begin().await?;
+    let unchanged = TitleModel::find_by_id_in(&mut tx, title_id, true)
+        .await?
+        .is_some_and(|t| t.version == version);
+    if !unchanged {
+        return Ok(false);
+    }
+    install_cover_in(&mut tx, title_id, covers_dir, jpeg, true).await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// The file and its address, under the title row lock the caller holds.
+async fn install_cover_in(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    title_id: u64,
+    covers_dir: &std::path::Path,
+    jpeg: &[u8],
+    bump_version: bool,
+) -> Result<(), AppError> {
     // Written aside, then renamed: a failed write never truncates the
     // cover in place.
     let target = covers_dir.join(format!("{title_id}.jpg"));
@@ -649,7 +686,7 @@ pub async fn store_fetched_cover(
         return Err(AppError::Internal(format!("cover rename: {e}")));
     }
     sqlx::query(
-        "UPDATE titles SET cover_image_url = ?, updated_at = NOW() \
+        "UPDATE titles SET cover_image_url = ?, version = version + ?, updated_at = NOW() \
          WHERE id = ? AND deleted_at IS NULL",
     )
     // Story 12-2 (review): a cache-busted URL, so every cover write
@@ -658,11 +695,11 @@ pub async fn store_fetched_cover(
         &format!("/covers/{title_id}.jpg"),
         chrono::Utc::now().timestamp(),
     ))
+    .bind(i32::from(bump_version))
     .bind(title_id)
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
-    tx.commit().await?;
-    Ok(true)
+    Ok(())
 }
 
 /// Update cover_image_url for a title (set to local path or NULL).

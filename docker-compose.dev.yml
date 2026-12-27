@@ -2,7 +2,7 @@ services:
   mybibli:
     build: .
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       DATABASE_URL: mysql://mybibli:mybibli_password@db:3306/mybibli?charset=utf8mb4
       HOST: "0.0.0.0"
