@@ -38,7 +38,7 @@ Written on `story/23-11-agent-proposes-merges`. Story 23-10 (its own branch) is 
 | A record changed since the page: nothing merged | tests `a_changed_or_deleted_record_refuses_the_merge`, `a_rename_or_a_deletion_since_the_page_refuses_the_merge` |
 | The Trash does not undo a merge | the volumes, credits, places and labels are moved to the kept record; `services/trash.rs` restores the row only |
 | Restoring a backup replaces the whole library | manual, `sec:backups-restore` (story 19-8) |
-| Starting names in the language of step 3, once, on a library without title nor location | `services/starting_data.rs::name_in`, `is_new_library`; called by `setup.rs::complete_setup` |
+| Starting names in the language of step 3, once, on a library without title nor location | `services/starting_data.rs::name_in`, `is_new_library`; called by `services/setup.rs` |
 | `APP_LANGUAGE` is not read | `grep -rn APP_LANGUAGE src` finds one comment (`i18n/scope.rs`) |
 | Twenty tools | `mcp/tools/mod.rs::registry` (11 read, 9 in `PROPOSE_TOOLS`) |
 | New proposable fields; the six fields that can be emptied | `metadata_proposals::PROPOSABLE_FIELDS`, `metadata_clearing::CLEARABLE_FIELDS` |
@@ -73,3 +73,7 @@ No new command. Two blocks the reader copies are touched; neither has been run b
 - [Medium] The backup made before a merge may be removed by the rotation after 24 hours → said in the warning.
 - [Medium, dismissed] "Contributors chosen in a title merge are not protected": they are (`title_merge.rs`, mark `contributors`; test `the_duplicates_values_and_contributors_may_be_chosen`).
 - [Low] When a merge proposal is outdated, what a restore brings back, sources after a name typed by hand, a wrong code to correct first, two lines of the role matrix, one line of `CLAUDE.md` → corrected.
+
+### Pass 2 — 2026-12-27
+
+On the assembled release (23-10 and 23-14 included): no High, no Medium. Seven Low, on passwords written in an older compose file, how to reactivate a user, the missing `.env`, French labels → corrected in story 23-14, which edits the same lines; one source path in this file.
