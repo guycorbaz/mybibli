@@ -1,6 +1,6 @@
 # Story 23.5: Merge two titles — comparison and rules (#591)
 
-Status: in-progress
+Status: done
 
 ## Story
 
@@ -25,6 +25,10 @@ As in `epics.md`, story 23.5, and:
 
 - `services/title_merge.rs` (rules, comparison), `routes/title_merge.rs`; shared with the contributors' page: `routes/merge_view.rs`, `templates/components/merge_{search,columns,field_row}.html`.
 - No lock, no write: no interleavings here. 23.6 lists them and checks the rules again under its locks.
+
+### Local gates — 2026-12-27
+
+Clippy 0. Rust: 2171 unit and 1196 integration tests passed. Browser suite: 566 passed, 2 skipped.
 
 ## Senior Developer Review (AI)
 
