@@ -196,6 +196,56 @@ Chaque release mybibli publie une page GitHub Release avec :
 Lisez les notes avant de mettre à jour. Les breaking changes
 portent une étiquette \emph{Breaking} bien visible.
 
+\section{Nouveautés de la 1.32.0}\label{sec:whats-new-1.32.0}
+
+La version 1.32.0 clôt l'epic 23, « un catalogue propre, dans votre
+langue », et applique les corrections d'une revue de sécurité complète.
+Deux migrations automatiques, aucune nouvelle variable d'environnement ;
+\texttt{APP\_LANGUAGE} n'est plus lue.
+
+\begin{itemize}
+  \item \textbf{Sécurité : vérifiez votre fichier compose.} Le fichier
+        compose publié jusqu'ici ouvrait la base de données sur le port
+        3306 de l'hôte, avec des mots de passe par défaut connus. Une mise
+        à jour ne change pas le fichier que vous avez déjà : si son service
+        \texttt{db:} contient un bloc \texttt{ports:}, ou si vous n'avez
+        jamais choisi vos propres mots de passe de base de données, suivez
+        la section~\ref{sec:upgrade-db-port}.
+  \item \textbf{Sécurité : mots de passe, couvertures, démarrage.} Un
+        nouveau mot de passe ferme les sessions ouvertes de l'utilisateur ;
+        un administrateur qui change le sien garde celle qu'il utilise. Les
+        couvertures ne sont téléchargées que depuis des adresses publiques,
+        et ne passent plus par un proxy HTTP. mybibli ne démarre pas si ses
+        comptes de test intégrés ne peuvent pas être supprimés. Aucune clé
+        de fournisseur, aucun jeton de session et aucune empreinte de mot
+        de passe n'est écrit dans le journal. Les journaux écrits par les
+        versions précédentes peuvent contenir une clé de fournisseur : ne
+        les partagez pas, supprimez les anciens, et renouvelez vos clés
+        Google Books, OMDb et TMDb si quelqu'un d'autre a pu les lire.
+  \item \textbf{Fusion des doublons.} Un administrateur fusionne deux
+        titres ou deux contributeurs, présentés côte à côte, et choisit
+        chaque valeur à garder. Une fusion est définitive : faites d'abord
+        une sauvegarde (section~\ref{sec:merge-duplicates}).
+  \item \textbf{L'assistant corrige davantage.} Il peut aussi proposer le
+        type de média, le genre, la langue, l'ISBN et le nombre de pages,
+        un champ à vider, un contributeur à retirer ou dont le rôle change,
+        et une fusion. Vous décidez toujours de chaque proposition
+        (chapitre~\ref{ch:agents}).
+  \item \textbf{Données de départ dans votre langue.} Sur une nouvelle
+        installation, les genres, les états, les rôles et les types
+        d'emplacement sont nommés dans la langue choisie dans l'assistant
+        d'installation. Une bibliothèque existante ne change pas.
+  \item \textbf{Des messages dans votre langue, et plus d'erreur muette.} Chaque
+        refus et chaque erreur s'affichent dans la langue du lecteur ; les
+        champs de recherche de série, de contributeur et d'emprunteur
+        signalent une session expirée, et une connexion
+        perdue est nommée comme telle.
+  \item \textbf{Noms d'auteurs de la BnF.} Une phrase entière n'est plus
+        enregistrée comme auteur. Celles qui le sont déjà restent : fusionnez-les
+        avec le bon contributeur ; s'il n'existe pas encore, ajoutez-le
+        d'abord au titre.
+\end{itemize}
+
 \section{Nouveautés de la 1.31.2}\label{sec:whats-new-1.31.2}
 
 La version 1.31.2 corrige une faiblesse de sécurité de l'assistant

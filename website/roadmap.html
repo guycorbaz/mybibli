@@ -4,11 +4,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Roadmap — mybibli — self-hosted library catalog</title>
-  <meta name="description" content="What's next for mybibli — the ideas under consideration after v1.31.2: merging duplicates, a smarter assistant, comic shelf planning, Home Assistant, covers in the database." />
+  <meta name="description" content="What's next for mybibli — the ideas under consideration after v1.32.0: scanning with a phone's camera, comic shelf planning, Home Assistant, covers in the database." />
   <meta name="robots" content="index, follow" />
   <link rel="canonical" href="https://guycorbaz.github.io/mybibli/roadmap.html" />
   <meta property="og:title" content="Roadmap — mybibli" />
-  <meta property="og:description" content="What's next for mybibli — the ideas under consideration after v1.31.2: merging duplicates, a smarter assistant, comic shelf planning, Home Assistant, covers in the database." />
+  <meta property="og:description" content="What's next for mybibli — the ideas under consideration after v1.32.0: scanning with a phone's camera, comic shelf planning, Home Assistant, covers in the database." />
   <meta property="og:type" content="article" />
   <meta property="og:url" content="https://guycorbaz.github.io/mybibli/roadmap.html" />
   <meta property="og:image" content="https://guycorbaz.github.io/mybibli/screenshots/01-home-desktop-en.png" />
@@ -19,7 +19,7 @@
     "@context": "https://schema.org",
     "@type": "WebPage",
     "name": "mybibli Roadmap",
-    "description": "What's next for mybibli — the ideas under consideration after v1.31.2: merging duplicates, a smarter assistant, comic shelf planning, Home Assistant, covers in the database.",
+    "description": "What's next for mybibli — the ideas under consideration after v1.32.0: scanning with a phone's camera, comic shelf planning, Home Assistant, covers in the database.",
     "url": "https://guycorbaz.github.io/mybibli/roadmap.html",
     "inLanguage": "en",
     "isPartOf": {
@@ -31,7 +31,7 @@
       "@type": "SoftwareApplication",
       "name": "mybibli",
       "url": "https://guycorbaz.github.io/mybibli/",
-      "softwareVersion": "1.31.2"
+      "softwareVersion": "1.32.0"
     }
   }
   </script>
@@ -63,7 +63,7 @@
       <a href="./index.html" class="flex items-center gap-2 font-semibold text-stone-900 dark:text-stone-100">
         <img src="./logo/svg/mybibli-icon.svg" alt="" aria-hidden="true" class="w-7 h-7">
         <span>mybibli</span>
-        <span class="hidden sm:inline-block ml-2 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-200 ring-1 ring-emerald-200/60 dark:ring-emerald-800/50">v1.31.2</span>
+        <span class="hidden sm:inline-block ml-2 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-200 ring-1 ring-emerald-200/60 dark:ring-emerald-800/50">v1.32.0</span>
       </a>
       <nav aria-label="Primary" class="hidden md:flex items-center gap-1 text-sm">
         <a href="./index.html" class="px-3 py-1.5 rounded-md text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white hover:bg-stone-200/60 dark:hover:bg-stone-800/60">Home</a>
@@ -107,7 +107,7 @@
         </span>
         <h1 class="mt-5 text-4xl sm:text-5xl font-bold tracking-tight text-stone-900 dark:text-stone-50">What’s next for mybibli.</h1>
         <p class="mt-5 text-lg text-stone-600 dark:text-stone-300 leading-relaxed">
-          mybibli v1.31.2 runs a real household library every day — more than a thousand volumes catalogued so far. Here are the ideas on the table for what could come next. They are under consideration, not promises: nothing here has a date, and real use decides what gets built first.
+          mybibli v1.32.0 runs a real household library every day — more than a thousand volumes catalogued so far. Here are the ideas on the table for what could come next. They are under consideration, not promises: nothing here has a date, and real use decides what gets built first.
         </p>
         <p class="mt-4 text-sm text-stone-500 dark:text-stone-400">
           Looking for what each version brought? See the <a href="https://github.com/guycorbaz/mybibli/releases" class="underline decoration-stone-400 hover:decoration-indigo-500">release notes</a>.
@@ -125,16 +125,16 @@
 
         <ul class="grid gap-6 sm:grid-cols-2">
           <li class="reveal rounded-2xl bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800 p-6 shadow-sm">
-            <span class="text-xs uppercase tracking-wide font-semibold text-indigo-600 dark:text-indigo-400">Tidy catalogue</span>
-            <h3 class="mt-2 text-lg font-semibold text-stone-900 dark:text-stone-50">One author, one entry</h3>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400 leading-relaxed">“Seron”, “Seron,” and “Pierre Seron” are the same person. The idea: merge duplicate authors — and a book catalogued twice — in one click, with every volume, series and loan following along. Your assistant could spot them and suggest the merge.</p>
-            <p class="mt-4 text-xs text-stone-500 dark:text-stone-400">Discuss it on GitHub: <a href="https://github.com/guycorbaz/mybibli/issues/591" class="underline decoration-stone-400 hover:decoration-indigo-500">#591</a></p>
+            <span class="text-xs uppercase tracking-wide font-semibold text-indigo-600 dark:text-indigo-400">Phone</span>
+            <h3 class="mt-2 text-lg font-semibold text-stone-900 dark:text-stone-50">Scan with your phone’s camera</h3>
+            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400 leading-relaxed">No scanner at hand? Point your phone at the barcode, and the book enters the catalogue as if you had used one.</p>
+            <p class="mt-4 text-xs text-stone-500 dark:text-stone-400">Discuss it on GitHub: <a href="https://github.com/guycorbaz/mybibli/issues/825" class="underline decoration-stone-400 hover:decoration-indigo-500">#825</a></p>
           </li>
           <li class="reveal rounded-2xl bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800 p-6 shadow-sm">
-            <span class="text-xs uppercase tracking-wide font-semibold text-indigo-600 dark:text-indigo-400">Assistant</span>
-            <h3 class="mt-2 text-lg font-semibold text-stone-900 dark:text-stone-50">An assistant that fixes more</h3>
-            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400 leading-relaxed">Today your AI assistant can already suggest a better title or description. It could also learn to correct the media type, the genre or the page count, clear a subtitle that just repeats the title, and fix an illustrator recorded as the author — always for you to approve.</p>
-            <p class="mt-4 text-xs text-stone-500 dark:text-stone-400">Discuss it on GitHub: <a href="https://github.com/guycorbaz/mybibli/issues/589" class="underline decoration-stone-400 hover:decoration-indigo-500">#589</a></p>
+            <span class="text-xs uppercase tracking-wide font-semibold text-indigo-600 dark:text-indigo-400">Phone</span>
+            <h3 class="mt-2 text-lg font-semibold text-stone-900 dark:text-stone-50">At ease on a small screen</h3>
+            <p class="mt-2 text-sm text-stone-600 dark:text-stone-400 leading-relaxed">mybibli already works on a phone. The idea: go through every page with one in hand, and make each button, list and form comfortable to use with a thumb.</p>
+            <p class="mt-4 text-xs text-stone-500 dark:text-stone-400">Discuss it on GitHub: <a href="https://github.com/guycorbaz/mybibli/issues/826" class="underline decoration-stone-400 hover:decoration-indigo-500">#826</a></p>
           </li>
           <li class="reveal rounded-2xl bg-white dark:bg-stone-900 ring-1 ring-stone-200 dark:ring-stone-800 p-6 shadow-sm">
             <span class="text-xs uppercase tracking-wide font-semibold text-indigo-600 dark:text-indigo-400">Comics</span>

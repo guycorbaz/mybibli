@@ -32,20 +32,53 @@ mybibli follows [Semantic Versioning](https://semver.org/) 2.0.
 
 ## Now
 
-**Current stable: [`v1.31.2`](https://github.com/guycorbaz/mybibli/releases/tag/v1.31.2)**
-(2026-12-26) — a security fix of the setup wizard, and fixes of the search
-and of languages. **One automatic migration, no new variable.** The section below has the detail; every release before it has
+**Current stable: [`v1.32.0`](https://github.com/guycorbaz/mybibli/releases/tag/v1.32.0)**
+(2026-12-27) — merging duplicates, an assistant that corrects more, every
+message in the reader's language, and the fixes of a full security review.
+**Two automatic migrations, no new variable; an older compose file has to be
+checked.** The section below has the detail; every release before it has
 its own section further down, and this is the file that carries them — the
 README carries no version, and the website tells the same story for a
 different audience.
 
-**Next:** the major dependency upgrades (sqlx 0.9 first) and, around
-February 2027, htmx 4, unless a bug comes first. Later candidates,
-awaiting prioritisation: storing covers in the database ([#749](https://github.com/guycorbaz/mybibli/issues/749)), a
-shelving plan for comics ([#655](https://github.com/guycorbaz/mybibli/issues/655)), more proposable fields
-([#589](https://github.com/guycorbaz/mybibli/issues/589)) and merging duplicates ([#591](https://github.com/guycorbaz/mybibli/issues/591)). The base-path setting
+**Next:** v1.33.0, scanning a barcode with the phone's camera
+([#825](https://github.com/guycorbaz/mybibli/issues/825)), more comfort on a phone
+([#826](https://github.com/guycorbaz/mybibli/issues/826)) and further security hardening. Then the major
+dependency upgrades (sqlx 0.9 first) and, around February 2027, htmx 4,
+unless a bug comes first. Later candidates, awaiting prioritisation: storing covers in the database ([#749](https://github.com/guycorbaz/mybibli/issues/749)), and a
+shelving plan for comics ([#655](https://github.com/guycorbaz/mybibli/issues/655)). The base-path setting
 for reverse proxies ([#492](https://github.com/guycorbaz/mybibli/issues/492)) comes later. Everything else open lives
 in the issue tracker.
+
+## v1.32.0 — a tidy catalogue, in your language *(shipped)*
+
+Shipped 2026-12-27. Epic 23, and the fixes of a full security review. **Two
+automatic migrations, no new variable** (`APP_LANGUAGE` is no longer read) —
+back up, pull the image and recreate the container (`docker compose up -d`),
+then check your compose file (first item).
+
+- **Security: the compose file.** The database is no longer published on the
+  host and has no default password. An install made with an older file keeps
+  it: the manual, chapter 8, *Closing the database port of an older compose
+  file*, says how to change it.
+- **Security: the rest of the review.** A new password ends the user's other
+  sessions; covers come from public addresses only; no start if the
+  built-in test accounts cannot be removed; no key, token or hash in the log.
+- **Merge duplicates** ([#591](https://github.com/guycorbaz/mybibli/issues/591)):
+  two titles or two contributors side by side, a choice for each value, the
+  volumes, loans, labels and series follow. Administrators only, final.
+- **The assistant corrects more** ([#589](https://github.com/guycorbaz/mybibli/issues/589)):
+  media type, genre, language, ISBN, page count, a field to empty, a
+  contributor to remove or whose role changes, a merge — always as a proposal.
+- **Starting data in the chosen language** on a new install
+  ([#819](https://github.com/guycorbaz/mybibli/issues/819)).
+- **Every message in the reader's language** ([#800](https://github.com/guycorbaz/mybibli/issues/800),
+  [#818](https://github.com/guycorbaz/mybibli/issues/818)), and **no error without a word**
+  ([#796](https://github.com/guycorbaz/mybibli/issues/796), [#802](https://github.com/guycorbaz/mybibli/issues/802),
+  [#805](https://github.com/guycorbaz/mybibli/issues/805)).
+- **Author names from the BnF**: no more sentence stored as an author.
+- **Manual** (EN + FR): chapters 1, 2, 3, 5, 6, 8, 10, 12 and 13, and the glossary; *What's new in 1.32.0*
+  in chapter 8.
 
 ## v1.31.2 — setup wizard security, search and languages *(shipped)*
 
