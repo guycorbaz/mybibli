@@ -32,3 +32,14 @@ Order: proposal → its items → the merge's own locks (series → titles → c
 | I6 | One accepts, one rejects | A merge or a rejection, never both | same |
 | I7 | Another proposal on the duplicate is accepted at the same moment | Both end; the second one is outdated | `a_merge_and_another_acceptance_on_the_title_both_end` |
 | I8 | A proposal on other records is locked | No wait | `a_merge_does_not_lock_proposals_of_another_pair` |
+
+## Senior Developer Review (AI)
+
+### Pass 1 — 2026-12-27
+
+No High. Security verdict: acceptable, no vulnerability.
+
+- [Medium] A pending merge whose record went to the Trash could only be rejected, which blocked the pair → outdated when its page is opened, and under the merge's locks.
+- [Medium] The page of a proposal already outdated offered every choice, then refused → same fix: it shows "outdated" at once.
+- [Low] The live region is on merges only; the lock test also files a proposal while another pair is held; "changed after the page was shown" and "gone" have their tests for both tables; browser test of a contributor proposal and of a refused acceptance; the tools' descriptions no longer name the librarian as the only decider.
+- Accepted: `proposals.intro` says "a librarian"; an administrator is one, and new copy would need approval.

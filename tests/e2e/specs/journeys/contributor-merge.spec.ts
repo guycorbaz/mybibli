@@ -1,17 +1,20 @@
 /**
  * Story 23-4 (#591) — an administrator merges a duplicate contributor: picks
  * it in the search field, chooses the values to keep, confirms, and finds
- * both titles under one name.
+ * both titles under one name. Story 23-11: the same from a proposal of the
+ * agent; a page left open while another one merges is refused.
  *
  * Spec ID "CZ". The contributors' names are unique per run.
  */
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, request as playwrightRequest, type Page } from "@playwright/test";
 import { checkAccessibility } from "../../helpers/accessibility";
 import { loginAs } from "../../helpers/auth";
 import { selectFirstRealOption } from "../../helpers/catalog";
 import { expectHtmxProcessed } from "../../helpers/htmx";
 import { specIsbn } from "../../helpers/isbn";
+import { mcpCallTool } from "../../helpers/mcp";
 import { confirmModal } from "../../helpers/modal";
+import { newProposeKey, revokeProposeKey } from "../../helpers/proposals";
 
 /** Scan a title, credit `name` on it by hand, return the title's address. */
 async function creditOnNewTitle(page: Page, isbn: string, name: string): Promise<string> {
@@ -117,4 +120,50 @@ test("a merge confirmed after a change is refused in the dialog", async ({ page 
     /Nothing was merged|Rien n[’']a été fusionné/,
   );
   await second.close();
+});
+
+test("the agent proposes a merge of two contributors, accepted once", async ({ page, baseURL }) => {
+  test.setTimeout(90000);
+  const key = await newProposeKey(page, "contributor-merge");
+  const agent = await playwrightRequest.newContext({ baseURL: baseURL! });
+  try {
+    const run = Date.now();
+    const [keptName, duplicateName] = [`CZ Agent Kept ${run}`, `CZ Agent Twin ${run}`];
+    await creditOnNewTitle(page, specIsbn("CZ", 5), keptName);
+    await creditOnNewTitle(page, specIsbn("CZ", 6), duplicateName);
+    const idOf = async (name: string) =>
+      (await mcpCallTool(agent, key.plaintext, "search_contributors", { query: name })).structuredContent.items[0].id;
+    const filed = await mcpCallTool(agent, key.plaintext, "propose_contributor_merge", {
+      kept_id: await idOf(keptName),
+      duplicate_id: await idOf(duplicateName),
+      sources: ["https://example.org/notice-cz"],
+    });
+    expect(filed.isError, JSON.stringify(filed.content)).toBe(false);
+    const proposal = `/proposals/${filed.structuredContent.proposal_id as number}`;
+
+    // Two pages of the same proposal: the first merges, the second is refused.
+    const second = await page.context().newPage();
+    for (const p of [page, second]) {
+      await p.goto(proposal);
+      await expect(p.locator("#merge-remember")).toBeChecked();
+      await expectHtmxProcessed(p.locator("#merge-form"));
+      await p.locator("#merge-submit").click();
+      await expect(p.locator("#modal-slot dialog[open]")).toBeVisible();
+    }
+    await confirmModal(page);
+    await expect(page.locator("#merge-done-link")).toBeFocused();
+    await confirmModal(second);
+    await expect(second.locator("#modal-slot dialog[open] [data-modal-error]")).toContainText(
+      /Nothing was merged|Rien n[’']a été fusionné/,
+    );
+    await second.reload();
+    await expect(second.locator("#proposal-detail-body")).toHaveAttribute("data-proposal-status", "accepted");
+    await expect(second.locator("#merge-submit")).toHaveCount(0);
+    await second.close();
+    await page.locator("#merge-done-link").click();
+    await expect(page.locator("#remembered-names")).toContainText(duplicateName);
+  } finally {
+    await agent.dispose();
+    await revokeProposeKey(page, key.label);
+  }
 });

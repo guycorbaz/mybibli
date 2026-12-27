@@ -97,9 +97,9 @@ impl McpTool for ListMyProposals {
          per page; pass `page` (1-based) until `page` equals `total_pages`. Filter with \
          `status` (`pending`, `accepted`, `rejected`, `stale`) and `kind` (`series_create`, \
          `series_attach`, `metadata`, `cover`, `label_attach`, `series_update`, `volume_value`, `merge`). Each item gives `proposal_id`, `kind`, \
-         `status`, `filed_at`, `decided_at` (null while pending; set when a librarian \
+         `status`, `filed_at`, `decided_at` (null while pending; set when someone \
          accepted or rejected it, or when it went stale because its target changed or the \
-         key was revoked), `rejection_reason` (the librarian's optional explanation, null \
+         key was revoked), `rejection_reason` (their optional explanation, null \
          otherwise), `item_count`, and `subject`: what it was about — `{series_name}` for a \
          series creation, `{series_id}` for additions to a series or a series change, \
          `{title_id, fields}` for \

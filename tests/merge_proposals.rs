@@ -222,29 +222,47 @@ async fn accepting_merges_two_contributors(pool: DbPool) {
     assert_eq!(decision(&pool, untouched).await.0, "pending");
 }
 
-/// I1 — a record changed since the filing: the page shows it as it is now,
-/// and accepting marks the proposal outdated without merging.
+async fn status_and_button(f: &Fx, who: &Browser, id: u64) -> (String, bool) {
+    let (status, html) = who.get(&f.agent.app, &format!("/proposals/{id}")).await;
+    assert_eq!(status, StatusCode::OK);
+    let start = html.find("data-proposal-status=\"").unwrap() + 22;
+    (html[start..start + html[start..].find('"').unwrap()].to_string(), html.contains("merge-submit"))
+}
+
+/// I1 — a record changed or gone after the page was shown: nothing is merged
+/// and the proposal is outdated at once; changed or gone before, its page
+/// already says so, whoever opens it.
 #[sqlx::test(migrations = "./migrations")]
 async fn a_record_changed_since_the_filing_outdates_the_proposal(pool: DbPool) {
     let f = fx(&pool).await;
     let boss = admin(&f, &pool).await;
-    let (kept, duplicate) = pair(&pool).await;
-    let id = file(&f, TITLE_TOOL, args(kept, duplicate)).await;
-    exec(&pool, &format!("UPDATE titles SET publisher = 'New', version = version + 1 WHERE id = {duplicate}")).await;
-    let shown = form(&f, &boss, id).await;
-    let (status, body) = boss.post_form(&f.agent.app, &format!("/title/{kept}/merge"), &shown).await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert_eq!(decision(&pool, id).await, ("stale".to_string(), None));
-    assert!(!deleted(&pool, "titles", duplicate).await);
-
-    let (x, y) = (add_contributor(&pool, "X").await, add_contributor(&pool, "Y").await);
-    let id = file(&f, CONTRIBUTOR_TOOL, args(x, y)).await;
-    exec(&pool, &format!("UPDATE contributors SET biography = 'B', version = version + 1 WHERE id = {x}")).await;
-    let shown = form(&f, &boss, id).await;
-    let (status, _) = boss.post_form(&f.agent.app, &format!("/contributor/{x}/merge"), &shown).await;
-    assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(decision(&pool, id).await.0, "stale");
-    assert!(!deleted(&pool, "contributors", y).await);
+    for (tool, table, page) in [(TITLE_TOOL, "titles", "title"), (CONTRIBUTOR_TOOL, "contributors", "contributor")] {
+        for (round, change) in ["version = version + 1", "deleted_at = NOW()"].into_iter().enumerate() {
+            for before_the_page in [false, true] {
+                let mut ids = Vec::new();
+                for name in ["Kept", "Duplicate"] {
+                    let name = format!("{name} {round} {before_the_page}");
+                    ids.push(if table == "titles" { seed_title(&pool, &name).await } else { add_contributor(&pool, &name).await });
+                }
+                let case = format!("{table} {change} {before_the_page}");
+                let id = file(&f, tool, args(ids[0], ids[1])).await;
+                let change = format!("UPDATE {table} SET {change} WHERE id = {}", ids[1]);
+                if before_the_page {
+                    exec(&pool, &change).await;
+                    assert_eq!(status_and_button(&f, &f.lib, id).await, ("stale".to_string(), false), "{case}");
+                } else {
+                    let shown = form(&f, &boss, id).await;
+                    exec(&pool, &change).await;
+                    let (status, body) = boss.post_form(&f.agent.app, &format!("/{page}/{}/merge", ids[0]), &shown).await;
+                    assert_eq!(status, StatusCode::CONFLICT, "{case}: {body}");
+                }
+                assert_eq!(decision(&pool, id).await, ("stale".to_string(), None), "{case}");
+                assert_eq!(status_and_button(&f, &boss, id).await, ("stale".to_string(), false), "{case}");
+                let merged: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM admin_audit").fetch_one(&pool).await.unwrap();
+                assert_eq!(merged, 0, "{case}");
+            }
+        }
+    }
 }
 
 /// I2 — a refusal at the end of the merge (the name belongs to a third
@@ -353,12 +371,15 @@ async fn a_merge_does_not_lock_proposals_of_another_pair(pool: DbPool) {
     let f = fx(&pool).await;
     let boss = admin(&f, &pool).await;
     let mut ids = Vec::new();
-    for name in ["A", "B", "C", "D", "E", "F"] {
+    for name in ["A", "B", "C", "D", "E", "F", "G", "H"] {
         ids.push(seed_title(&pool, name).await);
     }
     // The held one lies between the two others.
     let id = file(&f, TITLE_TOOL, args(ids[0], ids[5])).await;
     let held = file(&f, TITLE_TOOL, args(ids[2], ids[3])).await;
+    // Not the newest: reading the newest one's items also locks the gap a new
+    // proposal is written in, and a filing waits for that short transaction.
+    file(&f, TITLE_TOOL, args(ids[6], ids[7])).await;
     let mut other = pool.begin().await.unwrap();
     for sql in [
         format!("SELECT id FROM proposals WHERE id = {held} FOR UPDATE"),
@@ -368,8 +389,9 @@ async fn a_merge_does_not_lock_proposals_of_another_pair(pool: DbPool) {
     ] {
         sqlx::query(&sql).fetch_all(&mut *other).await.unwrap();
     }
-    let shown = form(&f, &boss, id).await;
     let wait = Duration::from_secs(5);
+    tokio::time::timeout(wait, file(&f, TITLE_TOOL, args(ids[1], ids[4]))).await.expect("the filing waits for another pair");
+    let shown = form(&f, &boss, id).await;
     let (status, html) = tokio::time::timeout(wait, boss.post_form(&f.agent.app, &format!("/title/{}/merge", ids[0]), &shown))
         .await
         .expect("the merge waits for another pair");

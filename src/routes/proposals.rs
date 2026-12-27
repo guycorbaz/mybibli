@@ -21,7 +21,7 @@ use crate::middleware::locale::Locale;
 use crate::models::proposal::{ProposalKind, ProposalModel, ProposalStatus};
 use crate::routes::{contributor_merge, title_merge};
 use crate::services::acceptance::{self, AcceptOutcome, CoverDirs};
-use crate::services::merge_proposals::{Answered, MergeTable, Pair};
+use crate::services::merge_proposals::{self, Answered, MergeTable, Pair};
 use crate::services::proposal_accept;
 use crate::services::proposal_edit;
 use crate::services::proposal_review::{
@@ -303,6 +303,7 @@ pub struct DetailBody {
     pub title_merge: Option<title_merge::CompareView>,
     pub contributor_merge: Option<contributor_merge::CompareView>,
     pub admin_only: bool,
+    pub is_merge: bool,
     pub merge_kept: String,
     pub merge_absorbed: String,
     /// Story 11-19 — the lines offer edit / remove affordances.
@@ -530,6 +531,7 @@ impl DetailBody {
             title_merge: None,
             contributor_merge: None,
             admin_only: false,
+            is_merge: p.kind == ProposalKind::Merge,
             merge_kept: rust_i18n::t!("merge.kept", locale = loc).to_string(),
             merge_absorbed: rust_i18n::t!("merge.absorbed", locale = loc).to_string(),
             sources: p
@@ -667,9 +669,15 @@ pub async fn proposal_detail_page(
 ) -> Result<Response, AppError> {
     let loc = locale.0;
     session.require_role_with_return(Role::Librarian, &format!("/proposals/{id}"), loc)?;
-    let detail = load_detail(&state, id, loc).await?;
-    let pending_merge =
-        detail.proposal.kind == ProposalKind::Merge && detail.proposal.status == ProposalStatus::Pending;
+    let mut detail = load_detail(&state, id, loc).await?;
+    let is_pending_merge = |d: &ReviewDetail| {
+        d.proposal.kind == ProposalKind::Merge && d.proposal.status == ProposalStatus::Pending
+    };
+    if is_pending_merge(&detail) {
+        merge_proposals::outdate_if_moved(&state.pool, id).await;
+        detail = load_detail(&state, id, loc).await?;
+    }
+    let pending_merge = is_pending_merge(&detail);
     let pair = detail.target.pair();
     let mut body = DetailBody::build(detail, loc, state.time_zone());
     if pending_merge {

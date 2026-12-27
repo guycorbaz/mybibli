@@ -15,7 +15,7 @@ pub fn sources_property() -> Value {
         "minItems": 1,
         "maxItems": MAX_SOURCES,
         "items": { "type": "string", "maxLength": MAX_SOURCE_CHARS },
-        "description": "Required: the http(s) URLs of the pages where you found this information (publisher catalogue, library record, encyclopedia…). The librarian checks them before deciding."
+        "description": "Required: the http(s) URLs of the pages where you found this information (publisher catalogue, library record, encyclopedia…). The library checks them before deciding."
     })
 }
 

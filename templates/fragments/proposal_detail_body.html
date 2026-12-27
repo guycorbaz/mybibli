@@ -7,7 +7,7 @@
    `rel="noopener noreferrer"`. #}
 <div id="proposal-detail-body" data-proposal-status="{{ body.status }}">
     {# Story 23-11 — `#merge-panel`: the answer of a merge replaces it. #}
-    <div id="merge-panel" aria-live="polite">
+    <div{% if body.is_merge %} id="merge-panel" aria-live="polite"{% endif %}>
     <dl class="grid grid-cols-1 sm:grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
         <dt class="font-medium text-stone-500 dark:text-stone-400">{{ l.t("col_kind") }}</dt>
         <dd class="text-stone-900 dark:text-stone-100">{{ body.kind_label }}</dd>

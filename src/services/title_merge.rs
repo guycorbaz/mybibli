@@ -390,8 +390,9 @@ async fn merge_once(pool: &DbPool, request: &MergeRequest, actor: &Actor) -> Res
         ExpectedTomeModel::lock_series_ids_in(&mut tx, &series_ids).await?.into_iter().map(|s| s.id).collect();
     let first = TitleModel::find_by_id_in(&mut tx, kept_id.min(duplicate_id), true).await?;
     let second = TitleModel::find_by_id_in(&mut tx, kept_id.max(duplicate_id), true).await?;
-    // A dropped transaction is rolled back: nothing was written.
+    // Nothing is written: a dropped transaction is rolled back.
     let (Some(first), Some(second)) = (first, second) else {
+        merge_proposals::commit_if_outdated(tx, request.proposal).await?;
         return changed;
     };
     let (kept, duplicate) = if first.id == kept_id { (first, second) } else { (second, first) };

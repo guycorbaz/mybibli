@@ -17,7 +17,8 @@
 //! ```
 //!
 //! `name` is the record's name at filing. A record edited or deleted since
-//! the filing outdates the proposal (`proposals::version_counts`).
+//! the filing outdates the proposal (`proposals::version_counts`): seen when its
+//! page is opened ([`outdate_if_moved`]), and again under the merge's locks.
 //!
 //! Equivalence: `merge:<table>/<lowest id>+<highest id>`, so a rejection
 //! blocks the pair in both directions.
@@ -263,7 +264,7 @@ pub(crate) async fn lock_in(conn: &mut MySqlConnection, answered: Answered, pair
     }
 }
 
-/// The page showed other versions than the locked records': when that also
+/// A record is gone, or not at the version the page showed: when that also
 /// outdates the proposal, commit it, so the reloaded page says so.
 pub(crate) async fn commit_if_outdated(mut tx: Transaction<'_, MySql>, answered: Option<Answered>) -> Result<(), AppError> {
     let Some(answered) = answered else { return Ok(()) };
@@ -309,6 +310,15 @@ pub(crate) async fn outdate_proposals_on(pool: &DbPool, table: MergeTable, absor
         if let Err(e) = outdate(pool, id).await {
             tracing::warn!(proposal_id = id, error = %e, "Proposal of a merged record not marked outdated");
         }
+    }
+}
+
+/// Before the page of a pending merge is shown: a record changed or gone since
+/// the filing makes it outdated now, not once the administrator has chosen
+/// every value. On an error the merge itself still finds out.
+pub async fn outdate_if_moved(pool: &DbPool, id: u64) {
+    if let Err(e) = outdate(pool, id).await {
+        tracing::warn!(proposal_id = id, error = %e, "Merge proposal not checked before its page");
     }
 }
 

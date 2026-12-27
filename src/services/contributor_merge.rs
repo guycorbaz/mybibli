@@ -168,6 +168,7 @@ async fn merge_once(pool: &DbPool, request: MergeRequest, actor: &Actor) -> Resu
     let second = ContributorMergeModel::lock_live_in(&mut tx, kept_id.max(duplicate_id)).await?;
     // A dropped transaction is rolled back: nothing was written.
     let (Some(first), Some(second)) = (first, second) else {
+        merge_proposals::commit_if_outdated(tx, request.proposal).await?;
         return Ok(MergeOutcome::Changed);
     };
     let (kept, duplicate): (MergeRow, MergeRow) =
