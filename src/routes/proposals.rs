@@ -662,7 +662,7 @@ pub(crate) async fn load_detail(
 /// `GET /proposals/{id}`.
 pub async fn proposal_detail_page(
     State(state): State<AppState>,
-    session: Session,
+    mut session: Session,
     Extension(locale): Extension<Locale>,
     OriginalUri(uri): OriginalUri,
     Path(id): Path<u64>,
@@ -676,6 +676,10 @@ pub async fn proposal_detail_page(
     if is_pending_merge(&detail) {
         merge_proposals::outdate_if_moved(&state.pool, id).await;
         detail = load_detail(&state, id, loc).await?;
+        if !is_pending_merge(&detail) {
+            // The navigation counted it before this check.
+            session.pending_proposals = session.pending_proposals.map(|n| n.saturating_sub(1));
+        }
     }
     let pending_merge = is_pending_merge(&detail);
     let pair = detail.target.pair();

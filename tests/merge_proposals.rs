@@ -399,6 +399,33 @@ async fn a_merge_does_not_lock_proposals_of_another_pair(pool: DbPool) {
     other.rollback().await.unwrap();
 }
 
+/// I9 — the page is opened while a decision on the same record updates this
+/// proposal's items: the page tries again after the deadlock and shows the
+/// proposal outdated.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_page_opened_during_a_decision_on_the_record_shows_it_outdated(pool: DbPool) {
+    let f = fx(&pool).await;
+    let boss = admin(&f, &pool).await;
+    let (kept, duplicate) = (seed_title(&pool, "A").await, seed_title(&pool, "B").await);
+    let id = file(&f, TITLE_TOOL, args(kept, duplicate)).await;
+    let mut decision_tx = pool.begin().await.unwrap();
+    sqlx::query("UPDATE titles SET version = version + 1 WHERE id = ?").bind(duplicate).execute(&mut *decision_tx).await.unwrap();
+    // More rows written than the page: the page is the one MariaDB stops.
+    for n in 0..30 {
+        sqlx::query("INSERT INTO contributors (name) VALUES (?)").bind(format!("Weight {n}")).execute(&mut *decision_tx).await.unwrap();
+    }
+    let (seen, ()) = tokio::join!(status_and_button(&f, &boss, id), async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        sqlx::query("UPDATE proposal_items SET updated_at = updated_at + INTERVAL 1 SECOND WHERE proposal_id = ?")
+            .bind(id)
+            .execute(&mut *decision_tx)
+            .await
+            .unwrap();
+        decision_tx.commit().await.unwrap();
+    });
+    assert_eq!(seen, ("stale".to_string(), false));
+}
+
 /// A read key files nothing.
 #[sqlx::test(migrations = "./migrations")]
 async fn a_read_key_proposes_no_merge(pool: DbPool) {

@@ -36,7 +36,7 @@ use crate::error::AppError;
 use crate::models::contributor::ContributorModel;
 use crate::models::proposal::{ProposalItemRow, ProposalKind, ProposalModel, ProposalTarget, ProposalTargetTable};
 use crate::models::title::TitleModel;
-use crate::services::acceptance::{AcceptError, lock_pending_in};
+use crate::services::acceptance::{AcceptError, is_deadlock, lock_pending_in};
 use crate::services::label_proposals::{MAX_NOTE_CHARS, normalize_note};
 use crate::services::proposals::{
     Decision, FiledProposal, NewProposal, NewProposalItem, ProposalError, ProposalService, Refusal, RefusalClass,
@@ -322,10 +322,19 @@ pub async fn outdate_if_moved(pool: &DbPool, id: u64) {
     }
 }
 
-async fn outdate(pool: &DbPool, id: u64) -> Result<(), String> {
-    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
-    ProposalService::check_staleness_in(&mut tx, id).await.map_err(|e| e.to_string())?;
-    tx.commit().await.map_err(|e| e.to_string())
+/// Tried again once after a deadlock: a decision on the same record may be
+/// updating this proposal's items while holding the record.
+async fn outdate(pool: &DbPool, id: u64) -> Result<(), ProposalError> {
+    match outdate_once(pool, id).await {
+        Err(ProposalError::Database(AppError::Database(e))) if is_deadlock(&e) => outdate_once(pool, id).await,
+        done => done,
+    }
+}
+
+async fn outdate_once(pool: &DbPool, id: u64) -> Result<(), ProposalError> {
+    let mut tx = pool.begin().await?;
+    ProposalService::check_staleness_in(&mut tx, id).await?;
+    Ok(tx.commit().await?)
 }
 
 #[cfg(test)]
