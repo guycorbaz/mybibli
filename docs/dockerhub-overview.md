@@ -111,7 +111,7 @@ volumes:
   mybibli-logs:
 ```
 
-Choose the two passwords (letters and digits) in a file named `.env`, next to it. On an existing install, write the present ones: MariaDB keeps those it was created with.
+Choose the two passwords (letters and digits) in a file named `.env`, next to it. On an existing install, write the present ones (`mybibli` and `changeme` with the former version of this file): MariaDB keeps those it was created with. The user manual, chapter 8, says how to change them.
 
 ```bash
 MYSQL_PASSWORD=

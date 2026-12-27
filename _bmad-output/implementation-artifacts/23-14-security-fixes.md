@@ -77,3 +77,7 @@ No High, two Medium, nine Low, all fixed. Medium: a restore could still log the 
 ### Pass 2 — 2026-12-27
 
 No High, one Medium, two Low, all fixed. Medium: an install without passwords was sent to steps whose first command the compose file refused → today's passwords are written first, the section also covers that refusal, and the steps were run with the real files. Low: `MYSQL_USER` may differ; the Docker Hub page on an existing install. Also corrected: chapter 6 described a password reset and an `/account` page that do not exist; the development database listens on this machine only.
+
+### Pass 3 — 2026-12-27
+
+No High, one Medium, four Low, all fixed, in the documentation only: the former values of the Docker Hub file are named; one password may need changing without the other; the backup comes once `.env` is filled; an external database is not concerned; an administrator changing their own password keeps the current session.

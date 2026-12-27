@@ -39,20 +39,24 @@ Older copies of that file publish the bundled database on port 3306 of
 the host, and use known passwords when \texttt{.env} sets none. If the
 \texttt{db:} service of yours has a \texttt{ports:} block, or if
 \texttt{docker compose} refuses to start for want of a password, do this
-once, after a backup (chapter~\ref{ch:backup}):
+once. An external database is not concerned: \texttt{.env} only needs its
+\texttt{MYSQL\_PASSWORD}.
 
 \begin{enumerate}
   \item Make sure \texttt{.env} holds the passwords in use \emph{today},
         as \texttt{MYSQL\_PASSWORD} and \texttt{MYSQL\_ROOT\_PASSWORD}. If
         you never set them, they are \texttt{mybibli\_password} and
-        \texttt{root\_password}. Then run \texttt{docker compose up -d}.
-  \item If those are still the two values just named, choose new ones
-        (letters and digits); otherwise go to step 4. Open the console of
+        \texttt{root\_password}; with the file once shown on Docker Hub,
+        \texttt{mybibli} and \texttt{changeme}. Make a backup
+        (chapter~\ref{ch:backup}), then run \texttt{docker compose up -d}.
+  \item If either is still one of the values just named, choose a new
+        one (letters and digits) and keep the other as it is; otherwise go to step 4. Open the console of
         MariaDB, with today's root password:
 \begin{lstlisting}
 docker compose exec db mariadb -u root -p
 \end{lstlisting}
-        then type, with your new passwords (and your \texttt{MYSQL\_USER}
+        then type the lines of the passwords you change, the first for
+        \texttt{MYSQL\_PASSWORD}, the two others for the root password (and your \texttt{MYSQL\_USER}
         if it is not \texttt{mybibli}):
 \begin{lstlisting}
 ALTER USER 'mybibli'@'%' IDENTIFIED BY '<NEW_PASSWORD>';
@@ -60,7 +64,7 @@ ALTER USER 'root'@'%' IDENTIFIED BY '<NEW_ROOT_PASSWORD>';
 ALTER USER 'root'@'localhost' IDENTIFIED BY '<NEW_ROOT_PASSWORD>';
 exit
 \end{lstlisting}
-  \item Write the two new values in \texttt{.env}, in place of the old
+  \item Write the new values in \texttt{.env}, in place of the old
         ones.
   \item In \texttt{docker-compose.yml}, delete the \texttt{ports:} block of
         the \texttt{db:} service, if there is one (not the one of
