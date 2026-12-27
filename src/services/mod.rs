@@ -34,6 +34,7 @@ pub mod locations;
 pub mod locking;
 pub mod metadata_acceptance;
 pub mod metadata_diagnosis;
+pub mod metadata_clearing;
 pub mod metadata_proposals;
 pub mod password;
 pub mod proposal_history;

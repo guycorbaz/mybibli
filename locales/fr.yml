@@ -1758,6 +1758,7 @@ proposals:
   summary_title: "Position %{position} : %{title}"
   summary_tome: "Tome attendu en position %{position} : « %{title} » (%{isbn})"
   summary_field: "%{field} : %{value}"
+  will_clear: "sera vidé"
   edit_saved: "Ligne de la proposition n° %{id} modifiée. Les valeurs d'origine de l'assistant restent dans son historique."
   edit_unchanged: "Rien n'a changé : la ligne avait déjà ces valeurs."
   line_removed: "Ligne retirée de la proposition n° %{id}. Elle ne sera pas appliquée ; les valeurs de l'assistant restent dans son historique."

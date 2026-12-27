@@ -222,6 +222,46 @@ test.describe("Story 11-20 — side-by-side view for metadata and covers", () =>
     await revokeProposeKey(page, key.label);
   });
 
+  // Story 23-8 (#589).
+  test("a wrong field is shown as it will be emptied, then is empty", async ({ page, baseURL }) => {
+    const key = await newProposeKey(page, "side-clear");
+    expect(baseURL, "baseURL must be configured").toBeTruthy();
+    const agent = await playwrightRequest.newContext({ baseURL: baseURL! });
+    try {
+      await page.context().clearCookies();
+      await loginAs(page, "librarian");
+      const titleId = await scanSettledTitle(page, agent, key.plaintext, "SB", 5);
+      const refused = await mcpCallTool(agent, key.plaintext, "propose_title_metadata", {
+        title_id: titleId,
+        clear: ["title"],
+        sources: [SOURCE],
+      });
+      expect(refused.isError).toBe(true);
+      expect(refused.content[0].text).toContain("`title` cannot be emptied");
+      const filed = await mcpCallTool(agent, key.plaintext, "propose_title_metadata", {
+        title_id: titleId,
+        clear: ["publisher"],
+        sources: [SOURCE],
+      });
+      expect(filed.isError, JSON.stringify(filed.content)).toBe(false);
+
+      await page.goto(`/proposals/${filed.structuredContent.proposal_id}`);
+      const line = page.locator("#proposal-items > li").first();
+      await expect(line.locator("[data-current]")).toHaveText("Test Publisher");
+      await expect(line.locator("[data-proposed]")).toHaveText(
+        /^(will be emptied|sera vidé|wird geleert|sarà svuotato)$/,
+      );
+      await expect(line.getByRole("button", { name: EDIT })).toHaveCount(0);
+      await checkAccessibility(page);
+      await acceptFromDetail(page);
+      const title = (await mcpCallTool(agent, key.plaintext, "get_title", { id: titleId })).structuredContent;
+      expect(title.publisher).toBeNull();
+    } finally {
+      await agent.dispose();
+    }
+    await revokeProposeKey(page, key.label);
+  });
+
   test("a cover is compared with the placeholder, then with the current cover", async ({
     page,
     baseURL,

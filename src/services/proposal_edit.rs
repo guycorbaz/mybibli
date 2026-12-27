@@ -52,6 +52,7 @@ use crate::models::proposal::{
 use crate::models::series::{SeriesType, TitleSeriesModel};
 use crate::services::expected_tomes::closed_total_of;
 use crate::services::metadata_acceptance;
+use crate::services::metadata_clearing::is_clear;
 use crate::services::metadata_proposals::{
     FieldProblem, MAX_CONTRIBUTORS, MetadataProposalError, ProposedFields, check_isbn_free_in,
     normalize_text, validate_fields,
@@ -363,7 +364,11 @@ fn field_hint(p: &FieldProblem, loc: &str) -> String {
             locale = loc,
             max = crate::services::metadata_proposals::MAX_PAGE_COUNT
         ),
-        P::NotProposable | P::TooManyContributors { .. } => {
+        P::NotProposable
+        | P::NotClearable
+        | P::SetAndCleared
+        | P::AlreadyEmpty
+        | P::TooManyContributors { .. } => {
             t!("proposals.edit_error_invalid", locale = loc)
         }
     }
@@ -383,6 +388,7 @@ pub enum EditOutcome {
 /// Whether a display line of a `kind` proposal can be edited.
 pub fn editable(kind: ProposalKind, line: &LineView) -> bool {
     kind != ProposalKind::Cover
+        && !line.clears
         && matches!(
             line.line,
             "series_new" | "series_update" | "title" | "tome" | "field" | "contributors"
@@ -916,7 +922,8 @@ async fn edit_line_in(
             series_update_edit::edit_in(conn, &rows, item_id, &old, form).await?
         }
         ProposalKind::Metadata => {
-            if line_of(&old) != Some("field") {
+            // Story 23-8 — a line that empties a field has no value to edit.
+            if line_of(&old) != Some("field") || is_clear(&old) {
                 return Err(EditError::NotEditable);
             }
             let mut values = old.clone();
@@ -1090,7 +1097,11 @@ pub fn line_summary(line: &LineView, loc: &str) -> String {
             "proposals.summary_field",
             locale = loc,
             field = line.field_label.as_str(),
-            value = line.proposed.as_str()
+            value = if line.clears {
+                t!("proposals.will_clear", locale = loc)
+            } else {
+                line.proposed.as_str().into()
+            }
         )
         .to_string(),
         "contributors" => t!(

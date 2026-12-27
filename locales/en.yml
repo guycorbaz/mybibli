@@ -1762,6 +1762,7 @@ proposals:
   summary_title: "Position %{position}: %{title}"
   summary_tome: "Expected tome at position %{position}: “%{title}” (%{isbn})"
   summary_field: "%{field}: %{value}"
+  will_clear: "will be emptied"
   edit_saved: "Line of proposal #%{id} updated. The assistant's original values stay in its history."
   edit_unchanged: "Nothing changed: these are the values the line already had."
   line_removed: "Line removed from proposal #%{id}. It will not be applied; the assistant's values stay in its history."

@@ -8,6 +8,7 @@ use super::args;
 use super::proposal_args::{filed_document, sources_property, tool_error};
 use crate::mcp::tool::{McpTool, ToolContext, ToolError, ToolFuture};
 use crate::models::media_type::MediaType;
+use crate::services::metadata_clearing::CLEARABLE_FIELDS;
 use crate::services::metadata_proposals::{
     MAX_CONTRIBUTORS, MAX_DESCRIPTION_CHARS, MAX_DEWEY_CHARS, MAX_PAGE_COUNT, MAX_PUBLISHER_CHARS,
     MAX_SUBTITLE_CHARS, MAX_TITLE_CHARS, MetadataProposalRequest, MetadataProposalService,
@@ -23,7 +24,10 @@ struct Args {
     title_id: u64,
     version: Option<i32>,
     /// Kept as a map: the service names every refused field itself.
+    #[serde(default)]
     fields: Map<String, Value>,
+    #[serde(default)]
+    clear: Vec<String>,
     sources: Vec<String>,
 }
 
@@ -32,13 +36,14 @@ struct Args {
 fn parse_args(args: Value, api_key_id: u64) -> Result<MetadataProposalRequest, ToolError> {
     let a: Args = args::parse_object(
         args,
-        "{\"title_id\": <id>, \"fields\": {…}, \"sources\": [<url>], \"version\"?: <int>}",
+        "{\"title_id\": <id>, \"fields\"?: {…}, \"clear\"?: [<field>], \"sources\": [<url>], \"version\"?: <int>}",
     )?;
     Ok(MetadataProposalRequest {
         api_key_id,
         title_id: a.title_id,
         version: a.version,
         fields: a.fields,
+        clear: a.clear,
         sources: a.sources,
     })
 }
@@ -59,7 +64,9 @@ impl McpTool for ProposeTitleMetadata {
          `subtitle`, `description`, `publisher`, `publication_year`, `dewey_code`, `media_type`, `genre` (one of the \
          library's, by its exact name), `language`, `isbn`, `page_count`, and `contributors` \
          to add (each with its name and one of the library's contributor roles, as get_title \
-         shows them, e.g. \"Auteur\"). Read the title with get_title first and pass its \
+         shows them, e.g. \"Auteur\"). To propose emptying a wrong value for which you have no \
+         right one, name the field in `clear` (`subtitle`, `description`, `publisher`, \
+         `publication_year`, `dewey_code`, `page_count` only), never by an empty value. Read the title with get_title first and pass its \
          `version`. Every proposal needs `sources`: the http(s) URLs where you found the \
          information. This files ONE proposal for a librarian to accept, edit or reject; it \
          does not change the catalog. Each field is stored next to the title's current \
@@ -68,10 +75,10 @@ impl McpTool for ProposeTitleMetadata {
          the same way). Returns `proposal_id`, `status` (`pending`), `item_count` and \
          `unchanged_fields`. Refused with an explanation when: the title id is unknown or \
          deleted, or its `version` no longer matches (read it again); every proposed value \
-         is already the title's; `fields` is empty. Refused field by field, every bad field \
+         is already the title's; `fields` and `clear` are both empty. Refused field by field, every bad field \
          named at once and nothing filed, when: a field is not one of the twelve above; a value \
-         is not of the expected type, or empty (a proposal completes a title, it never \
-         erases a value); `title` or `subtitle` exceeds 500 characters, `publisher` 255, `description` \
+         is not of the expected type, or empty; a field named in `clear` cannot be emptied or is also in `fields` (one already empty is \
+         refused too, once the rest is valid); `title` or `subtitle` exceeds 500 characters, `publisher` 255, `description` \
          10000, `dewey_code` 32; a single-line value contains a control character (line \
          breaks and tabs are allowed in `description` only); `dewey_code` is not made of \
          digits, '.' and '/' with at least one digit; `publication_year` is before 1000 or after next year; \
@@ -192,9 +199,16 @@ impl McpTool for ProposeTitleMetadata {
                     },
                     "additionalProperties": false
                 },
+                "clear": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {"type": "string", "enum": CLEARABLE_FIELDS},
+                    "description": "Fields whose current value is wrong and should be emptied; once accepted, no source fills them again by itself."
+                },
                 "sources": sources_property()
             },
-            "required": ["title_id", "fields", "sources"],
+            "required": ["title_id", "sources"],
             "additionalProperties": false
         })
     }
@@ -235,13 +249,20 @@ mod tests {
         assert_eq!((req.api_key_id, req.title_id, req.version), (9, 4, Some(3)));
         // Unknown field names reach the service, which names them.
         assert_eq!(req.fields.len(), 2);
+        // Story 23-8: `fields` may be left out, `clear` too.
+        let req = parse_args(
+            json!({"title_id": 4, "clear": ["subtitle"], "sources": ["https://example.org/t"]}),
+            9,
+        )
+        .unwrap();
+        assert_eq!((req.fields.len(), req.clear.len()), (0, 1));
     }
 
     #[test]
     fn parse_args_refuses_malformed_arguments() {
         for bad in [
             json!(null),
-            json!({"title_id": 1, "sources": ["https://a.b"]}),
+            json!({"title_id": 1, "clear": "subtitle", "sources": ["https://a.b"]}),
             json!({"title_id": 1, "fields": {}}),
             json!({"title_id": 1, "fields": [], "sources": ["https://a.b"]}),
             json!({"title_id": "1", "fields": {}, "sources": ["https://a.b"]}),

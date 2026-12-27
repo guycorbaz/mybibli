@@ -297,3 +297,99 @@ async fn the_lines_are_edited_on_the_filing_rules(pool: DbPool) {
     let after = row(&pool, title).await;
     assert_eq!((after.genre_id, after.page_count, after.language.as_str()), (autre, Some(64), "it"));
 }
+
+// ─── Story 23-8 — emptying a field ──────────────────────
+
+async fn file_clear(f: &Fx, title: u64, fields: Value, clear: Value) -> u64 {
+    file(f, "propose_title_metadata", json!({"title_id": title, "fields": fields, "clear": clear, "sources": ["https://example.org/n"]})).await
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn emptied_fields_are_shown_written_and_stay_empty(pool: DbPool) {
+    let f = fx(&pool).await;
+    let title = seed_title(&pool, "T").await;
+    exec(&pool, &format!("UPDATE titles SET subtitle = 'Faux', description = 'D', publisher = 'P', publication_date = '1987-05-04', dewey_code = '843', page_count = 9 WHERE id = {title}")).await;
+    let id = file_clear(
+        &f,
+        title,
+        json!({"publisher": "Casterman"}),
+        json!(["page_count", "subtitle", "description", "publication_year", "dewey_code"]),
+    )
+    .await;
+    let lines = items(&pool, id).await;
+    let order: Vec<&str> = lines.iter().map(|(_, v)| v["field"].as_str().unwrap()).collect();
+    assert_eq!(order, ["subtitle", "description", "publisher", "publication_year", "dewey_code", "page_count"]);
+
+    // The page shows what goes, offers no edit of these lines, but a removal.
+    let (_, page) = f.lib.get(&f.agent.app, &format!("/proposals/{id}")).await;
+    assert_eq!(page.matches("data-clears>sera vidé</div>").count(), 5, "{page}");
+    assert!(page.contains("Faux"), "{page}");
+    assert_eq!(page.matches("data-edit-slot class").count(), 1, "{page}");
+    let v = version_of(&pool, id).await;
+    let subtitle = lines[0].0;
+    let (status, _) = f.lib.post_form(&f.agent.app, &format!("/proposals/{id}/items/{subtitle}"), &format!("version={v}&value=X")).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let dewey = lines[4].0;
+    let (status, page) = f.lib.post_form(&f.agent.app, &format!("/proposals/{id}/items/{dewey}/remove"), &format!("version={v}")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page.matches("data-clears>").count(), 4, "{page}");
+    assert!(page.contains("Dewey : sera vidé") || page.contains("Dewey : « sera vidé »"), "{page}");
+
+    let path = format!("/proposals/{id}/accept-modal?version={}", version_of(&pool, id).await);
+    let modal = crate::common::web::body_string(f.lib.send(&f.agent.app, "GET", &path, "", true).await).await;
+    assert!(modal.contains("Sous-titre (sera vidé)") && !modal.contains("Éditeur (sera"), "{modal}");
+    let (status, body) = accept(&f, &pool, id).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let after = stored(&pool, title).await;
+    assert_eq!((&after.subtitle, &after.description, after.publication_date, after.page_count), (&None, &None, None, None));
+    assert_eq!((after.publisher.as_deref(), after.dewey_code.as_deref()), (Some("Casterman"), Some("843")));
+    assert_eq!(
+        after.parsed_manually_edited_fields(),
+        ["description", "page_count", "publication_date", "publisher", "subtitle"]
+    );
+
+    // No source fills them again.
+    let metadata = mybibli::metadata::provider::MetadataResult {
+        title: Some("T".into()),
+        subtitle: Some("Faux".into()),
+        description: Some("D".into()),
+        publication_date: Some("1987".into()),
+        page_count: Some(9),
+        ..Default::default()
+    };
+    mybibli::tasks::metadata_fetch::update_title_from_metadata(&pool, title, &metadata).await.unwrap();
+    let refetched = stored(&pool, title).await;
+    assert_eq!((refetched.subtitle, refetched.description, refetched.publication_date, refetched.page_count), (None, None, None, None));
+}
+
+async fn stored(pool: &DbPool, id: u64) -> mybibli::models::title::TitleModel {
+    mybibli::models::title::TitleModel::find_by_id(pool, id).await.unwrap().unwrap()
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_wrong_clear_is_refused_and_a_changed_value_is_kept(pool: DbPool) {
+    let f = fx(&pool).await;
+    let title = seed_title(&pool, "T").await;
+    exec(&pool, &format!("UPDATE titles SET subtitle = 'Faux' WHERE id = {title}")).await;
+    for (fields, clear, expected) in [
+        (json!({}), json!(["title"]), "`title` cannot be emptied"),
+        (json!({}), json!(["isbn"]), "`isbn` cannot be emptied"),
+        (json!({}), json!(["publisher"]), "`publisher` is already empty"),
+        (json!({"subtitle": "S"}), json!(["subtitle"]), "both in `fields` and in `clear`"),
+        (json!({"subtitle": null}), json!([]), "`subtitle` must be a string"),
+        (json!({"page_count": 0}), json!(["genre"]), "2 fields were refused"),
+        (json!({}), json!([]), "`fields` is empty and `clear` names nothing"),
+    ] {
+        let msg = f
+            .agent
+            .err("propose_title_metadata", json!({"title_id": title, "fields": fields, "clear": clear, "sources": ["https://example.org/n"]}))
+            .await;
+        assert!(msg.contains(expected), "{expected}: {msg}");
+    }
+    // `fields` may be left out.
+    let id = file(&f, "propose_title_metadata", json!({"title_id": title, "clear": ["subtitle"], "sources": ["https://example.org/n"]})).await;
+    exec(&pool, &format!("UPDATE titles SET subtitle = 'Juste' WHERE id = {title}")).await;
+    let (_, body) = accept(&f, &pool, id).await;
+    assert_eq!(decision(&pool, id).await.0, "stale", "{body}");
+    assert_eq!(stored(&pool, title).await.subtitle.as_deref(), Some("Juste"));
+}

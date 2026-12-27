@@ -53,8 +53,9 @@ use crate::services::acceptance::{
     lock_pending_in, mark_stale_in, mark_title_moved_in,
 };
 use crate::services::contributor::ContributorService;
+use crate::services::metadata_clearing::{clearable, is_clear};
 use crate::services::metadata_proposals::{
-    PROPOSABLE_FIELDS, ProposedFields, normalize_text, validate_fields,
+    PROPOSABLE_FIELDS, ProposedFields, normalize_text, validate_request,
 };
 use crate::services::proposals::{Decision, ProposalService, Transition};
 
@@ -144,6 +145,10 @@ pub fn parse_items(items: &[ProposalItemRow]) -> Result<StoredMetadata, String> 
             .get("proposed")
             .cloned()
             .ok_or_else(|| format!("item {}: nothing proposed", row.id))?;
+        // Story 23-8 — only a line that says so empties its field.
+        if proposed.is_null() != is_clear(&v) || (is_clear(&v) && clearable(field).is_none()) {
+            return Err(format!("item {}: {field} is not emptied that way", row.id));
+        }
         let truncated = v
             .get("current_truncated")
             .and_then(Value::as_bool)
@@ -229,7 +234,12 @@ pub fn revalidate(stored: &StoredMetadata, current_year: i32) -> Result<Proposed
     let mut map = Map::new();
     // The genre too is matched by its stored id.
     let mut genres: Vec<(u64, String)> = Vec::new();
+    let mut clear: Vec<String> = Vec::new();
     for s in &stored.scalars {
+        if s.proposed.is_null() {
+            clear.push(s.field.to_string());
+            continue;
+        }
         let value = if s.field == "genre" {
             let id = s.proposed.as_u64().ok_or("the genre is not an id")?;
             genres.push((id, format!("#{id}")));
@@ -252,7 +262,7 @@ pub fn revalidate(stored: &StoredMetadata, current_year: i32) -> Result<Proposed
             .collect();
         map.insert("contributors".into(), Value::Array(entries));
     }
-    validate_fields(&map, &roles, &genres, current_year).map_err(|e| e.to_string())
+    validate_request(&map, &clear, &roles, &genres, current_year).map_err(|e| e.to_string())
 }
 
 /// Validation keeps every contributor entry, in order, with its stored
@@ -490,6 +500,7 @@ async fn accept_in(
         language: valid.language.as_deref(),
         isbn: valid.isbn.as_deref(),
         page_count: valid.page_count,
+        clear: &valid.clear,
     };
     // Only the fields actually written are reported and marked.
     let fields: Vec<&'static str> = stored
@@ -509,7 +520,7 @@ async fn accept_in(
             "isbn" => writes.isbn.is_some(),
             "page_count" => writes.page_count.is_some(),
             _ => false,
-        })
+        } || valid.clear.contains(f))
         .collect();
     if !fields.is_empty() {
         // `publication_year` is tracked as `publication_date`, the column
@@ -739,6 +750,31 @@ mod tests {
                 role: "Auteur".into()
             }])
         );
+    }
+
+    /// Story 23-8 — only `"proposed": null` with `"clear": true`, on a
+    /// clearable field, empties a field.
+    #[test]
+    fn only_an_explicit_clear_empties_a_field() {
+        let item = |field: &str, extra: Value| {
+            let mut v = json!({"line": "field", "field": field, "current": "x"});
+            v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            vec![row(1, 7, v)]
+        };
+        for (field, extra) in [
+            ("subtitle", json!({"proposed": null})),
+            ("subtitle", json!({"proposed": null, "clear": false})),
+            ("subtitle", json!({"proposed": null, "clear": "true"})),
+            ("subtitle", json!({"proposed": "y", "clear": true})),
+            ("title", json!({"proposed": null, "clear": true})),
+            ("isbn", json!({"proposed": null, "clear": true})),
+            ("contributors", json!({"proposed": null, "clear": true})),
+        ] {
+            assert!(parse_items(&item(field, extra.clone())).is_err(), "{field} {extra}");
+        }
+        let good = item("subtitle", json!({"proposed": null, "clear": true}));
+        let valid = revalidate(&parse_items(&good).unwrap(), 2026).unwrap();
+        assert_eq!((valid.clear, valid.subtitle), (vec!["subtitle"], None));
     }
 
     #[test]
