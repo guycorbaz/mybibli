@@ -10,9 +10,10 @@ services:
       MARIADB_DATABASE: mybibli_rust_test
       MARIADB_USER: test
       MARIADB_PASSWORD: test
-    command:
-      - --character-set-server=utf8mb4
-      - --collation-server=utf8mb4_unicode_ci
+    # No character set or collation option, on purpose: the CI's database
+    # starts with MariaDB's defaults, and this one must fail where it fails
+    # (epic 23 retro Q4). The published compose file and the E2E stack use
+    # utf8mb4_unicode_ci, so both collations are tested.
     tmpfs:
       - /var/lib/mysql
     healthcheck:
