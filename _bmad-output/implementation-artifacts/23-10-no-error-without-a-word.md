@@ -1,6 +1,6 @@
 # Story 23.10: No error without a word (#796, #802, #805)
 
-Status: in-progress
+Status: done
 
 ## Story
 
@@ -30,6 +30,10 @@ Acceptance criteria: `epics.md`, story 23.10. Decision: D18. The three texts wer
 | S5 | Logged in again from another tab | The next search removes the line | same |
 
 A search field whose request gets no answer at all stays silent as before: `error.no_answer` speaks of a change to save, and the "connection lost" screen covers a lost network.
+
+### Local gates — 2026-12-27
+
+Clippy 0. Rust: 2168 unit and 1194 integration tests passed. Browser suite: 571 passed, 2 skipped.
 
 ## Senior Developer Review (AI)
 
