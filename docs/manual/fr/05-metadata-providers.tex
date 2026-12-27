@@ -464,8 +464,8 @@ plus haut, cette fois par ISBN. Les champs modifiés à la main sont
 conservés. Un UPC dont la clé de contrôle ISBN-10 est fausse reste tel
 quel, comme les titres des autres types de média. Quand un autre titre
 porte déjà cet ISBN-13, le titre n'est pas modifié et un avertissement
-nomme les deux titres à chaque démarrage, jusqu'à ce que vous régliez
-le doublon à la main. La conversion est idempotente : une fois faite,
+nomme les deux titres à chaque démarrage, jusqu'à ce que vous les
+fusionniez (section~\ref{sec:merge-duplicates}). La conversion est idempotente : une fois faite,
 elle ne trouve plus rien à convertir.
 
 Si les champs restent vides après avoir configuré les bonnes

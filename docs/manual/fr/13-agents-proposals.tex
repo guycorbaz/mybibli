@@ -9,7 +9,7 @@ manquants, une description ou un éditeur absents, une couverture.
 Chaque suggestion arrive sous la forme d'une
 \emph{proposition}\index{proposition} qui attend sur la page
 \textbf{Propositions} qu'un bibliothécaire l'accepte, la modifie ou
-la refuse.
+la refuse. La fusion proposée de deux doublons attend un administrateur.
 
 Ce chapitre couvre :
 
@@ -36,7 +36,7 @@ Ce chapitre couvre :
 titres, les séries et les contributeurs, et il dépose des
 propositions. Rien ne change dans le catalogue tant qu'un
 Bibliothécaire ou un Admin n'accepte pas une proposition sur la page
-Propositions. Refuser une proposition, ou simplement l'ignorer, laisse
+Propositions --- un Admin seulement, pour une fusion. Refuser une proposition, ou simplement l'ignorer, laisse
 le catalogue exactement tel qu'il était.
 \end{note}
 
@@ -59,8 +59,16 @@ Avec une clé \emph{propositions}, un agent peut :
   \item proposer une correction du titre principal (orthographe,
         ponctuation, ou le vrai titre d'une fiche qui ne porte que son
         ISBN), et des valeurs pour le sous-titre, la description,
-        l'éditeur, l'année de publication, le code Dewey d'un titre,
-        et des contributeurs à ajouter ;
+        l'éditeur, l'année de publication, le code Dewey, le type de
+        média, le genre, la langue, l'ISBN et le nombre de pages d'un
+        titre ;
+  \item proposer de \emph{vider} un champ faux : le sous-titre, la
+        description, l'éditeur, l'année de publication, le code Dewey ou
+        le nombre de pages, jamais un autre ;
+  \item proposer des contributeurs à ajouter à un titre, à en retirer, ou
+        dont le rôle y est faux ;
+  \item signaler deux titres, ou deux contributeurs, saisis deux fois, et
+        proposer de les fusionner ;
   \item proposer une image de couverture ;
   \item proposer l'une de vos étiquettes de gestion sur un titre ou un
         volume qu'il juge douteux --- par exemple \emph{Code douteux} ;
@@ -87,9 +95,11 @@ Il ne peut pas :
         emplacements, prêts, étiquettes ;
   \item voir les emprunteurs, les prêts, les utilisateurs, les
         réglages ni les propositions d'une autre clé ;
-  \item effacer une valeur : une proposition complète ou corrige un
-        champ, elle ne le vide jamais, et elle ne fait
-        qu'\emph{ajouter} des contributeurs ;
+  \item supprimer une fiche : une proposition peut vider un champ ou
+        retirer un contributeur d'un titre, mais la fiche du
+        contributeur reste ;
+  \item choisir ce qu'une fusion garde : il ne fait que nommer les deux
+        fiches, un administrateur les compare et décide ;
   \item faire télécharger quoi que ce soit au serveur : une
         couverture proposée est envoyée sous forme d'image, et les
         adresses web que l'agent cite comme sources vous sont
@@ -289,7 +299,7 @@ npx @modelcontextprotocol/inspector --cli \
   --header "Authorization: Bearer mybibli_pr_..." \
   --method tools/list
 \end{lstlisting}
-        Attendu : les quatorze outils de la
+        Attendu : les vingt outils de la
         section~\ref{sec:agents-tools}.
   \item \textbf{En appeler un} :
 \begin{lstlisting}
@@ -385,7 +395,8 @@ n'est pas configurée n'est pas cité. Pour mémoire :
         Chaque résultat porte \texttt{created\_at} et
         \texttt{last\_added\_at} (son dernier ajout).
   \item[\texttt{get\_title}] Un titre complet : champs, contributeurs
-        et rôles, volumes avec le chemin complet de leur emplacement
+        et rôles (chaque crédit avec son numéro, \texttt{credit\_id}),
+        volumes avec le chemin complet de leur emplacement
         (\texttt{location\_path}), leur état et leur date d'ajout,
         positions dans les séries, présence d'une couverture, champs
         modifiés à la main ; ses propres \texttt{created\_at} et
@@ -447,10 +458,14 @@ recherche de la page d'accueil affiche ce titre
         titre que vous possédez peut prendre la position d'un tome
         attendu : il remplit alors ce tome
         (section~\ref{sec:expected-tomes}).
-  \item[\texttt{propose\_title\_metadata}] Une correction du titre, le sous-titre, la description,
-        éditeur, année de publication, code Dewey et contributeurs à
-        ajouter, pour un titre. Une description proposée en HTML est
-        convertie en texte brut au dépôt.
+  \item[\texttt{propose\_title\_metadata}] Des valeurs pour un titre :
+        son titre, son sous-titre, sa description, son éditeur, son année
+        de publication, son code Dewey, son type de média, son genre
+        (l'un des vôtres, par son nom exact), sa langue, son ISBN, son
+        nombre de pages, et des contributeurs à ajouter. \texttt{clear}
+        liste les champs à vider ; \texttt{credits}, les contributeurs à
+        retirer ou dont le rôle change. Une description proposée en HTML
+        est convertie en texte brut au dépôt.
   \item[\texttt{propose\_cover}] Une image de couverture pour un titre
         (JPEG, PNG, WebP ou GIF, 2\,Mio au plus). Depuis la 1.26.0, l'agent
         peut envoyer le fichier lui-même (section~\ref{sec:agents-staging})
@@ -474,6 +489,11 @@ recherche de la page d'accueil affiche ce titre
         deux, avec une note facultative sur l'état et l'édition. Le prix
         catalogue remplit un prix d'achat vide ; depuis la 1.26.0, il peut
         aussi remplacer un prix qui semble faux (voir plus bas).
+  \item[\texttt{propose\_title\_merge}] Deux titres qui n'en font qu'un,
+        saisi deux fois : le titre à conserver, le doublon, et une note
+        facultative de 500 caractères au plus.
+  \item[\texttt{propose\_contributor\_merge}] La même chose pour deux
+        contributeurs.
 \end{description}
 
 Un outil refuse, avec une explication sur laquelle l'agent peut agir,
@@ -486,7 +506,10 @@ inconnue, une étiquette que la notice porte déjà ou qui lui est déjà
 proposée, un total de série inférieur à une position que vous
 possédez, un montant dans une autre devise que la vôtre ou à plus de
 deux décimales, un prix catalogue pour un volume dont le prix d'achat
-ne semble pas faux, ou une proposition que vous avez refusée récemment
+ne semble pas faux, un ISBN qu'un autre titre porte déjà, un genre que
+vous n'avez pas, un champ à vider qui est déjà vide, la fusion de deux
+titres qui sont des éditions différentes
+(section~\ref{sec:merge-duplicates}) ou d'une paire déjà proposée, ou une proposition que vous avez refusée récemment
 (section~\ref{sec:agents-delay}). Chaque
 agent peut avoir au plus 100 propositions de couverture en attente à
 la fois.
@@ -529,7 +552,7 @@ les plus récentes d'abord, 25 par page. Deux filtres la restreignent :
   \item \textbf{Type} --- \emph{Nouvelle série}, \emph{Ajouts à une
         série}, \emph{Métadonnées}, \emph{Couverture},
         \emph{Étiquette}, \emph{Modification de série},
-        \emph{Valeur d'un volume}, ou tous.
+        \emph{Valeur d'un volume}, \emph{Doublon à fusionner}, ou tous.
 \end{itemize}
 
 Chaque ligne nomme l'objet --- le nom de série proposé, ou la série
@@ -567,7 +590,10 @@ s'ouvrent dans un nouvel onglet --- vérifiez-les), et les
         aujourd'hui), \emph{Modifié} ou \emph{Inchangé} ; la valeur
         proposée d'un champ nouveau ou modifié est aussi marquée d'une
         bordure épaisse, si bien que la mise en évidence ne repose
-        jamais sur la seule couleur.
+        jamais sur la seule couleur. Un champ que l'assistant propose de
+        vider porte \emph{sera vidé} à la place d'une valeur. Un
+        contributeur à corriger a sa propre ligne : \emph{Retirer Pierre
+        Seron (Auteur)}, ou \emph{Pierre Seron : Auteur → Illustrateur}.
   \item \textbf{Propositions de couverture} --- la couverture actuelle
         (ou l'image par défaut) à côté de l'image proposée, et une
         phrase qui dit si accepter \emph{ajoute} une couverture ou
@@ -575,6 +601,8 @@ s'ouvrent dans un nouvel onglet --- vérifiez-les), et les
   \item \textbf{Propositions d'étiquette} --- la notice marquée (un
         titre, ou un volume avec son code V et son titre), l'étiquette,
         et la \emph{Note de l'assistant} qui explique le doute.
+  \item \textbf{Propositions de fusion} --- les deux fiches côte à côte
+        (section~\ref{sec:proposals-merge}).
 \end{itemize}
 
 \subsection{Modifier avant d'accepter}
@@ -593,8 +621,12 @@ par l'agent.
   \item Un champ de métadonnées : la valeur proposée (la valeur
         actuelle sert de référence et ne change pas) ; pour les
         contributeurs, chaque nom et rôle --- videz un nom pour
-        écarter ce contributeur.
+        écarter ce contributeur. Le type de média et le genre se
+        choisissent dans une liste.
 \end{itemize}
+
+Un champ à vider et un contributeur à retirer ou à corriger n'ont pas de
+bouton \textbf{Modifier} : retirez la ligne si vous n'êtes pas d'accord.
 
 \textbf{Retirer} enlève une ligne de la proposition (titre, tome
 attendu, champ de métadonnées ou ligne de contributeurs). La ligne
@@ -640,12 +672,37 @@ ne se modifient pas ici : saisissez un autre montant sur la page de
 modification du volume. L'acceptation enregistre une valeur avec la date
 du jour, et le prix catalogue comme prix d'achat.
 
+\subsection{Doublons à fusionner}
+\label{sec:proposals-merge}
+
+Une proposition \emph{Doublon à fusionner} nomme deux titres, ou deux
+contributeurs, que l'assistant croit être les mêmes. Sa page montre les
+deux fiches côte à côte, les sources et la note de l'assistant.
+
+\begin{itemize}
+  \item \textbf{Un administrateur} choisit la valeur à garder pour chaque
+        champ différent, puis clique \textbf{Fusionner} : la même
+        comparaison, les mêmes règles et la même confirmation que pour
+        une fusion faite à la main (section~\ref{sec:merge-duplicates}).
+        Faites d'abord une sauvegarde : une fusion est définitive.
+        \textbf{Refuser} clôt la proposition. Il n'y a pas de bouton
+        \textbf{Accepter}, et rien à modifier.
+  \item \textbf{Un bibliothécaire} lit la même page, sans choix ni
+        bouton : \emph{« Une fusion est définitive : seul un
+        administrateur peut accepter ou refuser cette proposition. »}
+\end{itemize}
+
+L'assistant suggère la fiche à conserver. Pour garder l'autre, refusez
+la proposition et fusionnez à la main depuis la page de la fiche que
+vous préférez.
+
 \subsection{Accepter}
 
 \textbf{Accepter} ouvre une confirmation qui résume ce qui sera
 écrit --- la série créée ou complétée et le nombre de titres et de
-tomes attendus, les champs écrits sur le titre, les contributeurs
-crédités, ou la couverture installée. Une fois confirmé :
+tomes attendus, les champs écrits sur le titre, les champs vidés, les
+contributeurs crédités, retirés ou corrigés, ou la couverture
+installée. Une fois confirmé :
 
 \begin{itemize}
   \item une proposition de série crée la série, place les titres et
@@ -656,7 +713,11 @@ crédités, ou la couverture installée. Une fois confirmé :
         les contributeurs (celui qui est déjà crédité dans ce rôle est
         écarté). Les champs écrits comptent comme \emph{modifiés à la
         main} : un téléchargement automatique ultérieur des
-        métadonnées ne les écrase jamais ;
+        métadonnées ne les écrase jamais. Il en va de même d'un champ
+        vidé, qui reste vide, et des contributeurs corrigés : un
+        téléchargement ne rajoute aucun auteur. Le type de média, le
+        genre et l'ISBN n'ont pas besoin de cette protection : aucun
+        téléchargement ne les change ;
   \item une proposition de couverture installe l'image comme
         couverture du titre, elle aussi protégée des téléchargements
         automatiques de couverture ;
@@ -677,7 +738,9 @@ Une proposition est vérifiée à nouveau au moment où vous l'acceptez.
 Si son objet a changé depuis le dépôt --- le titre ou la série a été
 modifié ou supprimé, une position a été prise entre-temps, une série
 du même nom existe désormais, la couverture a changé, un rôle de
-contributeur a été supprimé ---,
+contributeur a été supprimé, un contributeur à corriger n'est plus
+crédité ainsi, le genre proposé n'existe plus, un autre titre porte
+désormais l'ISBN proposé ---,
 \textbf{rien n'est appliqué} et la proposition devient
 \emph{Périmée} ; le message explique pourquoi. Demandez à l'agent une
 nouvelle proposition fondée sur le catalogue tel qu'il est
@@ -692,8 +755,8 @@ champs a changé depuis son dépôt (à la main, par une autre proposition
 acceptée ou par un téléchargement de métadonnées), une proposition de
 couverture quand la couverture du titre a changé --- et les deux quand
 le titre lui-même a été supprimé ou ré-identifié à la main (son nom,
-son ISBN ou son type de média corrigé ; une correction de titre acceptée
-depuis une proposition laisse les autres propositions valables) ou qu'un rôle de contributeur proposé a été
+son ISBN ou son type de média corrigé ; les mêmes corrections acceptées
+depuis une proposition laissent les autres propositions valables) ou qu'un rôle de contributeur proposé a été
 supprimé. Modifier un champ que la proposition ne touche pas ne rend
 rien périmé.
 
@@ -712,6 +775,13 @@ sur la notice entre-temps. Modifier la notice ne la rend pas périmée :
 jugez sur la note et les sources. Une proposition de série qui remplit
 un tome attendu devient périmée si, entre-temps, un autre titre a pris
 cette position ou si le tome a reçu l'ISBN d'un autre livre.
+
+Une proposition de fusion est périmée quand l'une de ses deux fiches a
+été modifiée, complétée par un téléchargement de métadonnées, supprimée
+ou fusionnée depuis son dépôt ; mybibli le constate à l'ouverture de la
+proposition. Après une
+fusion, les autres propositions en attente sur le doublon deviennent
+périmées elles aussi.
 
 Révoquer une clé (section~\ref{sec:agents-revoke}) rend aussi
 périmées toutes ses propositions en attente ; la page de détail
@@ -737,7 +807,8 @@ casse ni des accents) ; pour des métadonnées, le même titre et
 toute proposition qui comprend l'éditeur, l'année restant libre ; pour
 une couverture, le même titre \emph{et la même image} --- une autre
 image peut être proposée tout de suite ; pour une étiquette, la même
-étiquette sur le même titre ou le même volume. La
+étiquette sur le même titre ou le même volume ; pour une fusion, les
+deux mêmes fiches, quelle que soit celle à conserver. La
 règle vaut pour toutes les clés : créer une nouvelle clé ne la remet
 pas à zéro.
 

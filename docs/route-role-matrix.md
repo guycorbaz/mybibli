@@ -4,13 +4,16 @@
 requires and whether it is subject to CSRF. Generated from
 `src/routes/*.rs` and verified by hand.
 
-**Last updated:** 2026-10-29 (story 11-24) — **complete**: 191
-method+path pairs over 167 paths, checked by diffing the router's
-`.route(…)` calls (`src/routes/`, `src/mcp/`) against this file. The
-2026-09-11 revision (172 pairs) had been made complete after the
+**Last updated:** 2026-12-27 (story 23-13): the merge routes of epic 23
+were added. **Not complete**: the last full check against the router's
+`.route(…)` calls (`src/routes/`, `src/mcp/`) dates from 2026-10-29
+(story 11-24, 191 method+path pairs over 167 paths), and 28 pairs added
+since by epics 13 to 22 still have no row (backups, cover check, skills,
+time zone, default genre, volume move and add, tome position, series
+search and creation from a title, location delete modal). The 2026-09-11 revision (172 pairs) had been made complete after the
 8-5 revision stopped at 82; epic 11 then added the MCP endpoint, the
 proposals pages, expected tomes and proposal line edits, of which the
-expected-tome and line-edit routes were missing until this revision.
+expected-tome and line-edit routes were missing until the 2026-10-29 revision.
 
 **How the roles below were established:** each row's role is the
 `Session::require_role` / `require_role_with_return` call at the top of
@@ -203,7 +206,8 @@ and `list_titles_with_incomplete_metadata` (11-8; `get_series` returns
 the series `version` since 11-12).
 
 Proposal tools (11-12 on — they file a pending proposal for a Librarian or
-Admin to decide and never write the catalog, NFR44): `propose_series_create`
+Admin to decide — an Admin only for a merge — and never write the catalog,
+NFR44): `propose_series_create`
 and `propose_series_attach` (one proposal per series, mandatory http(s)
 sources, refused while another proposal for the same series is pending).
 `propose_series_update` (15-4) proposes a corrected name, type (open /
@@ -222,10 +226,15 @@ shape (`list_volumes_to_value`, 15-6, lists the volumes to value first:
 never valued, then the oldest estimates); amounts in the default currency only (no conversion), at most two
 decimals, one pending value proposal per volume. `get_title` gives each
 volume's edition note and amounts and the document's `default_currency`.
-`propose_title_metadata` (11-13) proposes subtitle, description, publisher,
-publication year, Dewey code and contributors to add for one title; each
+`propose_title_metadata` (11-13, 12-5, 23-7 … 23-9) proposes values for one
+title: title, subtitle, description, publisher, publication year, Dewey code,
+media type, genre, language, ISBN, page count, and contributors to add; each
 field is stored next to the title's current value, unchanged fields are
-dropped, invalid ones refused field by field. `propose_cover` (11-14) takes
+dropped, invalid ones refused field by field. `clear` names the fields to
+empty (subtitle, description, publisher, publication year, Dewey code, page
+count only); `credits` removes a credit or changes its role, by the
+`credit_id` `get_title` gives; the contributor's own record is never touched.
+`propose_cover` (11-14) takes
 the image as base64 (≤ 2 MiB, JPEG / PNG / WebP / GIF matching its declared
 type, checked and re-encoded like a manual upload) and keeps it in
 `<COVERS_DIR>/.staging`, never served by `/covers` (404 on any dot-segment);
@@ -315,7 +324,24 @@ series id / title + set of fields / title), across all keys.
 
 | method | path | role | csrf | note |
 |---|---|---|---|---|
-| GET | `/contributor/{id}` | Anonymous | — | — |
+| GET | `/contributor/{id}` | Anonymous | — | The remembered names are shown to Librarian and above. |
+
+### Merging duplicates (epic 23, #591) (`src/routes/contributor_merge.rs`, `src/routes/title_merge.rs`)
+
+A merge is final (no undo), hence Admin on every step, the page and the search
+included.
+
+| method | path | role | csrf | note |
+|---|---|---|---|---|
+| GET | `/contributor/{id}/merge` | Admin | — | Search, then the comparison (`?duplicate=`). `{id}` is the record kept. |
+| POST | `/contributor/{id}/merge` | Admin | no | Carries the versions of both records; one that changed since gives 409, nothing merged. Also accepts a merge proposal. |
+| GET | `/contributor/{id}/merge/modal` | Admin | — | UX-DR8 modal fragment, HTMX only (405 otherwise). |
+| GET | `/contributor/{id}/merge/search` | Admin | — | JSON, at most 10 results, the kept record left out. |
+| POST | `/contributor/{id}/remembered-names/forget` | Admin | no | Forgets a remembered name; no record changes. |
+| GET | `/title/{id}/merge` | Admin | — | As for contributors; a refused pair (different codes, media types) shows no choice. |
+| POST | `/title/{id}/merge` | Admin | no | Versions and shown state checked under locks (409 otherwise). Also accepts a merge proposal. |
+| GET | `/title/{id}/merge/modal` | Admin | — | UX-DR8 modal fragment, HTMX only (405 otherwise). |
+| GET | `/title/{id}/merge/search` | Admin | — | JSON; title, ISBN or `#id`. |
 
 ### Applying labels to titles and volumes (#443) (`src/routes/entity_labels.rs`)
 
@@ -358,6 +384,11 @@ series id / title + set of fields / title), across all keys.
 
 ### Proposals (stories 11-16 … 11-19) (`src/routes/proposals.rs`, `src/routes/proposal_edit.rs`)
 
+A **merge** proposal (23-11) is read by a Librarian, but every route below that
+decides or edits — the two modals included — answers a Librarian 403
+(`require_decider`). `/accept` refuses the kind for everybody: an Admin merges
+through `POST /title/{id}/merge` or `POST /contributor/{id}/merge`.
+
 | method | path | role | csrf | note |
 |---|---|---|---|---|
 | GET | `/proposals` | Librarian | — | List of agent proposals; `?status=` (default `pending`, `all`), `?kind=`, `?page=`. |
@@ -365,7 +396,7 @@ series id / title + set of fields / title), across all keys.
 | GET | `/proposals/{id}/cover` | Librarian | — | The staged JPEG of a pending cover proposal (`Cache-Control: no-store`); the file name comes from the proposal, never from the URL. `/covers` never serves `.staging`. |
 | GET | `/proposals/{id}/reject-modal` | Librarian | — | UX-DR8 modal fragment, HTMX only (405 otherwise). |
 | POST | `/proposals/{id}/reject` | Librarian | no | Optimistic lock on `version`; optional reason ≤ 1000 characters; discards a staged cover after the commit. |
-| GET | `/proposals/{id}/accept-modal` | Librarian | — | 11-17 / 11-18 — UX-DR8 modal fragment for a pending proposal of any kind, HTMX only (405 otherwise); requires the page's `version`. |
+| GET | `/proposals/{id}/accept-modal` | Librarian | — | 11-17 / 11-18 — UX-DR8 modal fragment for a pending proposal of any kind but `merge`, HTMX only (405 otherwise); requires the page's `version`. |
 | POST | `/proposals/{id}/accept` | Librarian | no | 11-17 / 11-18 — optimistic lock on `version`; staleness (versions + catalog state) re-checked under locks; applies the proposal (series, metadata or cover) in one transaction, or marks it stale; a cover is promoted from staging after the commit. |
 | POST | `/proposals/{id}/items/{item_id}` | Librarian | no | 11-19 — edit one line of a pending proposal (inline form); filing rules re-applied; the agent's values kept in `original_values`. |
 | GET | `/proposals/{id}/items/{item_id}/remove-modal` | Librarian | — | 11-19 — UX-DR8 modal fragment, HTMX only (405 otherwise); refuses a line that cannot be removed (series line, cover line, last metadata line). |

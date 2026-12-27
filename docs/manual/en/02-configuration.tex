@@ -316,11 +316,11 @@ Four taxonomy tables drive the dropdowns you see while
 cataloging. They live under \texttt{/admin > Reference data}:
 
 \begin{description}
-  \item[Genres]\index{genres} The genres assigned to titles. mybibli
-        ships with a baseline FR/EN seed (Fiction, Non-fiction,
-        Biography, \dots) — edit or extend to match your collection.
+  \item[Genres]\index{genres} The genres assigned to titles (Novel,
+        Comics, Non-fiction, \dots) — edit or extend to match your
+        collection.
   \item[Contributor roles]\index{contributor roles} Author,
-        Illustrator, Translator, Editor, Narrator, \dots Used by
+        Illustrator, Translator, Director, Composer, \dots Used by
         title detail pages to attribute the right people to the
         right slots.
   \item[Volume states]\index{volume state} The physical condition
@@ -336,6 +336,10 @@ cataloging. They live under \texttt{/admin > Reference data}:
         They are visible to librarians only: a passing visitor sees
         nothing of them, anywhere.
 \end{description}
+
+\noindent A new library starts with entries in the first four tables,
+named in the default language chosen in the setup wizard
+(section~\ref{sec:first-boot}). There is no starting label.
 
 \subsection*{CRUD semantics}
 
@@ -407,9 +411,9 @@ empty.
 
 \subsection*{Reference data is not translated}
 
-Reference data values are stored verbatim — the FR seed creates a
-genre called ``Roman'' and that is the literal text English-speaking
-users will see if they switch the UI to English. Only the UI
+Reference data values are stored as they are, once for everybody. In a
+library set up in French, the genre ``Roman'' stays ``Roman'' for a
+reader who switches the interface to English. Only the UI
 chrome\index{i18n} (button labels, navigation, error messages) is
 translated.
 

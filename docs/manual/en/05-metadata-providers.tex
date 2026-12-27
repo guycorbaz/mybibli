@@ -424,7 +424,7 @@ queue above, now by ISBN. Fields edited by hand are kept. A UPC that
 fails the ISBN-10 checksum is left as it is, as are titles of other
 media types. When another title already holds that ISBN-13, the title
 is left unchanged and a warning names both titles at every start, until
-you resolve the duplicate by hand. The conversion is idempotent: once
+you merge the two (section~\ref{sec:merge-duplicates}). The conversion is idempotent: once
 done, it finds nothing more to convert.
 
 If the fields are still empty after configuring the right keys

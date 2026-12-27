@@ -236,7 +236,6 @@ MYSQL_PASSWORD=<choisir-un-mot-de-passe-fort>
 MYSQL_ROOT_PASSWORD=<choisir-un-mot-de-passe-fort>
 
 HOST_PORT=8080         # à changer si 8080 est déjà pris sur l'hôte
-APP_LANGUAGE=fr        # ou 'en' pour l'interface en anglais par défaut
 
 MYBIBLI_COOKIE_SECURE=false   # mettre à true uniquement derrière HTTPS
 MYBIBLI_TRUSTED_PROXIES=      # derrière un proxy inverse : son IP ou son
@@ -417,7 +416,6 @@ se lit comme « positionnée » et bascule silencieusement un opt-out.
 \texttt{MYBIBLI\_LOG\_DIR}    & \texttt{/var/log/mybibli} & v1.7.0+. Répertoire des fichiers de journaux à rotation quotidienne dans le conteneur. Mappé sur le volume nommé \texttt{mybibli\_logs}. \\
 \texttt{LOGS\_HOST\_PATH}     & \texttt{./logs-host} & v1.7.0+. Chemin hôte optionnel pour bind mount ; utilisé uniquement si vous décommentez la ligne bind-mount dans \texttt{docker-compose.yml}. \\
 \texttt{RUST\_LOG}            & \texttt{mybibli=info} & Filtre tracing hérité. Pris en compte si \texttt{MYBIBLI\_LOG\_LEVEL} n'est pas défini. \\
-\texttt{APP\_LANGUAGE}        & \texttt{en}     & Langue d'interface par défaut pour les visiteurs anonymes. v1.7.0 ajoute \texttt{de} + \texttt{it} à \texttt{en} / \texttt{fr}. \\
 \texttt{COVERS\_DIR}          & \texttt{./covers} & Chemin de stockage des images de couverture. \\
 \texttt{COVERS\_HOST\_PATH}   & \texttt{./covers-host} & Chemin hôte optionnel pour bind mount ; utilisé uniquement si vous décommentez la ligne bind-mount dans \texttt{docker-compose.yml}. \\
 \texttt{MYBIBLI\_BACKUP\_DIR} & \texttt{./backups} & v1.29.0+. Dossier, dans le conteneur, où mybibli écrit et lit ses sauvegardes (\texttt{/app/backups} dans l'image). Jamais créé par mybibli : montez-le (section~\ref{sec:install-backups}). \\
@@ -471,7 +469,8 @@ comporte quatre étapes :
         seuil de retard de prêt (en jours). La langue par défaut sert aux
         visiteurs dont la langue est inconnue, et à un nouveau titre quand
         ni sa source ni le formulaire n'en donne une. La langue dans
-        laquelle vous lisez l'assistant est présélectionnée.
+        laquelle vous lisez l'assistant est présélectionnée. Ce choix
+        donne aussi leurs noms aux données de départ (plus bas).
   \item \textbf{Terminé.} Un écran récapitulatif. Après confirmation,
         l'assistant écrit \texttt{settings.setup\_completed\_at} et
         se désactive pour la durée de vie de l'installation.
@@ -483,6 +482,24 @@ la bonne étape (il interroge la base à chaque chargement — il n'y a
 pas d'état client à perdre). Une fois le compte administrateur créé,
 seul un administrateur peut continuer : tout autre visiteur est invité
 à se connecter, et un bibliothécaire est refusé.
+
+\subsection*{Les données de départ}\label{sec:starting-data}
+\index{données de départ}
+
+Une bibliothèque neuve n'est pas vide : elle commence avec des genres
+(Roman, BD, Policier, \dots), des états (Neuf, Bon, Usé, Endommagé), des
+rôles de contributeur (Auteur, Illustrateur, Traducteur, \dots) et des
+types de lieu (Pièce, Meuble, Étagère, Boîte). Quand vous cliquez
+\textbf{Terminer la configuration}, mybibli leur donne leurs noms dans la
+langue par défaut choisie à l'étape~3 : français, anglais, allemand ou
+italien.
+
+Cela n'a lieu qu'une fois, et seulement si la bibliothèque ne contient
+encore ni titre ni lieu, corbeille comprise. Changer plus tard la langue
+par défaut dans \texttt{/admin > Système} ne renomme rien, et une
+bibliothèque existante garde ses noms après une mise à jour. Renommez,
+ajoutez ou supprimez ces entrées à votre guise dans \texttt{/admin >
+Données de référence} (section~\ref{sec:reference-data}).
 
 \section{Vérification de l'installation}
 

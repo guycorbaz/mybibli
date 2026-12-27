@@ -350,8 +350,8 @@ démarrage :
         (\texttt{warn}) une ligne par titre laissé tel quel, avec
         \texttt{stored}, \texttt{isbn} et
         \texttt{colliding\_title\_ids}. Retrouvez les doublons en
-        cherchant l'ISBN, gardez-en un, corrigez ou supprimez les autres
-        à la main.
+        cherchant l'ISBN, puis fusionnez-les
+        (section~\ref{sec:merge-duplicates}), ou corrigez l'ISBN erroné.
   \item[\texttt{Stored ISBN: title changed meanwhile; left unchanged}]
         (\texttt{info}) le titre a été enregistré entre la lecture et
         l'écriture ; rare au démarrage.
@@ -379,7 +379,8 @@ premier démarrage de la 1.23.0, ce nombre de conversions est nul. Un
 titre dont l'ISBN-13 appartient déjà à un autre titre n'est pas modifié
 et apparaît en \texttt{warn} à chaque démarrage (\texttt{ISBN-10 stored
 as UPC: another title already holds this ISBN; left unchanged (see \#591)}, avec
-les deux identifiants) jusqu'à ce que vous régliez le doublon.
+les deux identifiants) jusqu'à ce que vous fusionniez les deux titres
+(section~\ref{sec:merge-duplicates}).
 
 \subsection*{Révocation d'une clé d'API}
 
