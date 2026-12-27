@@ -170,6 +170,14 @@ test.describe("Camera scan", () => {
     await expect(page.locator("#scan-field")).toBeFocused();
     await expect(page.getByRole("button", { name: CAMERA_BUTTON })).toHaveCount(0);
     await expect(page.locator("[data-camera-scan-wired]")).toHaveCount(0);
+
+    // A USB scanner burst is posted as before.
+    const isbn = specIsbn("WC", 4);
+    const scan = page.waitForRequest(
+      (r) => r.url().endsWith("/catalog/scan") && r.method() === "POST",
+    );
+    await simulateScan(page, "#scan-field", isbn);
+    expect((await scan).postData() ?? "").toContain(`code=${isbn}`);
   });
 
   test("the title page's V-code field has its Camera button too", async ({ page }) => {

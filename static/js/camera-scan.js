@@ -203,7 +203,7 @@
 
     function buildDialog() {
         dialog = el("dialog",
-            "camera-scan-dialog w-full max-w-lg rounded-lg p-0 bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 border border-stone-200 dark:border-stone-700 shadow-xl backdrop:bg-black/60",
+            "camera-scan-dialog m-auto w-full max-w-lg rounded-lg p-0 bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 border border-stone-200 dark:border-stone-700 shadow-xl backdrop:bg-black/60",
             {
                 id: "camera-scan-dialog",
                 "aria-labelledby": "camera-scan-title",
