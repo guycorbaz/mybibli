@@ -398,15 +398,17 @@ async fn a_wrong_clear_is_refused_and_a_changed_value_is_kept(pool: DbPool) {
 
 /// The live credits of a title: `name/role`, by id.
 async fn credits(pool: &DbPool, title: u64) -> Vec<String> {
-    sqlx::query_scalar(
-        "SELECT CONCAT(c.name, '/', r.name) FROM title_contributors tc \
+    // Two columns, joined here: the collations of the two names may differ, and SQL would then give bytes.
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT c.name, r.name FROM title_contributors tc \
          JOIN contributors c ON c.id = tc.contributor_id JOIN contributor_roles r ON r.id = tc.role_id \
          WHERE tc.title_id = ? AND tc.deleted_at IS NULL ORDER BY c.name, r.name",
     )
     .bind(title)
     .fetch_all(pool)
     .await
-    .unwrap()
+    .unwrap();
+    rows.into_iter().map(|(name, role)| format!("{name}/{role}")).collect()
 }
 
 async fn file_credits(f: &Fx, title: u64, fields: Value, corrections: Value) -> u64 {
