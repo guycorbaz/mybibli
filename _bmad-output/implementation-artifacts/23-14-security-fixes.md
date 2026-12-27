@@ -39,6 +39,7 @@ Lock order: user row, then sessions by primary key.
 | I2 | A sign-in was committed before the change | Its session ends with the others | `a_new_password_ends_the_other_sessions_of_that_user` |
 | I3 | The change is refused (stale version, name taken) | No session ends | `a_refused_password_change_ends_no_session` |
 | I4 | The title is merged, or its cover uploaded, while an accepted cover downloads | The download is dropped; file and address stay | `an_accepted_cover_is_stored_unless_the_title_changed_meanwhile` |
+| I5 | The reader leaves the page right after confirming a cover | The write goes to its end | `an_upload_goes_to_its_end_when_the_reader_leaves` |
 
 ## Decisions
 
@@ -86,3 +87,5 @@ No High, one Medium, four Low, all fixed, in the documentation only: the former 
 ### Release check — 2026-12-27
 
 An independent security check of the assembled release found no High or Medium. Its two Low are fixed here: a cover accepted in a re-download is written under the title's lock and only if the title did not change meanwhile; the development stack and the E2E mock server listen on this machine only.
+
+The browser suite of story 23-8 then failed once on a cover upload: the page was left while the file was being written, and the image was lost (possible since story 23-6 writes the file synced and under the lock). The write now runs in its own task.

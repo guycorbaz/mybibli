@@ -30,6 +30,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::error::AppError;
+
 use tokio::sync::{OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
 
 /// D8: how long a restore waits for the requests already running.
@@ -243,6 +245,24 @@ pub fn write_permit() -> Option<WritePermit> {
     WRITE_SCOPE
         .try_with(|(m, captured)| m.permit_for(*captured))
         .unwrap_or(Some(WritePermit(None)))
+}
+
+/// Run a request's write in its own task, under a write permit: once
+/// started it goes to its end, even if the reader leaves the page. Refused
+/// when a restore started since the request.
+pub async fn run_to_end<T, F>(write: F) -> Result<T, AppError>
+where
+    T: Send + 'static,
+    F: Future<Output = Result<T, AppError>> + Send + 'static,
+{
+    tokio::spawn(rescoped(current_scope(), async move {
+        let Some(_permit) = write_permit() else {
+            return Err(AppError::Internal("write refused: a restore started".to_string()));
+        };
+        write.await
+    }))
+    .await
+    .map_err(|e| AppError::Internal(format!("write task: {e}")))?
 }
 
 #[cfg(test)]

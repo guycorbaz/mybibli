@@ -592,7 +592,11 @@ async fn replace_cover(state: &AppState, title_id: u64, version: i32, url: &str)
             return false;
         }
     };
-    match store_confirmed_cover(&state.pool, title_id, version, &state.covers_dir, &encoded.jpeg).await {
+    let (pool, covers_dir) = (state.pool.clone(), state.covers_dir.clone());
+    let stored = crate::services::maintenance::run_to_end(async move {
+        store_confirmed_cover(&pool, title_id, version, &covers_dir, &encoded.jpeg).await
+    });
+    match stored.await {
         Ok(true) => true,
         Ok(false) => {
             tracing::warn!(title_id, "Cover not replaced: the title changed during the download");
