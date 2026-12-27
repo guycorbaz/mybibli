@@ -41,31 +41,35 @@ Tirer une nouvelle image ne change pas votre \texttt{docker-compose.yml}.
 Les anciens exemplaires de ce fichier publient la base embarquée sur le
 port 3306 de l'hôte, et emploient des mots de passe connus quand
 \texttt{.env} n'en définit pas. Si le service \texttt{db:} du vôtre a un
-bloc \texttt{ports:}, faites ceci une fois, après une sauvegarde
+bloc \texttt{ports:}, ou si \texttt{docker compose} refuse de démarrer
+faute de mot de passe, faites ceci une fois, après une sauvegarde
 (chapitre~\ref{ch:backup}) :
 
 \begin{enumerate}
-  \item Si \texttt{MYSQL\_PASSWORD} ou \texttt{MYSQL\_ROOT\_PASSWORD}
-        manque dans \texttt{.env}, ou vaut encore
-        \texttt{mybibli\_password} ou \texttt{root\_password},
-        choisissez-en de nouveaux (lettres et chiffres) et changez-les dans
-        MariaDB. Ouvrez sa console, avec le mot de passe root actuel
-        (\texttt{root\_password} si vous n'en avez jamais défini) :
+  \item Vérifiez que \texttt{.env} contient les mots de passe en vigueur
+        \emph{aujourd'hui}, sous \texttt{MYSQL\_PASSWORD} et
+        \texttt{MYSQL\_ROOT\_PASSWORD}. Si vous ne les avez jamais définis,
+        ce sont \texttt{mybibli\_password} et \texttt{root\_password}.
+        Lancez ensuite \texttt{docker compose up -d}.
+  \item Si ce sont encore ces deux valeurs, choisissez-en de nouvelles
+        (lettres et chiffres) ; sinon, passez à l'étape 4. Ouvrez la
+        console de MariaDB, avec le mot de passe root d'aujourd'hui :
 \begin{lstlisting}
 docker compose exec db mariadb -u root -p
 \end{lstlisting}
-        puis tapez, avec vos mots de passe :
+        puis tapez, avec vos nouveaux mots de passe (et votre
+        \texttt{MYSQL\_USER} si ce n'est pas \texttt{mybibli}) :
 \begin{lstlisting}
 ALTER USER 'mybibli'@'%' IDENTIFIED BY '<NOUVEAU>';
 ALTER USER 'root'@'%' IDENTIFIED BY '<NOUVEAU_ROOT>';
 ALTER USER 'root'@'localhost' IDENTIFIED BY '<NOUVEAU_ROOT>';
 exit
 \end{lstlisting}
-  \item Écrivez les deux mêmes valeurs dans \texttt{.env}, sous
-        \texttt{MYSQL\_PASSWORD} et \texttt{MYSQL\_ROOT\_PASSWORD}.
+  \item Écrivez les deux nouvelles valeurs dans \texttt{.env}, à la place
+        des anciennes.
   \item Dans \texttt{docker-compose.yml}, supprimez le bloc
-        \texttt{ports:} du service \texttt{db:} (pas celui de
-        \texttt{mybibli:}).
+        \texttt{ports:} du service \texttt{db:}, s'il y en a un (pas celui
+        de \texttt{mybibli:}).
   \item Lancez \texttt{docker compose up -d} : les deux conteneurs sont
         recréés, les données restent dans leur volume.
 \end{enumerate}

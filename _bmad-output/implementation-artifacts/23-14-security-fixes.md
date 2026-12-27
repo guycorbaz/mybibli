@@ -62,7 +62,7 @@ Pulling the image does not change a compose file already installed. The notes mu
 | The compose file builds the connection string from `MYSQL_*` | `docker-compose.yml`, `DATABASE_URL`; no `env_file` |
 | The database is not published | `docker compose config`: one published port, mybibli's; `tests/compose_file.rs` |
 | Former defaults `mybibli_password` / `root_password` | The replaced lines of `docker-compose.yml` |
-| The three `ALTER USER`, then new values in `.env` (ch. 8) | Run on a throwaway `mariadb:10.11` created with the former defaults, recreated on the same volume with the new values: healthy, new passwords accepted for the three accounts, old ones refused |
+| The steps of chapter 8 | Run in order with the real files, database service only, throwaway project: v1.31.2's compose file without passwords, then the new one (refused), the former defaults in `.env`, the three `ALTER USER`, the new values: healthy, port not published, new passwords accepted, old ones refused |
 | Ending the sessions by hand (ch. 12) | Same container: the named user's session ends, another's does not |
 | Edit sets a new password and ends the sessions (ch. 2) | `tests/password_change_sessions.rs` |
 
@@ -73,3 +73,7 @@ E2E: the compose file of the stack gains the opt-in; the cover specs (`cover-fal
 ### Pass 1 — 2026-12-27
 
 No High, two Medium, nine Low, all fixed. Medium: a restore could still log the dump's values; the compose change did not reach an install that only pulls the image, hence the new section of manual chapter 8 and the release-notes requirement. Low: the Docker Hub snippet; no `Referer` from the sources' client; chapter 12 ends the sessions too; a false sentence of chapter 2; the E2E spec asserts the refusal's message; decisions numbered; the compose message names the manual; the IPv6 limit and a more general wording in the threat model.
+
+### Pass 2 — 2026-12-27
+
+No High, one Medium, two Low, all fixed. Medium: an install without passwords was sent to steps whose first command the compose file refused → today's passwords are written first, the section also covers that refusal, and the steps were run with the real files. Low: `MYSQL_USER` may differ; the Docker Hub page on an existing install. Also corrected: chapter 6 described a password reset and an `/account` page that do not exist; the development database listens on this machine only.

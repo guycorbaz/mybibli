@@ -32,7 +32,7 @@ services:
     ports:
       - "${HOST_PORT:-8080}:${PORT:-8080}"
     environment:
-      DATABASE_URL: mysql://${MYSQL_USER:-mybibli}:${MYSQL_PASSWORD:?set it in .env; if this install never had one, see chapter 1 of the manual}@${MYSQL_HOST:-db}:${MYSQL_PORT:-3306}/${MYSQL_DATABASE:-mybibli}?charset=utf8mb4
+      DATABASE_URL: mysql://${MYSQL_USER:-mybibli}:${MYSQL_PASSWORD:?set it in .env; if this install never had one, see chapter 8 of the manual}@${MYSQL_HOST:-db}:${MYSQL_PORT:-3306}/${MYSQL_DATABASE:-mybibli}?charset=utf8mb4
       HOST: ${HOST:-0.0.0.0}
       PORT: ${PORT:-8080}
       RUST_LOG: ${RUST_LOG:-mybibli=info}
@@ -106,10 +106,10 @@ services:
   db:
     image: mariadb:10.11
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set it in .env; if this install never had one, see chapter 1 of the manual}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set it in .env; if this install never had one, see chapter 8 of the manual}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-mybibli}
       MYSQL_USER: ${MYSQL_USER:-mybibli}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set it in .env; if this install never had one, see chapter 1 of the manual}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set it in .env; if this install never had one, see chapter 8 of the manual}
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
