@@ -13,7 +13,7 @@ time zone, default genre, volume move and add, tome position, series
 search and creation from a title, location delete modal). The 2026-09-11 revision (172 pairs) had been made complete after the
 8-5 revision stopped at 82; epic 11 then added the MCP endpoint, the
 proposals pages, expected tomes and proposal line edits, of which the
-expected-tome and line-edit routes were missing until this revision.
+expected-tome and line-edit routes were missing until the 2026-10-29 revision.
 
 **How the roles below were established:** each row's role is the
 `Session::require_role` / `require_role_with_return` call at the top of
@@ -396,7 +396,7 @@ through `POST /title/{id}/merge` or `POST /contributor/{id}/merge`.
 | GET | `/proposals/{id}/cover` | Librarian | — | The staged JPEG of a pending cover proposal (`Cache-Control: no-store`); the file name comes from the proposal, never from the URL. `/covers` never serves `.staging`. |
 | GET | `/proposals/{id}/reject-modal` | Librarian | — | UX-DR8 modal fragment, HTMX only (405 otherwise). |
 | POST | `/proposals/{id}/reject` | Librarian | no | Optimistic lock on `version`; optional reason ≤ 1000 characters; discards a staged cover after the commit. |
-| GET | `/proposals/{id}/accept-modal` | Librarian | — | 11-17 / 11-18 — UX-DR8 modal fragment for a pending proposal of any kind, HTMX only (405 otherwise); requires the page's `version`. |
+| GET | `/proposals/{id}/accept-modal` | Librarian | — | 11-17 / 11-18 — UX-DR8 modal fragment for a pending proposal of any kind but `merge`, HTMX only (405 otherwise); requires the page's `version`. |
 | POST | `/proposals/{id}/accept` | Librarian | no | 11-17 / 11-18 — optimistic lock on `version`; staleness (versions + catalog state) re-checked under locks; applies the proposal (series, metadata or cover) in one transaction, or marks it stale; a cover is promoted from staging after the commit. |
 | POST | `/proposals/{id}/items/{item_id}` | Librarian | no | 11-19 — edit one line of a pending proposal (inline form); filing rules re-applied; the agent's values kept in `original_values`. |
 | GET | `/proposals/{id}/items/{item_id}/remove-modal` | Librarian | — | 11-19 — UX-DR8 modal fragment, HTMX only (405 otherwise); refuses a line that cannot be removed (series line, cover line, last metadata line). |

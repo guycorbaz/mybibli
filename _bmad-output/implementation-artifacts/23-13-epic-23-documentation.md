@@ -68,4 +68,8 @@ No new command. Two blocks the reader copies are touched; neither has been run b
 
 ## Senior Developer Review (AI)
 
-To do.
+### Pass 1 — 2026-12-27
+
+- [Medium] The backup made before a merge may be removed by the rotation after 24 hours → said in the warning.
+- [Medium, dismissed] "Contributors chosen in a title merge are not protected": they are (`title_merge.rs`, mark `contributors`; test `the_duplicates_values_and_contributors_may_be_chosen`).
+- [Low] When a merge proposal is outdated, what a restore brings back, sources after a name typed by hand, a wrong code to correct first, two lines of the role matrix, one line of `CLAUDE.md` → corrected.

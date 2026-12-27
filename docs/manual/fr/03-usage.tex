@@ -554,8 +554,8 @@ fiches en une seule. Les bibliothécaires ne voient pas le lien.
 
 \begin{warning}
 \textbf{Une fusion est définitive.} Rien ne l'annule : restaurer le
-doublon depuis la corbeille ramène la fiche seule, sans ce qui a été
-déplacé. Faites une sauvegarde \emph{avant} de fusionner :
+doublon depuis la corbeille ramène la fiche sans ses volumes, ou un
+contributeur sans ses titres. Faites une sauvegarde \emph{avant} de fusionner :
 
 \begin{enumerate}
   \item Ouvrez \textbf{Admin → Sauvegardes} et cliquez
@@ -566,7 +566,10 @@ déplacé. Faites une sauvegarde \emph{avant} de fusionner :
 
 Restaurer cette sauvegarde (section~\ref{sec:backups-restore}) remet
 toute la bibliothèque dans l'état d'alors : ce qui a été saisi depuis
-est perdu. Vérifiez donc le résultat peu après la fusion.
+est perdu. Vérifiez donc le résultat le jour même. Après 24~heures,
+mybibli peut supprimer cette sauvegarde et n'en garder qu'une plus
+tardive de ce jour-là, faite après la fusion
+(chapitre~\ref{ch:backup}).
 \end{warning}
 
 \subsection{Deux contributeurs}\label{sec:merge-contributors}
@@ -600,7 +603,8 @@ continuer à donner le nom qui a disparu. S'il est retenu, le prochain
 titre qu'une source, ou une proposition de l'assistant IA, apporte sous
 ce nom est attribué au contributeur conservé. Un nom que vous tapez
 vous-même n'est jamais remplacé : le taper crée un contributeur de ce
-nom, ou prend celui qui existe.
+nom, ou prend celui qui existe. Dès lors, les sources qui donnent ce
+nom créditent ce contributeur.
 
 La page du contributeur montre ces noms aux bibliothécaires et aux
 administrateurs, sous \emph{Noms aussi attribués à ce contributeur}. Un
@@ -648,7 +652,7 @@ l'écrase pas.
 \begin{itemize}
   \item \textbf{L'ISBN, l'ISSN ou l'UPC des deux titres diffèrent.} Ce
         sont des éditions différentes, pas des doublons : gardez les
-        deux. Un ISBN-10 et son ISBN-13 comptent comme le même, et un
+        deux. Si l'un des codes est faux, corrigez-le d'abord. Un ISBN-10 et son ISBN-13 comptent comme le même, et un
         code absent d'un côté n'empêche rien.
   \item \textbf{Les types de média diffèrent,} par exemple un livre et
         un DVD. Deux types imprimés (livre, bande dessinée, revue,
