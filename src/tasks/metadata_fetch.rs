@@ -362,15 +362,11 @@ pub async fn update_title_from_metadata(
     // the `title_contributors` junction, not `manually_edited_fields`, and the INSERT
     // IGNORE at line 224 makes re-runs idempotent. Extending the guard to contributor
     // rows is a separate (future) story.
-    // Story 23-9 — except once a librarian accepted a correction of the
-    // title's credits (`contributors` marked): the source's author is not
-    // brought back, even after the removed credit is purged.
-    let credits_corrected = snapshot.parsed_manually_edited_fields().iter().any(|f| f == "contributors");
     if let Some(author_name) = metadata
         .authors
         .first()
         .map(|s| s.trim())
-        .filter(|s| !s.is_empty() && !credits_corrected)
+        .filter(|s| !s.is_empty())
         && let Err(e) = add_author_contributor(pool, title_id, author_name).await
     {
         tracing::warn!(title_id = title_id, error = %e, "Failed to add author contributor");
@@ -559,6 +555,15 @@ async fn add_author_contributor_once(
     // (#591): a remembered name credits the kept contributor, and the credit
     // is written in the same transaction (see `add_to_title`).
     let mut tx = pool.begin().await?;
+    // Story 23-9 — not once the title's credits were corrected or chosen in a
+    // merge (`contributors` marked): the source's author is not brought back,
+    // even after the removed credit is purged. Read under a lock on the title,
+    // taken before the contributor's as an acceptance does: the snapshot may
+    // be older than the mark.
+    match TitleModel::find_by_id_in(&mut tx, title_id, true).await? {
+        Some(t) if !t.parsed_manually_edited_fields().iter().any(|f| f == "contributors") => {}
+        _ => return Ok(()),
+    }
     let contributor_id =
         crate::services::contributor::ContributorService::resolve_source_name_in(&mut tx, author_name)
             .await?

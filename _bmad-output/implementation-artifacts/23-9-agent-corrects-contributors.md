@@ -36,3 +36,7 @@ Order: proposal → title → contributors (shared, by id) → credits (by id).
 ### Pass 1 — 2026-12-27
 
 One Medium, four Low, all fixed. Medium: a merge of titles (23.6) gave the kept title the corrected list without its mark, so a download could bring the removed credit back; a list chosen in a merge is now marked, and the duplicate's own mark follows. Low: a wait in the E2E test; tests for the rejection and history, a deleted role, a malformed line, and two people swapping roles. German and Italian lines checked.
+
+### Pass 2 — 2026-12-27
+
+No Medium or above. Two Low, fixed: the duplicate's mark alone (equal lists, no choice) has its test; the download reads the mark under the title's lock, so a correction or a merge made while it runs is respected too.

@@ -164,6 +164,33 @@ async fn the_duplicates_values_and_contributors_may_be_chosen(pool: DbPool) {
     assert_eq!(credited(&pool, kept).await, before);
 }
 
+/// A corrected list follows although both are equal and nothing is chosen; a
+/// download that read the title before the merge adds no author either.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_corrected_list_stays_corrected_after_the_merge(pool: DbPool) {
+    let kept = title(&pool, "T", "book", None, None).await;
+    let duplicate = title(&pool, "T", "book", None, None).await;
+    let mark = |id: u64| format!("UPDATE titles SET manually_edited_fields = '[\"contributors\"]', version = version + 1 WHERE id = {id}");
+    sqlx::query(&mark(duplicate)).execute(&pool).await.unwrap();
+    merged(run(&pool, request(&pool, kept, duplicate, &[]).await).await);
+    assert_eq!(stored(&pool, kept).await.parsed_manually_edited_fields(), ["contributors"]);
+    let metadata = MetadataResult { title: Some("T".into()), authors: vec!["Downloaded".into()], ..Default::default() };
+    mybibli::tasks::metadata_fetch::update_title_from_metadata(&pool, kept, &metadata).await.unwrap();
+    assert!(credited(&pool, kept).await.is_empty());
+
+    // Marked after the download read the title, before it writes.
+    let other = title(&pool, "O", "book", None, None).await;
+    let mut held = hold(&pool, format!("SELECT id FROM titles WHERE id = {other} FOR UPDATE")).await;
+    let p = pool.clone();
+    let mut fetching =
+        tokio::spawn(async move { mybibli::tasks::metadata_fetch::update_title_from_metadata(&p, other, &metadata).await });
+    waits(&mut fetching, "the download").await;
+    sqlx::query(&mark(other)).execute(&mut *held).await.unwrap();
+    held.commit().await.unwrap();
+    fetching.await.unwrap().unwrap();
+    assert!(credited(&pool, other).await.is_empty());
+}
+
 /// The cover is a file: copied under the kept title's name, or reported (I11).
 #[sqlx::test(migrations = "./migrations")]
 async fn the_chosen_cover_is_copied_or_reported(pool: DbPool) {
