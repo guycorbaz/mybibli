@@ -409,12 +409,17 @@
     // listener below to scope the close to OUR slot — without this,
     // a Pattern A trash success would empty `#admin-modal-slot.innerHTML`
     // and destroy any open ref-data modal (cross-slot coupling).
-    var lastRequestFromAdminSlot = false;
+    var lastRequestFromAdminSlot = null;
     document.body.addEventListener("htmx:beforeRequest", function (evt) {
         var detail = evt.detail || {};
         var slot = document.getElementById("admin-modal-slot");
         if (slot && detail.elt && slot.contains(detail.elt)) {
-            lastRequestFromAdminSlot = true;
+            // Forgotten when the request ends (story 23-10, #802), as modal.js.
+            var request = { xhr: detail.xhr, elt: detail.elt };
+            lastRequestFromAdminSlot = request;
+            request.xhr.addEventListener("loadend", function () {
+                if (lastRequestFromAdminSlot === request) lastRequestFromAdminSlot = null;
+            });
         }
     }, false);
 
@@ -425,10 +430,12 @@
     // (cross-slot guard — Pattern A's modal-close doesn't nuke an open
     // Pattern B modal and vice versa).
     document.body.addEventListener("modal-close", function () {
-        if (!lastRequestFromAdminSlot) return;
-        lastRequestFromAdminSlot = false;
+        // As modal.js: only for the modal that asked, never the next one.
+        var last = lastRequestFromAdminSlot;
+        if (!last || last.xhr.readyState !== 4) return;
+        lastRequestFromAdminSlot = null;
         var slot = document.getElementById("admin-modal-slot");
-        if (slot) slot.innerHTML = "";
+        if (slot && slot.contains(last.elt)) slot.innerHTML = "";
     }, false);
 
     // polish-1 P8 (decision D1): close any open ref-data modal when the

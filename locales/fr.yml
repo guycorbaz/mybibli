@@ -502,6 +502,9 @@ error:
   # et lu par static/js/mybibli.js (feedback htmx:responseError).
   # %{status} substitué côté client.
   server_error_retry: "Erreur serveur (%{status}) — veuillez réessayer."
+  no_answer: "mybibli n’a pas répondu. Vérifiez votre connexion, rechargez la page pour voir si la modification a été enregistrée, puis réessayez."
+  search_session_expired: "Votre session a expiré : la recherche ne peut pas aboutir."
+  log_in_again: "Se reconnecter"
   internal: "Une erreur est survenue de notre côté. Réessayez ; si le problème persiste, contactez votre administrateur."
   not_found: "Introuvable — l'élément a peut-être été déplacé ou supprimé."
   already_deleted_by_another_session: "Cet élément a déjà été supprimé par une autre session — rafraîchissez la page pour voir l'état actuel."

@@ -723,6 +723,10 @@ pub fn build_js_i18n_bundle(locale: &str) -> String {
         },
         "errors": {
             "server_error_retry": rust_i18n::t!("error.server_error_retry", locale = locale).to_string(),
+            // Story 23-10 (#805, #796).
+            "no_answer": rust_i18n::t!("error.no_answer", locale = locale).to_string(),
+            "search_session_expired": rust_i18n::t!("error.search_session_expired", locale = locale).to_string(),
+            "log_in_again": rust_i18n::t!("error.log_in_again", locale = locale).to_string(),
         },
         // Story 22-9 (#710 item 4) — the dismiss name of the generic error
         // line `static/js/mybibli.js` builds.
@@ -1387,6 +1391,9 @@ mod tests {
                     &v["errors"]["server_error_retry"],
                     &en["errors"]["server_error_retry"],
                 ),
+                (&v["errors"]["no_answer"], &en["errors"]["no_answer"]),
+                (&v["errors"]["search_session_expired"], &en["errors"]["search_session_expired"]),
+                (&v["errors"]["log_in_again"], &en["errors"]["log_in_again"]),
             ] {
                 assert_ne!(a, b, "{loc} bundle must differ from en");
                 assert!(

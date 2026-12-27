@@ -503,6 +503,9 @@ error:
   # island and read by static/js/mybibli.js (htmx:responseError
   # feedback). %{status} substituted client-side.
   server_error_retry: "Server error (%{status}) — please try again."
+  no_answer: "mybibli did not answer. Check your connection, reload the page to see whether the change was saved, then try again."
+  search_session_expired: "Your session has expired, so the search cannot run."
+  log_in_again: "Log in again"
   internal: "Something went wrong on our end. Please try again; if the problem continues, contact your administrator."
   not_found: "We couldn't find what you were looking for — it may have been moved or deleted."
   # CR #136 — friendly "your tab is stale" message surfaced when a

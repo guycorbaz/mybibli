@@ -160,4 +160,63 @@ test.describe("Story 22-6 — searchable series field", () => {
     await expect(page.locator("#contributor-autocomplete-dropdown")).toBeHidden();
     await expect(page.locator("#contributor-id-hidden")).not.toHaveValue("");
   });
+
+  // Story 23-10 (#796) — a search field used to fall silent once the session
+  // had expired; the login link must come back here, not to the JSON address.
+  test("an expired session is said under each search field, and its link comes back", async ({ page }) => {
+    const EXPIRED = /^(Your session has expired, so the search cannot run\. Log in again|Votre session a expiré : la recherche ne peut pas aboutir\. Se reconnecter)$/;
+
+    async function expireAndSearch(inputId: string, text: string): Promise<void> {
+      const input = page.locator(`#${inputId}`);
+      const line = page.locator(`#${inputId}-session-expired`);
+      await expect(line).toHaveCount(0);
+      await page.context().clearCookies();
+      await input.click();
+      await input.pressSequentially(text);
+      await expect(line).toHaveText(EXPIRED, { timeout: 10000 });
+      // Said once, and the focus stays in the field.
+      await input.pressSequentially("x");
+      await expect(line).toHaveCount(1);
+      await expect(input).toBeFocused();
+      // No anonymous session is opened behind the user's back.
+      expect((await page.context().cookies()).filter((c) => c.name === "session")).toHaveLength(0);
+    }
+
+    async function logInAgain(inputId: string, back: RegExp): Promise<void> {
+      await page.locator(`#${inputId}-session-expired`).getByRole("link").click();
+      await expect(page).toHaveURL(/\/login\?next=/);
+      await page.fill("#username", "librarian");
+      await page.fill("#password", process.env.TEST_LIBRARIAN_PASSWORD || "librarian");
+      await page.click("#login-submit");
+      await expect(page).toHaveURL(back, { timeout: 10000 });
+    }
+
+    const titleId = await scanTitle(page, specIsbn("SJ", 4));
+    await page.evaluate(() => {
+      htmx.ajax("GET", "/catalog/contributors/form", {
+        target: "#contributor-form-container",
+        swap: "innerHTML",
+      });
+    });
+    await expectHtmxProcessed(page.locator("#contributor-form-container form"));
+    await expireAndSearch("contributor-name-input", "someone");
+    await logInAgain("contributor-name-input", /\/catalog$/);
+
+    await page.goto(`/title/${titleId}`);
+    await expireAndSearch("assign-series", "some series");
+    await logInAgain("assign-series", new RegExp(`/title/${titleId}$`));
+
+    await page.goto("/loans?sort=due&dir=asc");
+    await page.locator("#loans-new-loan-toggle").click();
+    await expireAndSearch("loan-borrower-search", "somebody");
+    // Logged in again from another tab: the next search answers, the line leaves.
+    const other = await page.context().newPage();
+    await loginAs(other, "librarian");
+    await other.close();
+    await page.locator("#loan-borrower-search").pressSequentially("y");
+    await expect(page.locator("#loan-borrower-search-session-expired")).toHaveCount(0, { timeout: 10000 });
+    await page.context().clearCookies();
+    await page.locator("#loan-borrower-search").pressSequentially("z");
+    await logInAgain("loan-borrower-search", /\/loans\?sort=due&dir=asc$/);
+  });
 });

@@ -499,6 +499,9 @@ error:
   # geliefert, gelesen von static/js/mybibli.js (htmx:responseError-
   # Feedback). %{status} wird clientseitig ersetzt.
   server_error_retry: "Serverfehler (%{status}) — bitte versuchen Sie es erneut."
+  no_answer: "mybibli hat nicht geantwortet. Prüfen Sie Ihre Verbindung, laden Sie die Seite neu, um zu sehen, ob die Änderung gespeichert wurde, und versuchen Sie es erneut."
+  search_session_expired: "Ihre Sitzung ist abgelaufen, die Suche ist daher nicht möglich."
+  log_in_again: "Erneut anmelden"
   internal: "Auf unserer Seite ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut; wenn das Problem weiterhin besteht, wenden Sie sich an Ihren Administrator."
   not_found: "Wir konnten nicht finden, wonach Sie gesucht haben — es wurde möglicherweise verschoben oder gelöscht."
   already_deleted_by_another_session: "Dieser Eintrag wurde bereits von einer anderen Sitzung gelöscht — laden Sie die Seite neu, um den aktuellen Stand zu sehen."

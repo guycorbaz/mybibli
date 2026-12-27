@@ -236,6 +236,40 @@
         // UIs (overlay + this FeedbackEntry + search.js's red banner).
     }
 
+    // Story 23-10 (#802) — the error answering a modal's Confirm whose
+    // modal was closed before the answer (Cancel, Escape). htmx sends its
+    // events to the Confirm, which left the page with the modal: they no
+    // longer reach body, so the request itself is watched. Shown once, in
+    // #feedback-list, where the user now is.
+    function initClosedModalErrors() {
+        document.body.addEventListener("htmx:beforeRequest", function (e) {
+            var elt = e.detail && e.detail.elt;
+            var xhr = e.detail && e.detail.xhr;
+            if (!xhr || !elt || !elt.closest || !elt.closest("#modal-slot, #admin-modal-slot")) return;
+            // Its Confirm only, never a lookup made inside the modal.
+            if (elt.tagName !== "FORM" && !elt.closest("[data-modal-confirm]")) return;
+            var gone = false;
+            // Before htmx handles the answer (which may close the modal).
+            xhr.addEventListener("readystatechange", function () {
+                if (xhr.readyState === 4) gone = !document.contains(elt);
+            });
+            xhr.addEventListener("loadend", function () {
+                // The CSRF refusal closes the modal itself (`csrf-rejected`,
+                // modal.js and inline-form.js) before htmx looks for its
+                // HX-Retarget, from the Confirm's root: no longer the page,
+                // so htmx gives up before csrf.js can let the entry in.
+                var refused = xhr.status === 403
+                    && /csrf-rejected/.test(xhr.getResponseHeader("HX-Trigger") || "")
+                    && !document.contains(elt);
+                if (!gone && !refused) return;
+                if (xhr.status >= 200 && xhr.status < 400) return;
+                var entry = window.mybibliFeedback.entryOf(xhr.responseText);
+                if (entry) injectServerFeedback(entry);
+                else injectErrorFeedback(window.mybibliFeedback.genericErrorText(xhr.status));
+            });
+        });
+    }
+
     // Positive shape only: the server addressed the answer to
     // #feedback-list (HX-Retarget, set by AppError::IntoResponse; stripped
     // for modal Confirm requests, which show errors in the modal) and its
@@ -573,6 +607,7 @@
         initFormEscapeHandler();
         initAudioFeedback();
         initHtmxErrorRecovery();
+        initClosedModalErrors();
         initLateFeedbackReveal();
         initFeedbackDismiss();
         initScanUndo();

@@ -49,12 +49,11 @@
                 return;
             }
             debounceTimer = setTimeout(function () {
-                fetch("/borrowers/search?q=" + encodeURIComponent(q))
-                    .then(function (resp) { return resp.ok ? resp.json() : null; })
+                window.mybibliSearch.json("/borrowers/search?q=" + encodeURIComponent(q), searchInput, dropdown)
                     .then(function (data) {
-                        if (!data) return;
                         dropdown.innerHTML = "";
-                        if (data.length === 0) {
+                        // null: the session expired, said under the field (#796).
+                        if (!data || data.length === 0) {
                             dropdown.classList.add("hidden");
                             return;
                         }
