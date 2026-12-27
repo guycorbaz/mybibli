@@ -543,10 +543,11 @@ pub async fn confirm_metadata(
     crate::services::tome::record_confirmed_tome(pool, id, &updated.title, Some(&form.new_title), form.new_detected_tome).await;
 
     // Download new cover if URL provided and accepted
-    if !form.new_cover_url.is_empty() && form.accept_cover.is_some() {
-        if replace_cover(&state, id, updated.version, &form.new_cover_url).await {
-            updated_count += 1;
-        }
+    if !form.new_cover_url.is_empty()
+        && form.accept_cover.is_some()
+        && replace_cover(&state, id, updated.version, &form.new_cover_url).await
+    {
+        updated_count += 1;
     }
 
     // Re-fetch title to get fresh state (including cover URL update)

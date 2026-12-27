@@ -1,5 +1,4 @@
 use std::io::Cursor;
-use std::path::Path;
 
 use image::ImageReader;
 
@@ -16,7 +15,6 @@ pub enum CoverError {
     /// Over the byte or pixel limits of [`encode_cover`] (story 23-2: the
     /// upload names the limits in the reader's language).
     TooLarge(String),
-    Io(String),
 }
 
 impl std::fmt::Display for CoverError {
@@ -24,7 +22,6 @@ impl std::fmt::Display for CoverError {
         match self {
             CoverError::Network(msg) => write!(f, "Cover download failed: {msg}"),
             CoverError::InvalidImage(msg) | CoverError::TooLarge(msg) => write!(f, "Invalid cover image: {msg}"),
-            CoverError::Io(msg) => write!(f, "Cover I/O error: {msg}"),
         }
     }
 }
@@ -102,7 +99,7 @@ const INVENTAIRE_API_BASE_URL_DEFAULT: &str = "https://inventaire.io";
 /// the normalized code (ASCII alphanumerics only) is empty.
 ///
 /// `taille=originale` serves the print-quality scan (often >1500 px wide);
-/// `download_and_resize` brings it down to mybibli's 400 px anyway.
+/// [`encode_cover`] brings it down to mybibli's 400 px anyway.
 pub fn bnf_cover_url_for_ean(ean: &str) -> Option<String> {
     let normalized: String = ean.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
     if normalized.is_empty() {
@@ -158,7 +155,7 @@ pub async fn probe_bnf_cover_url(client: &CoverClient, ean: &str) -> Option<Stri
 /// may sit directly under `entities["isbn:<isbn>"]` or behind a
 /// `redirects` hop to an internal `inv:<id>` URI. The image claim value is
 /// a content hash served from `<base>/img/entities/<hash>` (webp —
-/// `CoverService::download_and_resize` decodes by magic bytes, format
+/// [`encode_cover`] decodes by magic bytes, format
 /// doesn't matter).
 pub async fn probe_inventaire_cover_url(client: &CoverClient, isbn: &str) -> Option<String> {
     let normalized: String = isbn.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
@@ -506,42 +503,6 @@ impl CoverService {
             http::BodyError::Interrupted(msg) => CoverError::Network(msg),
         })
     }
-
-    /// Issue #335 — decode + resize + JPEG-encode + persist raw image bytes.
-    /// The upload handler (`POST /title/:id/cover`) shares [`encode_cover`]
-    /// and writes the file itself, under the title's lock (story 23-6):
-    /// magic-byte format detection (the
-    /// claimed `Content-Type` / extension is ignored — the actual decoder
-    /// is the only authority), max width 400 px Lanczos3, JPEG 80, fixed
-    /// `{title_id}.jpg` filename so re-uploads atomically replace the
-    /// previous file with no orphan accumulation.
-    ///
-    /// Max input size 10 MiB (same as `MAX_COVER_SIZE` in download).
-    pub async fn process_and_save_bytes(
-        bytes: &[u8],
-        title_id: u64,
-        covers_dir: &Path,
-    ) -> Result<String, CoverError> {
-        let encoded = encode_cover(bytes)?;
-        let output = encoded.jpeg;
-
-        // Save to filesystem (async to avoid blocking runtime)
-        let output_path = covers_dir.join(format!("{title_id}.jpg"));
-        tokio::fs::write(&output_path, &output)
-            .await
-            .map_err(|e| CoverError::Io(e.to_string()))?;
-
-        let file_size = output.len();
-        tracing::info!(
-            title_id = title_id,
-            file_size_bytes = file_size,
-            width = encoded.width,
-            height = encoded.height,
-            "Cover image saved"
-        );
-
-        Ok(format!("/covers/{title_id}.jpg"))
-    }
 }
 
 #[cfg(test)]
@@ -689,10 +650,6 @@ mod tests {
         assert_eq!(
             CoverError::InvalidImage("bad format".to_string()).to_string(),
             "Invalid cover image: bad format"
-        );
-        assert_eq!(
-            CoverError::Io("disk full".to_string()).to_string(),
-            "Cover I/O error: disk full"
         );
     }
 
@@ -1064,86 +1021,6 @@ mod tests {
         let _ = std::fs::remove_dir(&temp_dir);
     }
 
-    /// Issue #335 — `process_and_save_bytes` is the shared pipeline used
-    /// by both the provider-chain download and the manual-upload handler.
-    /// Empty input is the fast-fail case the upload handler hits when a
-    /// user submits the form with no file selected.
-    #[tokio::test]
-    async fn process_and_save_bytes_rejects_empty_input() {
-        let temp_dir = std::env::temp_dir().join("mybibli_cover_test_335_empty");
-        std::fs::create_dir_all(&temp_dir).unwrap();
-
-        let result = CoverService::process_and_save_bytes(&[], 1, &temp_dir).await;
-        assert!(matches!(result, Err(CoverError::InvalidImage(_))));
-
-        let _ = std::fs::remove_dir(&temp_dir);
-    }
-
-    #[tokio::test]
-    async fn process_and_save_bytes_rejects_oversize_input() {
-        let temp_dir = std::env::temp_dir().join("mybibli_cover_test_335_big");
-        std::fs::create_dir_all(&temp_dir).unwrap();
-
-        // 11 MiB of zeros — exceeds the 10 MiB cap.
-        let big = vec![0u8; 11 * 1024 * 1024];
-        let result = CoverService::process_and_save_bytes(&big, 1, &temp_dir).await;
-        match result {
-            Err(CoverError::TooLarge(msg)) => {
-                assert!(msg.contains("too large"), "expected 'too large' got: {msg}");
-            }
-            other => panic!("expected TooLarge, got {other:?}"),
-        }
-
-        let _ = std::fs::remove_dir(&temp_dir);
-    }
-
-    #[tokio::test]
-    async fn process_and_save_bytes_rejects_non_image_garbage() {
-        let temp_dir = std::env::temp_dir().join("mybibli_cover_test_335_garbage");
-        std::fs::create_dir_all(&temp_dir).unwrap();
-
-        // Random bytes that aren't a valid image of any format.
-        let garbage = b"this is not an image, just some bytes";
-        let result = CoverService::process_and_save_bytes(garbage, 1, &temp_dir).await;
-        assert!(matches!(result, Err(CoverError::InvalidImage(_))));
-
-        let _ = std::fs::remove_dir(&temp_dir);
-    }
-
-    #[tokio::test]
-    async fn process_and_save_bytes_round_trips_a_real_image() {
-        // Build a 100x150 RGB image (purple), encode as PNG (the manual-
-        // upload accept-list), feed those bytes through the pipeline, and
-        // assert it lands on disk as a valid JPEG at the expected path.
-        let temp_dir = std::env::temp_dir().join("mybibli_cover_test_335_roundtrip");
-        std::fs::create_dir_all(&temp_dir).unwrap();
-
-        let img = image::RgbImage::from_pixel(100, 150, image::Rgb([128, 0, 128]));
-        let dynamic = image::DynamicImage::ImageRgb8(img);
-        let mut png_bytes = Vec::new();
-        dynamic
-            .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
-            .unwrap();
-
-        let out = CoverService::process_and_save_bytes(&png_bytes, 4242, &temp_dir)
-            .await
-            .expect("valid PNG must round-trip through the pipeline");
-        assert_eq!(out, "/covers/4242.jpg");
-
-        let on_disk = temp_dir.join("4242.jpg");
-        assert!(on_disk.exists(), "JPEG must be written to {on_disk:?}");
-        // First bytes of any JPEG are FF D8 FF.
-        let bytes = std::fs::read(&on_disk).unwrap();
-        assert!(
-            bytes.len() >= 3 && bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff,
-            "expected JPEG magic FF D8 FF, got {:02X?}",
-            &bytes[..3.min(bytes.len())]
-        );
-
-        let _ = std::fs::remove_file(&on_disk);
-        let _ = std::fs::remove_dir(&temp_dir);
-    }
-
     // ─── Issue #479 — decode bombs ─────────────────────────────────
 
     /// CRC-32 (IEEE), bit-by-bit — a PNG chunk needs one and pulling a
@@ -1197,71 +1074,50 @@ mod tests {
         png
     }
 
-    #[tokio::test]
-    async fn decode_refuses_a_png_declaring_more_pixels_than_the_budget() {
-        let temp_dir = std::env::temp_dir().join("mybibli_cover_test_479_alloc");
-        std::fs::create_dir_all(&temp_dir).unwrap();
-
+    #[test]
+    fn decode_refuses_a_png_declaring_more_pixels_than_the_budget() {
         // 8000x8000 RGBA = 256 MB — inside the per-side dimension cap, so
         // this is the ALLOCATION budget doing the refusing. 88 bytes of
         // input; before #479 the crate's 512 MiB default let it through.
         let bomb = declared_size_png(8_000, 8_000);
         assert!(bomb.len() < 256, "the bomb must be tiny on the wire");
 
-        match CoverService::process_and_save_bytes(&bomb, 1, &temp_dir).await {
+        match encode_cover(&bomb) {
             Err(CoverError::TooLarge(msg)) => assert!(
                 msg.contains("too large to process"),
                 "expected the operator-facing limit message, got: {msg}"
             ),
             other => panic!("expected the decode to be refused, got {other:?}"),
         }
-        assert!(
-            !temp_dir.join("1.jpg").exists(),
-            "nothing should have been written"
-        );
-
-        let _ = std::fs::remove_dir(&temp_dir);
     }
 
-    #[tokio::test]
-    async fn decode_refuses_a_png_wider_than_the_dimension_cap() {
-        let temp_dir = std::env::temp_dir().join("mybibli_cover_test_479_dimension");
-        std::fs::create_dir_all(&temp_dir).unwrap();
-
+    #[test]
+    fn decode_refuses_a_png_wider_than_the_dimension_cap() {
         // 40000 px on one side — refused from the header, before any
         // pixel work, by the strict dimension limit.
         let bomb = declared_size_png(40_000, 4);
-        match CoverService::process_and_save_bytes(&bomb, 2, &temp_dir).await {
+        match encode_cover(&bomb) {
             Err(CoverError::TooLarge(msg)) => assert!(
                 msg.contains("too large to process"),
                 "expected the operator-facing limit message, got: {msg}"
             ),
             other => panic!("expected the decode to be refused, got {other:?}"),
         }
-
-        let _ = std::fs::remove_dir(&temp_dir);
     }
 
-    #[tokio::test]
-    async fn decode_still_accepts_a_cover_a_librarian_would_actually_upload() {
+    #[test]
+    fn decode_still_accepts_a_cover_a_librarian_would_actually_upload() {
         // The budget must not cost us real covers: 2000x3000 RGB is a
         // generous scan and well inside 64 MiB once decoded.
-        let temp_dir = std::env::temp_dir().join("mybibli_cover_test_479_legit");
-        std::fs::create_dir_all(&temp_dir).unwrap();
-
         let img = image::RgbImage::from_pixel(2000, 3000, image::Rgb([10, 20, 30]));
         let mut png_bytes = Vec::new();
         image::DynamicImage::ImageRgb8(img)
             .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
             .unwrap();
 
-        let out = CoverService::process_and_save_bytes(&png_bytes, 479, &temp_dir)
-            .await
+        let out = encode_cover(&png_bytes)
             .expect("a large but legitimate cover must still be accepted");
-        assert_eq!(out, "/covers/479.jpg");
-
-        let _ = std::fs::remove_file(temp_dir.join("479.jpg"));
-        let _ = std::fs::remove_dir(&temp_dir);
+        assert_eq!((out.width, out.height), (400, 600));
     }
 
     /// A provider that streams without announcing a length must not be
@@ -1275,7 +1131,7 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
 
-        // Accept in a loop: `download_and_resize` tries the https-upgraded
+        // Accept in a loop: `download_bytes` tries the https-upgraded
         // URL first (#427), which burns one connection before it falls
         // back to the declared http one.
         let server = tokio::spawn(async move {
@@ -1314,17 +1170,8 @@ mod tests {
             }
         });
 
-        let temp_dir = std::env::temp_dir().join("mybibli_cover_test_479_stream");
-        std::fs::create_dir_all(&temp_dir).unwrap();
-
         let client = CoverClient::new(true).unwrap();
-        let result = CoverService::download_and_resize(
-            &client,
-            &format!("http://127.0.0.1:{port}/cover.png"),
-            3,
-            &temp_dir,
-        )
-        .await;
+        let result = CoverService::download_bytes(&client, &format!("http://127.0.0.1:{port}/cover.png")).await;
 
         match result {
             Err(CoverError::InvalidImage(msg)) => assert!(
@@ -1335,7 +1182,6 @@ mod tests {
         }
 
         server.abort();
-        let _ = std::fs::remove_dir(&temp_dir);
     }
 
     /// Story 23-14 — a cover on a private address is a failed download, over

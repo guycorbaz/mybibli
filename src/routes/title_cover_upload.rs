@@ -164,7 +164,6 @@ pub async fn upload_cover(
             tracing::info!(title_id = id, reason = %msg, "Cover upload refused");
             AppError::BadRequest(too_large(loc))
         }
-        crate::services::cover::CoverError::Io(msg) => AppError::Internal(msg),
         crate::services::cover::CoverError::Network(msg) => AppError::Internal(msg),
     })?;
 

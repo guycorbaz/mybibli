@@ -609,9 +609,8 @@ pub async fn cover_is_manual(pool: &DbPool, title_id: u64) -> bool {
 /// `covers/{id}.jpg` and record its URL, in one short transaction under
 /// the title row lock, unless the cover was set by hand meanwhile: an
 /// accepted cover proposal marks it under that lock before its file is
-/// promoted, so a download that was in flight never replaces it on disk
-/// (a manual upload still writes its file before marking — pre-existing
-/// window, D-11-18-12). Returns whether the cover was stored.
+/// promoted, and an upload writes its file under it, so a download that was
+/// in flight never replaces it on disk. Returns whether the cover was stored.
 pub async fn store_fetched_cover(
     pool: &DbPool,
     title_id: u64,
@@ -670,21 +669,9 @@ async fn install_cover_in(
     jpeg: &[u8],
     bump_version: bool,
 ) -> Result<(), AppError> {
-    // Written aside, then renamed: a failed write never truncates the
-    // cover in place.
-    let target = covers_dir.join(format!("{title_id}.jpg"));
-    let tmp = covers_dir.join(format!(
-        ".tmp-{}",
-        crate::services::cover_staging::new_staged_name()
-    ));
-    if let Err(e) = tokio::fs::write(&tmp, jpeg).await {
-        let _ = tokio::fs::remove_file(&tmp).await;
-        return Err(AppError::Internal(format!("cover write: {e}")));
-    }
-    if let Err(e) = tokio::fs::rename(&tmp, &target).await {
-        let _ = tokio::fs::remove_file(&tmp).await;
-        return Err(AppError::Internal(format!("cover rename: {e}")));
-    }
+    let path = crate::services::cover_staging::write_cover(covers_dir, title_id, jpeg)
+        .await
+        .map_err(|e| AppError::Internal(format!("cover write: {e}")))?;
     sqlx::query(
         "UPDATE titles SET cover_image_url = ?, version = version + ?, updated_at = NOW() \
          WHERE id = ? AND deleted_at IS NULL",
@@ -692,7 +679,7 @@ async fn install_cover_in(
     // Story 12-2 (review): a cache-busted URL, so every cover write
     // changes the stored URL — what a pending cover proposal compares.
     .bind(crate::services::cover_acceptance::cache_busted(
-        &format!("/covers/{title_id}.jpg"),
+        &path,
         chrono::Utc::now().timestamp(),
     ))
     .bind(i32::from(bump_version))
