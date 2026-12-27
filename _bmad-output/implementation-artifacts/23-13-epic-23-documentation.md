@@ -1,6 +1,6 @@
 # Story 23.13: Documentation (epic 23)
 
-Status: in-progress
+Status: done
 
 ## Story
 
@@ -65,6 +65,10 @@ No new command. Two blocks the reader copies are touched:
 - Configuration chapter: a "FR/EN seed (Fiction, Non-fiction, Biography…)" that never existed; roles "Editor, Narrator" that are not seeded.
 - Role matrix: "subtitle, description, publisher, publication year, Dewey code and contributors to add"; "complete", while 28 routes of epics 13 to 22 have no row (stated there, not filled in: outside this story).
 - `CLAUDE.md`: accepted fields all marked hand-edited; every find-or-create through `ContributorModel` only; the two "known gaps" of 22-9; the literal-name allowlist.
+
+### Local gates — 2026-12-27
+
+Documentation only: the application is the one of story 23.12, whose browser suite passed (581 passed, 2 skipped). Clippy 0. Rust: 2205 unit and 1254 integration tests passed. PDFs rebuilt, no unresolved reference.
 
 ## Senior Developer Review (AI)
 
