@@ -162,6 +162,11 @@
                 {% endif %}
             </div>
 
+            {# Story 23-5 (#591) — outside #title-metadata, which the edit form swaps. #}
+            {% if base.role == "admin" %}
+            <p class="mt-4"><a id="title-merge" href="/title/{{ title.id }}/merge" class="text-sm text-indigo-600 dark:text-indigo-400 hover:underline">{{ merge_label }}</a></p>
+            {% endif %}
+
             {# Fix #318 — contributor block on title detail. Now
                always rendered (even when empty) because the
                Librarian+ "Add contributor" affordance lives here.

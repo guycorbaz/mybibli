@@ -57,6 +57,7 @@ pub mod soft_delete;
 pub mod title;
 pub mod title_detail;
 pub mod title_id_search;
+pub mod title_merge;
 pub mod tome;
 pub mod trash;
 pub mod volume;

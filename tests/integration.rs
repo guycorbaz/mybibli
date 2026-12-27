@@ -129,6 +129,7 @@ mod test_hygiene;
 mod title_cover_upload;
 mod title_default_genre;
 mod title_id_search;
+mod title_merge;
 mod title_series_create;
 mod title_volume_add;
 mod tome_number;

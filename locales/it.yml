@@ -371,6 +371,12 @@ merge:
   confirm: "Unisci"
   done: "«%{name}» è stato unito a «%{kept}»."
   changed: "Non è stato unito nulla: una delle due schede è cambiata nel frattempo. Ricarica la pagina, controllale, poi riprova."
+  title_search: "Titolo, ISBN o #numero del duplicato"
+  title_choose: "Scegli un titolo dall’elenco."
+  contributors_both: "Conserva entrambi gli elenchi"
+  will_move: "Spostato al titolo conservato"
+  refused_code: "Questi titoli non possono essere uniti: %{code} è diverso, quindi sono edizioni diverse."
+  refused_media: "Questi titoli non possono essere uniti: uno è «%{a}», l’altro «%{b}». Se uno ha il tipo di supporto sbagliato, correggilo prima."
 contributor_detail:
   titles: Titoli
   biography: Biografia

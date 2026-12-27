@@ -1,0 +1,51 @@
+{% extends "layouts/base.html" %}
+
+{% block title %}{{ heading }} — mybibli{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto px-4 py-8">
+    <p class="mb-4">
+        <a href="{{ base_url }}" class="text-sm text-indigo-600 dark:text-indigo-400 hover:underline">&larr; {{ title_name }}</a>
+    </p>
+    <h1 class="text-2xl font-bold text-stone-900 dark:text-stone-100">{{ heading }}</h1>
+
+    <div id="merge-panel" class="mt-6" aria-live="polite">
+    {% if let Some(c) = compare %}
+        {% if let Some(reason) = c.refusal %}
+        <p id="merge-refused" class="rounded-md border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 px-4 py-3 text-amber-900 dark:text-amber-200">{{ reason }}</p>
+        {% else %}
+        <p id="merge-choose" class="text-stone-700 dark:text-stone-300">{{ c.choose_values }}</p>
+        {% endif %}
+        {# Story 23-5 writes nothing: 23-6 makes this a form with its button. #}
+        <div id="merge-form" class="mt-4">
+            <table class="w-full table-fixed text-sm text-left">
+                {% include "components/merge_columns.html" %}
+                <tbody class="text-stone-700 dark:text-stone-300">
+                    {% for f in c.fields %}
+                    {% include "components/merge_field_row.html" %}
+                    {% endfor %}
+                </tbody>
+            </table>
+
+            {% if !c.moving.is_empty() %}
+            <section id="merge-moving" aria-labelledby="merge-moving-heading" class="mt-6 text-sm text-stone-700 dark:text-stone-300">
+                <h2 id="merge-moving-heading" class="text-lg font-semibold text-stone-800 dark:text-stone-200">{{ c.will_move }}</h2>
+                {% for g in c.moving %}
+                <h3 class="mt-3 font-medium">{{ g.heading }}</h3>
+                <ul id="merge-moving-{{ g.id }}" class="mt-1 list-disc pl-5">
+                    {% for line in g.lines %}<li class="break-words">{{ line }}</li>{% endfor %}
+                </ul>
+                {% endfor %}
+            </section>
+            {% endif %}
+
+            <div class="mt-6">
+                <a href="{{ base_url }}" class="py-2 text-sm text-stone-600 dark:text-stone-400 hover:underline">{{ cancel_label }}</a>
+            </div>
+        </div>
+    {% else %}
+        {% include "components/merge_search.html" %}
+    {% endif %}
+    </div>
+</div>
+{% endblock %}

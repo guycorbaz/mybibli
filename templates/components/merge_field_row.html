@@ -1,0 +1,38 @@
+{# One line of a merge page: `f` (`routes::merge_view::FieldView`), `c` (its
+   `empty_value`). A field equal on both sides has no choice (D20). #}
+<tr class="border-b border-stone-200 dark:border-stone-700 align-top">
+    <th scope="row" id="merge-row-{{ f.field }}" class="py-3 pr-2 font-medium">{{ f.label }}</th>
+    {% if f.choice %}
+    <td class="py-3 pr-4">
+        <label class="flex items-start gap-2">
+            <input type="radio" id="merge-{{ f.field }}-kept" name="{{ f.field }}" value="kept" class="mt-1"
+                   aria-labelledby="merge-{{ f.field }}-kept-value merge-row-{{ f.field }} merge-col-kept"
+                   {% if !f.duplicate_preselected %}checked{% endif %}>
+            <span id="merge-{{ f.field }}-kept-value" class="min-w-0 break-words whitespace-pre-line">{% if f.kept.is_empty() %}{{ c.empty_value }}{% else if let Some(alts) = f.image_alts %}<img src="{{ f.kept }}" alt="{{ alts.kept }}" class="w-24 rounded-md" loading="lazy">{% else %}{{ f.kept }}{% endif %}</span>
+        </label>
+    </td>
+    <td class="py-3">
+        <label class="flex items-start gap-2">
+            <input type="radio" id="merge-{{ f.field }}-duplicate" name="{{ f.field }}" value="duplicate" class="mt-1"
+                   aria-labelledby="merge-{{ f.field }}-duplicate-value merge-row-{{ f.field }} merge-col-duplicate"
+                   {% if f.duplicate_preselected %}checked{% endif %}>
+            <span id="merge-{{ f.field }}-duplicate-value" class="min-w-0 break-words whitespace-pre-line">{% if f.duplicate.is_empty() %}{{ c.empty_value }}{% else if let Some(alts) = f.image_alts %}<img src="{{ f.duplicate }}" alt="{{ alts.duplicate }}" class="w-24 rounded-md" loading="lazy">{% else %}{{ f.duplicate }}{% endif %}</span>
+        </label>
+    </td>
+    {% else %}
+    <td class="py-3 pr-4 break-words whitespace-pre-line">{% if f.kept.is_empty() %}{{ c.empty_value }}{% else if let Some(alts) = f.image_alts %}<img src="{{ f.kept }}" alt="{{ alts.kept }}" class="w-24 rounded-md" loading="lazy">{% else %}{{ f.kept }}{% endif %}</td>
+    <td class="py-3 break-words whitespace-pre-line">{% if f.duplicate.is_empty() %}{{ c.empty_value }}{% else if let Some(alts) = f.image_alts %}<img src="{{ f.duplicate }}" alt="{{ alts.duplicate }}" class="w-24 rounded-md" loading="lazy">{% else %}{{ f.duplicate }}{% endif %}</td>
+    {% endif %}
+</tr>
+{% if let Some(both) = f.both %}
+<tr class="border-b border-stone-200 dark:border-stone-700">
+    <td></td>
+    <td colspan="2" class="pb-3">
+        <label class="flex items-start gap-2">
+            <input type="radio" id="merge-{{ f.field }}-both" name="{{ f.field }}" value="both" class="mt-1"
+                   aria-labelledby="merge-{{ f.field }}-both-value merge-row-{{ f.field }}">
+            <span id="merge-{{ f.field }}-both-value">{{ both }}</span>
+        </label>
+    </td>
+</tr>
+{% endif %}

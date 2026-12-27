@@ -376,6 +376,12 @@ merge:
   confirm: "Zusammenführen"
   done: "„%{name}“ wurde mit „%{kept}“ zusammengeführt."
   changed: "Es wurde nichts zusammengeführt: Einer der beiden Einträge hat sich inzwischen geändert. Laden Sie die Seite neu, prüfen Sie beide und versuchen Sie es erneut."
+  title_search: "Titel, ISBN oder #Nummer der Dublette"
+  title_choose: "Wählen Sie einen Titel aus der Liste."
+  contributors_both: "Beide Listen behalten"
+  will_move: "Wird zum behaltenen Titel verschoben"
+  refused_code: "Diese Titel können nicht zusammengeführt werden: %{code} ist verschieden, es sind also verschiedene Ausgaben."
+  refused_media: "Diese Titel können nicht zusammengeführt werden: Einer ist „%{a}“, der andere „%{b}“. Ist ein Medientyp falsch, korrigieren Sie ihn zuerst."
 contributor_detail:
   titles: Titel
   biography: Biografie

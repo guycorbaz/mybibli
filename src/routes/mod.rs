@@ -58,12 +58,14 @@ pub mod loans;
 pub mod proposal_edit;
 pub mod proposals;
 pub mod locations;
+pub mod merge_view;
 pub mod not_found;
 pub mod series;
 pub mod series_expected_tomes;
 pub mod setup;
 pub mod titles;
 pub mod title_cover_upload;
+pub mod title_merge;
 pub mod title_metadata_confirm;
 pub mod title_series_assign;
 pub mod title_series_create;
@@ -305,6 +307,9 @@ pub fn build_router_with_mcp(state: AppState, mcp_config: crate::mcp::McpConfig)
             "/contributor/{id}/delete-modal",
             axum::routing::get(contributors::delete_modal),
         )
+        // Story 23-5 (#591): compare two titles, administrators only.
+        .route("/title/{id}/merge", axum::routing::get(title_merge::merge_page))
+        .route("/title/{id}/merge/search", axum::routing::get(title_merge::merge_search))
         // Story 23-4 (#591): merge a duplicate, administrators only.
         .route(
             "/contributor/{id}/merge",
