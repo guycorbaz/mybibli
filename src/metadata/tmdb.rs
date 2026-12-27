@@ -95,17 +95,14 @@ impl TmdbProvider {
             .query(&[("query", upc), ("api_key", api_key), ("language", language)])
             .send()
             .await
-            .map_err(|e| MetadataError::Network(e.to_string()))?;
+            .map_err(super::http::request_failed)?;
 
         if !response.status().is_success() {
             let status = response.status().as_u16();
             return Err(MetadataError::Network(format!("{status}")));
         }
 
-        let json: serde_json::Value = response
-            .json()
-            .await
-            .map_err(|e| MetadataError::Parse(e.to_string()))?;
+        let json: serde_json::Value = super::http::read_json(response).await?;
 
         parse_tmdb_response(&json)
     }
@@ -388,5 +385,21 @@ mod tests {
         let result = parse_tmdb_response(&json).unwrap().unwrap().metadata;
         assert_eq!(result.title.as_deref(), Some("No Poster Movie"));
         assert!(result.cover_url.is_none());
+    }
+
+    /// Story 23-14 — a failed request says nothing of the key it carried.
+    #[tokio::test]
+    async fn a_failed_request_does_not_show_the_key() {
+        let provider = TmdbProvider {
+            client: Client::new(),
+            settings: Arc::new(RwLock::new(AppSettings {
+                tmdb_api_key: "SECRETKEY".to_string(),
+                ..AppSettings::default()
+            })),
+            base_url: "http://127.0.0.1:1".to_string(),
+        };
+        let e = provider.lookup_by_upc("5051889004578").await.unwrap_err();
+        assert!(matches!(e, MetadataError::Network(_)), "{e}");
+        assert!(!format!("{e} {e:?}").contains("SECRETKEY"), "{e}");
     }
 }

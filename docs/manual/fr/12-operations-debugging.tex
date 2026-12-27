@@ -466,6 +466,16 @@ docker compose exec db mariadb -u root -p mybibli \
       WHERE username = '<UTILISATEUR>' AND deleted_at IS NULL;"
 \end{lstlisting}
 
+Fermez les sessions ouvertes avec l'ancien mot de passe, ce que
+l'interface web ferait d'elle-même :
+
+\begin{lstlisting}
+docker compose exec db mariadb -u root -p mybibli \
+  -e "UPDATE sessions SET deleted_at = NOW() WHERE deleted_at IS NULL \
+      AND user_id = (SELECT id FROM users \
+      WHERE username = '<UTILISATEUR>' AND deleted_at IS NULL);"
+\end{lstlisting}
+
 Vérifiez ensuite la ligne avant de refermer la session :
 
 \begin{lstlisting}

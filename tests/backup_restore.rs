@@ -39,7 +39,7 @@ struct Fixture {
 }
 
 async fn fixture(pool: &DbPool, admin: &str) -> Fixture {
-    mybibli::services::startup::prepare_database(pool).await;
+    mybibli::services::startup::prepare_database(pool).await.expect("prepare database");
     let f = Folders::new();
     let mut state = common::mcp::state_with_pool(pool.clone());
     state.covers_dir = f.covers();
@@ -772,6 +772,59 @@ async fn the_load_reads_the_checked_file_not_the_path_again(pool: DbPool) {
     let loaded = restore::load::load(&pool, &verified, &fx.f.covers()).await.expect("the checked file loads");
     assert_eq!(loaded.covers.len(), 1);
     assert!(title_exists(&pool, "Restore — before").await);
+}
+
+/// Story 23-14 — the dump holds the library's values, secrets included: a
+/// load logs none of its statements, and its failure quotes no value.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_load_puts_no_value_of_the_backup_in_the_log(pool: DbPool) {
+    use sqlx::ConnectOptions;
+    use tracing::instrument::WithSubscriber;
+
+    #[derive(Clone, Default)]
+    struct Captured(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+    impl std::io::Write for Captured {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let captured = Captured::default();
+    let writer = captured.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::TRACE)
+        .with_writer(move || writer.clone())
+        .finish();
+
+    let fx = fixture(&pool, "restore_admin_log").await;
+    seed(&pool, &fx.f.covers()).await;
+    let good = write_backup(&pool, &fx.state.backup).await.unwrap();
+    let broken = name_of(&fx.local_id, "20250104T000000Z");
+    rebuild(&fx.f.backups().join(&good.file_name), &fx.f.backups(), &broken, true, |members, _| {
+        for _ in 0..2 {
+            members[0].1.extend_from_slice(
+                b"INSERT INTO `settings` (`setting_key`, `setting_value`) VALUES ('SECRETVALUE', 'x');\n",
+            );
+        }
+    });
+    let verified = restore::verify_in_folder(&fx.f.backups(), &broken).await.unwrap();
+    // `sqlx::test` turns the statement log off; the application has it on.
+    let logging = pool.connect_options().as_ref().clone().log_statements("debug".parse().unwrap());
+    let logging = DbPool::connect_with(logging).await.unwrap();
+    let failure = async {
+        // The capture works: that pool's own statements are logged.
+        sqlx::query("SELECT 'CONTROLVALUE'").execute(&logging).await.unwrap();
+        restore::load::load(&logging, &verified, &fx.f.covers()).await.unwrap_err()
+    }
+    .with_subscriber(subscriber)
+    .await;
+    assert!(failure.0.contains("1062") && !failure.0.contains("SECRETVALUE"), "{failure}");
+    let log = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
+    assert!(log.contains("CONTROLVALUE"), "{log}");
+    assert!(!log.contains("INSERT INTO") && !log.contains("SECRETVALUE"), "{log}");
 }
 
 /// Medium 1: a restore whose rollback fails keeps the backup guard for the

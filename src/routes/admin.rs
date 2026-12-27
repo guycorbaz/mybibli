@@ -417,7 +417,7 @@ fn spawn_bulk_bnf_worker(
     // no shared mutable references.
     let pool_clone = state.pool.clone();
     let registry_clone = state.registry.clone();
-    let http_client_clone = state.http_client.clone();
+    let cover_client_clone = state.cover_client.clone();
     let covers_dir_clone = state.covers_dir.clone();
     let status_clone = state.bulk_cover_fetch.clone();
     let timeout_secs = {
@@ -465,7 +465,7 @@ fn spawn_bulk_bnf_worker(
                     registry_clone.clone(),
                     timeout_secs,
                     per_provider_timeouts.clone(),
-                    http_client_clone.clone(),
+                    cover_client_clone.clone(),
                     covers_dir_clone.clone(),
                     true,
                 )

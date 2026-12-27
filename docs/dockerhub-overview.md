@@ -51,7 +51,7 @@ services:
     ports:
       - "8080:8080"
     environment:
-      DATABASE_URL: mysql://mybibli:mybibli@db:3306/mybibli?charset=utf8mb4
+      DATABASE_URL: mysql://mybibli:${MYSQL_PASSWORD:?choose it in .env}@db:3306/mybibli?charset=utf8mb4
       HOST: "0.0.0.0"
       PORT: "8080"
       # v1.7.0+: persistent file logging + admin-controlled level.
@@ -93,10 +93,10 @@ services:
   db:
     image: mariadb:11
     environment:
-      MARIADB_ROOT_PASSWORD: changeme
+      MARIADB_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?choose it in .env}
       MARIADB_DATABASE: mybibli
       MARIADB_USER: mybibli
-      MARIADB_PASSWORD: mybibli
+      MARIADB_PASSWORD: ${MYSQL_PASSWORD:?choose it in .env}
     volumes:
       - mybibli-db:/var/lib/mysql
     healthcheck:
@@ -109,6 +109,13 @@ volumes:
   mybibli-db:
   mybibli-covers:
   mybibli-logs:
+```
+
+Choose the two passwords (letters and digits) in a file named `.env`, next to it:
+
+```bash
+MYSQL_PASSWORD=
+MYSQL_ROOT_PASSWORD=
 ```
 
 Run it:

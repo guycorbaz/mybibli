@@ -105,7 +105,7 @@ pub async fn fetch_metadata_chain(
     registry: Arc<ProviderRegistry>,
     timeout_secs: u64,
     per_provider_timeouts: crate::metadata::chain::ProviderTimeouts,
-    http_client: reqwest::Client,
+    cover_client: crate::services::cover_client::CoverClient,
     covers_dir: PathBuf,
     force_refresh: bool,
 ) {
@@ -118,7 +118,7 @@ pub async fn fetch_metadata_chain(
         registry,
         timeout_secs,
         per_provider_timeouts,
-        http_client,
+        cover_client,
         covers_dir,
         force_refresh,
     )
@@ -149,7 +149,7 @@ pub async fn fetch_metadata_chain_outcome(
     registry: Arc<ProviderRegistry>,
     timeout_secs: u64,
     per_provider_timeouts: crate::metadata::chain::ProviderTimeouts,
-    http_client: reqwest::Client,
+    cover_client: crate::services::cover_client::CoverClient,
     covers_dir: PathBuf,
     force_refresh: bool,
 ) -> FetchOutcome {
@@ -227,11 +227,11 @@ pub async fn fetch_metadata_chain_outcome(
                 None
             } else {
                 // Resolve cover URL via the shared fallback helper (fix #225 + #228).
-                resolve_cover_url_with_fallback(&http_client, &metadata, &code, &code_type).await
+                resolve_cover_url_with_fallback(&cover_client, &metadata, &code, &code_type).await
             };
 
             let outcome = if let Some(cover_url) = cover_url.as_deref() {
-                let fetched = match CoverService::download_bytes(&http_client, cover_url).await {
+                let fetched = match CoverService::download_bytes(&cover_client, cover_url).await {
                     Ok(bytes) => crate::services::cover::encode_cover(&bytes).map(|e| e.jpeg),
                     Err(e) => Err(e),
                 };
@@ -253,7 +253,7 @@ pub async fn fetch_metadata_chain_outcome(
                         }
                     }
                     Err(e) => {
-                        tracing::warn!(title_id = title_id, cover_url = %cover_url, error = %e, "Cover download failed");
+                        tracing::warn!(title_id = title_id, cover_url = %crate::services::cover_client::loggable_url(cover_url), error = %e, "Cover download failed");
                         if let Err(db_err) = update_cover_image_url(&pool, title_id, None).await {
                             tracing::warn!(title_id = title_id, error = %db_err, "Failed to clear cover_image_url after download failure");
                         }

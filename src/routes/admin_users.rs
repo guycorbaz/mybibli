@@ -499,6 +499,7 @@ pub async fn admin_users_update(
         &username,
         &form.role,
         password_hash.as_deref(),
+        session.token.as_deref(),
     )
     .await
     {

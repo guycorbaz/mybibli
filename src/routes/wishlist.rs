@@ -259,7 +259,7 @@ pub async fn wishlist_preview_isbn(
         match metadata {
             Some(m) => {
                 let cover_url = crate::services::cover::resolve_cover_url_with_fallback(
-                    &state.http_client,
+                    &state.cover_client,
                     &m,
                     isbn,
                     &CodeType::Isbn,

@@ -149,7 +149,7 @@ impl MetadataProvider for GoogleBooksProvider {
             .get(&url)
             .send()
             .await
-            .map_err(|e| MetadataError::Network(e.to_string()))?;
+            .map_err(super::http::request_failed)?;
 
         let status = response.status();
         // #23 — typed rate-limit signal. Pre-fix the chain matched
@@ -170,10 +170,7 @@ impl MetadataProvider for GoogleBooksProvider {
             )));
         }
 
-        let json: serde_json::Value = response
-            .json()
-            .await
-            .map_err(|e| MetadataError::Parse(e.to_string()))?;
+        let json: serde_json::Value = super::http::read_json(response).await?;
 
         Ok(Self::parse_response(&json))
     }
@@ -373,5 +370,21 @@ mod tests {
             Arc::new(RwLock::new(AppSettings::default())),
         );
         assert_eq!(provider.name(), "google_books");
+    }
+
+    /// Story 23-14 — a failed request says nothing of the key it carried.
+    #[tokio::test]
+    async fn a_failed_request_does_not_show_the_key() {
+        let provider = GoogleBooksProvider::with_base_url(
+            reqwest::Client::new(),
+            Arc::new(RwLock::new(AppSettings {
+                google_books_api_key: "SECRETKEY".to_string(),
+                ..AppSettings::default()
+            })),
+            "http://127.0.0.1:1",
+        );
+        let e = provider.lookup_by_isbn("9780134685991").await.unwrap_err();
+        assert!(matches!(e, MetadataError::Network(_)), "{e}");
+        assert!(!format!("{e} {e:?}").contains("SECRETKEY"), "{e}");
     }
 }

@@ -29,6 +29,9 @@ services:
       # calls the real BnF Couvertures / Inventaire.io services.
       BNF_COVERS_BASE_URL: "http://mock-metadata:9090"
       INVENTAIRE_API_BASE_URL: "http://mock-metadata:9090"
+      # Story 23-14 — covers come from public addresses only; the mock is on
+      # this stack's private network. Test stacks only, never in production.
+      MYBIBLI_ALLOW_PRIVATE_COVER_HOSTS: "1"
       GOOGLE_BOOKS_API_BASE_URL: "http://mock-metadata:9090"
       OPEN_LIBRARY_API_BASE_URL: "http://mock-metadata:9090"
       # #439 / #495 — the Library of Congress is queried through SRU only

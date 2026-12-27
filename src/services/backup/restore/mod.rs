@@ -244,11 +244,10 @@ async fn apply(
 ) -> Result<(), load::LoadError> {
     let loaded = load::load(pool, verified, &cfg.covers_dir).await?;
     load::keep_instance_id(pool, local_id).await?;
-    MIGRATOR
-        .run(pool)
+    MIGRATOR.run(pool).await?;
+    crate::services::startup::prepare_database(pool)
         .await
-        .map_err(|e| load::LoadError(format!("migrations: {e}")))?;
-    crate::services::startup::prepare_database(pool).await;
+        .map_err(|e| load::LoadError(format!("database preparation: {e}")))?;
     let staged = loaded.covers;
     let count = staged.len();
     let placed = tokio::task::spawn_blocking(move || staged.place())

@@ -862,6 +862,7 @@ pub async fn step_1_submit(
             existing_version,
             username,
             new_password,
+            session.token.as_deref(),
         )
         .await
         {

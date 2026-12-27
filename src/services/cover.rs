@@ -3,8 +3,10 @@ use std::path::Path;
 
 use image::ImageReader;
 
+use crate::metadata::http;
 use crate::metadata::provider::MetadataResult;
 use crate::models::media_type::CodeType;
+use crate::services::cover_client::{CoverClient, SendError, loggable_url};
 
 /// Errors that can occur during cover image download and processing.
 #[derive(Debug)]
@@ -62,11 +64,11 @@ pub fn openlibrary_cover_url_for_isbn(isbn: &str) -> Option<String> {
 /// avoids downloading bytes just to discover absence, keeping the warn-log
 /// surface quiet for the common "no cover anywhere" case.
 pub async fn probe_openlibrary_cover_url(
-    client: &reqwest::Client,
+    client: &CoverClient,
     isbn: &str,
 ) -> Option<String> {
     let url = openlibrary_cover_url_for_isbn(isbn)?;
-    match client.head(&url).send().await {
+    match client.head(&url).await {
         Ok(r) if r.status().is_success() => {
             tracing::info!(isbn = %isbn, "Open Library cover fallback: found");
             Some(url)
@@ -125,9 +127,9 @@ pub fn bnf_cover_url_for_ean(ean: &str) -> Option<String> {
 ///   response after the headers — reqwest only streams the body on demand,
 ///   so the image bytes are not downloaded twice.
 /// - The `image/*` content-type check guards against a 2xx HTML error page.
-pub async fn probe_bnf_cover_url(client: &reqwest::Client, ean: &str) -> Option<String> {
+pub async fn probe_bnf_cover_url(client: &CoverClient, ean: &str) -> Option<String> {
     let url = bnf_cover_url_for_ean(ean)?;
-    match client.get(&url).send().await {
+    match client.get(&url).await {
         Ok(r)
             if r.status().is_success()
                 && r.headers()
@@ -158,7 +160,7 @@ pub async fn probe_bnf_cover_url(client: &reqwest::Client, ean: &str) -> Option<
 /// a content hash served from `<base>/img/entities/<hash>` (webp —
 /// `CoverService::download_and_resize` decodes by magic bytes, format
 /// doesn't matter).
-pub async fn probe_inventaire_cover_url(client: &reqwest::Client, isbn: &str) -> Option<String> {
+pub async fn probe_inventaire_cover_url(client: &CoverClient, isbn: &str) -> Option<String> {
     let normalized: String = isbn.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
     if normalized.is_empty() {
         return None;
@@ -168,8 +170,8 @@ pub async fn probe_inventaire_cover_url(client: &reqwest::Client, isbn: &str) ->
     let uri = format!("isbn:{normalized}");
     let api_url = format!("{base}/api/entities/by-uris?uris={uri}");
 
-    let json: serde_json::Value = match client.get(&api_url).send().await {
-        Ok(r) if r.status().is_success() => match r.json().await {
+    let json: serde_json::Value = match client.get(&api_url).await {
+        Ok(r) if r.status().is_success() => match http::read_json(r).await {
             Ok(j) => j,
             Err(e) => {
                 tracing::debug!(isbn = %isbn, error = %e, "Inventaire cover probe: bad JSON");
@@ -235,7 +237,7 @@ pub const COVER_FALLBACK_SOURCES: [&str; 3] =
 /// Never panics, never bubbles errors — the worst outcome is a title
 /// landing cover-less.
 pub async fn resolve_cover_url_with_fallback(
-    client: &reqwest::Client,
+    client: &CoverClient,
     metadata: &MetadataResult,
     code: &str,
     code_type: &CodeType,
@@ -456,7 +458,7 @@ impl CoverService {
     /// Download a cover image from a URL, resize to max 400px width, and save as JPEG 80%.
     /// Returns the local path (e.g., `/covers/42.jpg`) on success.
     pub async fn download_and_resize(
-        client: &reqwest::Client,
+        client: &CoverClient,
         cover_url: &str,
         title_id: u64,
         covers_dir: &Path,
@@ -470,7 +472,7 @@ impl CoverService {
     /// downloads first and writes `covers/{id}.jpg` only after checking,
     /// under the title row lock, that no cover was set by hand meanwhile.
     pub async fn download_bytes(
-        client: &reqwest::Client,
+        client: &CoverClient,
         cover_url: &str,
     ) -> Result<Vec<u8>, CoverError> {
         // Prefer https:// over a declared http:// scheme (provider
@@ -483,17 +485,17 @@ impl CoverService {
         let url = cover_url.replace("http://", "https://");
 
         // Download image bytes
-        let response = match client.get(&url).send().await {
+        let response = match client.get(&url).await {
             Ok(r) => r,
-            Err(upgrade_err) if url != cover_url => {
+            // Story 23-14: a refused address is refused over http too.
+            Err(SendError::Failed(upgrade_err)) if url != cover_url => {
                 tracing::debug!(
-                    original_url = %cover_url,
+                    original_url = %loggable_url(cover_url),
                     error = %upgrade_err,
                     "https-upgraded cover URL unreachable; retrying declared http URL"
                 );
                 client
                     .get(cover_url)
-                    .send()
                     .await
                     .map_err(|e| CoverError::Network(e.to_string()))?
             }
@@ -507,35 +509,14 @@ impl CoverService {
             )));
         }
 
-        // Announced size first — cheapest rejection when the server is honest.
-        if let Some(len) = response.content_length()
-            && len > MAX_COVER_SIZE as u64
-        {
-            return Err(CoverError::InvalidImage(format!(
-                "Image too large: {len} bytes (max {MAX_COVER_SIZE})"
-            )));
-        }
-
-        // Then the body itself, chunk by chunk, stopping the moment the cap
-        // is crossed (issue #479). `Content-Length` is the server's claim,
-        // not a fact: it can be absent (chunked transfer) or simply wrong,
-        // and `response.bytes()` would buffer whatever arrives — an
-        // unbounded allocation driven by a host we do not control.
+        // Counted as it arrives, never trusted on its announced size (#479).
         let mut response = response;
-        let mut bytes: Vec<u8> = Vec::with_capacity(64 * 1024);
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(|e| CoverError::Network(e.to_string()))?
-        {
-            if bytes.len() + chunk.len() > MAX_COVER_SIZE {
-                return Err(CoverError::InvalidImage(format!(
-                    "Image too large: over {MAX_COVER_SIZE} bytes"
-                )));
+        http::read_capped(&mut response, MAX_COVER_SIZE).await.map_err(|e| match e {
+            http::BodyError::TooLarge(cap) => {
+                CoverError::InvalidImage(format!("Image too large: over {cap} bytes"))
             }
-            bytes.extend_from_slice(&chunk);
-        }
-        Ok(bytes)
+            http::BodyError::Interrupted(msg) => CoverError::Network(msg),
+        })
     }
 
     /// Issue #335 — decode + resize + JPEG-encode + persist raw image bytes.
@@ -830,7 +811,7 @@ mod tests {
         // the happy path it'll hang or error — we want it to return early.
         unsafe { std::env::set_var("OPEN_LIBRARY_COVERS_BASE_URL", "http://127.0.0.1:1") };
 
-        let client = reqwest::Client::new();
+        let client = CoverClient::new(true).unwrap();
         let metadata = MetadataResult {
             cover_url: Some("https://example.com/cover.jpg".to_string()),
             ..MetadataResult::default()
@@ -855,7 +836,7 @@ mod tests {
         let prev = std::env::var("OPEN_LIBRARY_COVERS_BASE_URL").ok();
         unsafe { std::env::set_var("OPEN_LIBRARY_COVERS_BASE_URL", "http://127.0.0.1:1") };
 
-        let client = reqwest::Client::new();
+        let client = CoverClient::new(true).unwrap();
         let metadata = MetadataResult::default();
         let upc = resolve_cover_url_with_fallback(&client, &metadata, "012345678905", &CodeType::Upc)
             .await;
@@ -887,10 +868,7 @@ mod tests {
             std::env::set_var("INVENTAIRE_API_BASE_URL", "http://127.0.0.1:1");
         }
 
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(2))
-            .build()
-            .unwrap();
+        let client = CoverClient::new(true).unwrap();
         let metadata = MetadataResult::default();
         let result =
             resolve_cover_url_with_fallback(&client, &metadata, "9782804156893", &CodeType::Isbn)
@@ -923,10 +901,7 @@ mod tests {
         let prev = std::env::var("OPEN_LIBRARY_COVERS_BASE_URL").ok();
         unsafe { std::env::set_var("OPEN_LIBRARY_COVERS_BASE_URL", "http://127.0.0.1:1") };
 
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(2))
-            .build()
-            .unwrap();
+        let client = CoverClient::new(true).unwrap();
         let result = probe_openlibrary_cover_url(&client, "9782804156893").await;
         assert!(result.is_none());
 
@@ -964,10 +939,7 @@ mod tests {
         let prev = std::env::var("BNF_COVERS_BASE_URL").ok();
         unsafe { std::env::set_var("BNF_COVERS_BASE_URL", "http://127.0.0.1:1") };
 
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(2))
-            .build()
-            .unwrap();
+        let client = CoverClient::new(true).unwrap();
         let result = probe_bnf_cover_url(&client, "9782889151486").await;
         assert!(result.is_none());
 
@@ -984,10 +956,7 @@ mod tests {
         let prev = std::env::var("INVENTAIRE_API_BASE_URL").ok();
         unsafe { std::env::set_var("INVENTAIRE_API_BASE_URL", "http://127.0.0.1:1") };
 
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(2))
-            .build()
-            .unwrap();
+        let client = CoverClient::new(true).unwrap();
         let result = probe_inventaire_cover_url(&client, "9782505019845").await;
         assert!(result.is_none());
 
@@ -1065,10 +1034,7 @@ mod tests {
             std::env::set_var("OPEN_LIBRARY_COVERS_BASE_URL", "http://127.0.0.1:1");
         }
 
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(2))
-            .build()
-            .unwrap();
+        let client = CoverClient::new(true).unwrap();
         let metadata = MetadataResult::default();
         let result =
             resolve_cover_url_with_fallback(&client, &metadata, "9782804156893", &CodeType::Isbn)
@@ -1363,7 +1329,7 @@ mod tests {
         let temp_dir = std::env::temp_dir().join("mybibli_cover_test_479_stream");
         std::fs::create_dir_all(&temp_dir).unwrap();
 
-        let client = reqwest::Client::new();
+        let client = CoverClient::new(true).unwrap();
         let result = CoverService::download_and_resize(
             &client,
             &format!("http://127.0.0.1:{port}/cover.png"),
@@ -1382,5 +1348,22 @@ mod tests {
 
         server.abort();
         let _ = std::fs::remove_dir(&temp_dir);
+    }
+
+    /// Story 23-14 — a cover on a private address is a failed download, over
+    /// the upgraded https address and the declared http one alike.
+    #[tokio::test]
+    async fn a_cover_on_a_private_address_is_not_downloaded() {
+        let base = http::test_server::serve("HTTP/1.1 200 OK\r\nContent-Type: image/png", b"png", 1).await;
+        let by_name = base.replace("127.0.0.1", "localhost");
+        for url in [base.clone(), by_name] {
+            let guarded = CoverClient::new(false).unwrap();
+            match CoverService::download_bytes(&guarded, &url).await {
+                Err(CoverError::Network(msg)) => assert!(msg.contains("public network"), "{msg}"),
+                other => panic!("expected a refusal, got {other:?}"),
+            }
+            let opted_in = CoverClient::new(true).unwrap();
+            assert_eq!(CoverService::download_bytes(&opted_in, &url).await.unwrap(), b"png");
+        }
     }
 }

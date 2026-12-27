@@ -584,10 +584,10 @@ actif et la date de dernière activité. Les actions disponibles :
 \begin{itemize}
   \item \textbf{Créer un utilisateur} (haut de page) — nom, mot de
         passe, rôle.
-  \item \textbf{Éditer} — changer le rôle ou renommer. Ne change
-        pas le mot de passe d'un autre utilisateur depuis cette
-        vue ; les changements de mot de passe passent par la page
-        \texttt{/account} de l'utilisateur lui-même.
+  \item \textbf{Éditer} — changer le rôle, renommer ou définir un nouveau
+        mot de passe (vide : inchangé). Un nouveau mot de passe ferme les
+        sessions ouvertes de l'utilisateur ; si vous changez le vôtre,
+        seule celle que vous utilisez reste ouverte.
   \item \textbf{Désactiver} — soft-delete l'utilisateur. Ses
         sessions sont effacées immédiatement ; il ne peut plus se
         reconnecter.

@@ -109,7 +109,7 @@ pub async fn redownload_metadata(
     // either branch consumes it. Both the direct-apply path and the conflict-
     // confirmation form share the same resolved URL.
     let resolved_cover_url =
-        resolve_cover_url_with_fallback(&state.http_client, &metadata, &code, &code_type).await;
+        resolve_cover_url_with_fallback(&state.cover_client, &metadata, &code, &code_type).await;
 
     // Story 13-10 (#579) — strip the tome marker from the proposed title;
     // its number is recorded once the title is saved (review L3).
@@ -545,7 +545,7 @@ pub async fn confirm_metadata(
     if !form.new_cover_url.is_empty() && form.accept_cover.is_some() {
         let covers_dir = &state.covers_dir;
         match CoverService::download_and_resize(
-            &state.http_client,
+            &state.cover_client,
             &form.new_cover_url,
             id,
             covers_dir,
@@ -668,7 +668,7 @@ async fn apply_metadata_to_title(
     // the background-fetch + re-fetch paths (fix #228, extends #225).
     if let Some(cover_url) = cover_url {
         match CoverService::download_and_resize(
-            &state.http_client,
+            &state.cover_client,
             cover_url,
             title.id,
             &state.covers_dir,

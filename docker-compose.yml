@@ -1,6 +1,6 @@
 # Production stack: the published mybibli image + persistent MariaDB + persistent covers.
 #
-# Download this file and `.env.example` (as `.env`), change the passwords in
+# Download this file and `.env.example` (as `.env`), choose the two passwords in
 # `.env`, create the backups folder (`mkdir -p backups && chmod 700 backups`),
 # then `docker compose up -d`. No source tree needed (#784).
 # Working on mybibli itself? `docker-compose.dev.yml` builds from the source.
@@ -32,7 +32,7 @@ services:
     ports:
       - "${HOST_PORT:-8080}:${PORT:-8080}"
     environment:
-      DATABASE_URL: mysql://${MYSQL_USER:-mybibli}:${MYSQL_PASSWORD:-mybibli_password}@${MYSQL_HOST:-db}:${MYSQL_PORT:-3306}/${MYSQL_DATABASE:-mybibli}?charset=utf8mb4
+      DATABASE_URL: mysql://${MYSQL_USER:-mybibli}:${MYSQL_PASSWORD:?set it in .env; if this install never had one, see chapter 1 of the manual}@${MYSQL_HOST:-db}:${MYSQL_PORT:-3306}/${MYSQL_DATABASE:-mybibli}?charset=utf8mb4
       HOST: ${HOST:-0.0.0.0}
       PORT: ${PORT:-8080}
       RUST_LOG: ${RUST_LOG:-mybibli=info}
@@ -106,15 +106,15 @@ services:
   db:
     image: mariadb:10.11
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_password}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set it in .env; if this install never had one, see chapter 1 of the manual}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-mybibli}
       MYSQL_USER: ${MYSQL_USER:-mybibli}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-mybibli_password}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set it in .env; if this install never had one, see chapter 1 of the manual}
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
-    ports:
-      - "${MYSQL_PORT:-3306}:3306"
+    # No `ports:` on purpose: mybibli reaches the database over the compose
+    # network. For a one-off query: `docker compose exec db mariadb -u root -p`.
     volumes:
       - mybibli_db_data:/var/lib/mysql
     healthcheck:

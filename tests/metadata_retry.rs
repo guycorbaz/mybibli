@@ -141,7 +141,7 @@ async fn scan_fetch(state: &mybibli::AppState, title_id: u64, isbn: &str) {
         state.registry.clone(),
         5,
         state.metadata_chain_provider_timeouts(),
-        state.http_client.clone(),
+        state.cover_client.clone(),
         std::env::temp_dir(),
         false,
     )

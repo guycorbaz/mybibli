@@ -157,18 +157,10 @@ pub async fn login(
     let token = crate::utils::generate_session_token();
     let csrf_token = crate::utils::generate_csrf_token();
 
-    // Insert session into database. Explicitly UTC_TIMESTAMP so the
-    // expiry check (Rust-side `Utc::now()`) cannot drift vs a server
-    // `time_zone` that is not UTC.
-    sqlx::query(
-        "INSERT INTO sessions (token, user_id, csrf_token, data, last_activity) \
-         VALUES (?, ?, ?, '{}', UTC_TIMESTAMP())",
-    )
-    .bind(&token)
-    .bind(user_id)
-    .bind(&csrf_token)
-    .execute(pool)
-    .await?;
+    if !crate::models::session::SessionModel::insert_signed_in(pool, &token, &csrf_token, user_id, &password_hash).await? {
+        tracing::info!(username = %username, "Login failed: password changed or user deactivated meanwhile");
+        return render_login_error(jar, &form.next, &session, locale.0, &uri);
+    }
 
     // Soft-delete the anonymous-session row the resolver middleware
     // created for this browser on its first hit (if any). The cookie

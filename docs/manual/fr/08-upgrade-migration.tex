@@ -35,6 +35,41 @@ explicite pour qu'un \texttt{pull} non surveillé n'amène pas une
 release sur laquelle vous n'avez pas lu les notes.
 \end{tip}
 
+\section{Fermer le port de la base d'un ancien fichier compose}\label{sec:upgrade-db-port}
+
+Tirer une nouvelle image ne change pas votre \texttt{docker-compose.yml}.
+Les anciens exemplaires de ce fichier publient la base embarquée sur le
+port 3306 de l'hôte, et emploient des mots de passe connus quand
+\texttt{.env} n'en définit pas. Si le service \texttt{db:} du vôtre a un
+bloc \texttt{ports:}, faites ceci une fois, après une sauvegarde
+(chapitre~\ref{ch:backup}) :
+
+\begin{enumerate}
+  \item Si \texttt{MYSQL\_PASSWORD} ou \texttt{MYSQL\_ROOT\_PASSWORD}
+        manque dans \texttt{.env}, ou vaut encore
+        \texttt{mybibli\_password} ou \texttt{root\_password},
+        choisissez-en de nouveaux (lettres et chiffres) et changez-les dans
+        MariaDB. Ouvrez sa console, avec le mot de passe root actuel
+        (\texttt{root\_password} si vous n'en avez jamais défini) :
+\begin{lstlisting}
+docker compose exec db mariadb -u root -p
+\end{lstlisting}
+        puis tapez, avec vos mots de passe :
+\begin{lstlisting}
+ALTER USER 'mybibli'@'%' IDENTIFIED BY '<NOUVEAU>';
+ALTER USER 'root'@'%' IDENTIFIED BY '<NOUVEAU_ROOT>';
+ALTER USER 'root'@'localhost' IDENTIFIED BY '<NOUVEAU_ROOT>';
+exit
+\end{lstlisting}
+  \item Écrivez les deux mêmes valeurs dans \texttt{.env}, sous
+        \texttt{MYSQL\_PASSWORD} et \texttt{MYSQL\_ROOT\_PASSWORD}.
+  \item Dans \texttt{docker-compose.yml}, supprimez le bloc
+        \texttt{ports:} du service \texttt{db:} (pas celui de
+        \texttt{mybibli:}).
+  \item Lancez \texttt{docker compose up -d} : les deux conteneurs sont
+        recréés, les données restent dans leur volume.
+\end{enumerate}
+
 \section{Sauter des versions intermédiaires}
 
 Passer d'une installation bien plus ancienne (1.3.x par exemple)

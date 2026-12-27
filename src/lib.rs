@@ -137,7 +137,9 @@ pub fn build_identity() -> BuildIdentity {
 pub struct AppState {
     pub pool: DbPool,
     pub settings: Arc<RwLock<AppSettings>>,
-    pub http_client: reqwest::Client,
+    /// Fetches covers, from public addresses only (story 23-14). The
+    /// metadata sources hold their own client (`main.rs`).
+    pub cover_client: services::cover_client::CoverClient,
     pub registry: Arc<ProviderRegistry>,
     pub covers_dir: PathBuf,
     /// Admin → Health tab state (story 8-1). See `tasks::provider_health`
@@ -176,7 +178,7 @@ pub(crate) fn test_state(pool: DbPool) -> AppState {
     AppState {
         pool,
         settings: Arc::new(RwLock::new(AppSettings::default())),
-        http_client: reqwest::Client::new(),
+        cover_client: services::cover_client::CoverClient::new(false).expect("cover client"),
         registry: Arc::new(ProviderRegistry::new()),
         covers_dir: PathBuf::from("/tmp"),
         provider_health: tasks::provider_health::new_provider_health_map(),

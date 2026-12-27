@@ -77,8 +77,7 @@ impl OpenLibraryProvider {
             .map(|key| async move {
                 let url = format!("{}{}.json", self.base_url, key);
                 match self.client.get(&url).send().await {
-                    Ok(resp) if resp.status().is_success() => resp
-                        .json::<serde_json::Value>()
+                    Ok(resp) if resp.status().is_success() => super::http::read_json(resp)
                         .await
                         .ok()
                         .and_then(|json| {
@@ -214,7 +213,7 @@ impl MetadataProvider for OpenLibraryProvider {
             .get(&url)
             .send()
             .await
-            .map_err(|e| MetadataError::Network(e.to_string()))?;
+            .map_err(super::http::request_failed)?;
 
         let status = response.status();
         if status.as_u16() == 404 {
@@ -229,10 +228,7 @@ impl MetadataProvider for OpenLibraryProvider {
             )));
         }
 
-        let json: serde_json::Value = response
-            .json()
-            .await
-            .map_err(|e| MetadataError::Parse(e.to_string()))?;
+        let json: serde_json::Value = super::http::read_json(response).await?;
 
         let parsed = match Self::parse_response(&json) {
             Some(p) => p,

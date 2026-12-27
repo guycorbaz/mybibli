@@ -167,7 +167,7 @@ impl MetadataProvider for BnfProvider {
             .header("User-Agent", "mybibli/0.1.0")
             .send()
             .await
-            .map_err(|e| MetadataError::Network(e.to_string()))?;
+            .map_err(super::http::request_failed)?;
 
         if !response.status().is_success() {
             return Err(MetadataError::Network(format!(
@@ -176,10 +176,7 @@ impl MetadataProvider for BnfProvider {
             )));
         }
 
-        let body = response
-            .text()
-            .await
-            .map_err(|e| MetadataError::Parse(e.to_string()))?;
+        let body = super::http::read_text(response).await?;
 
         Ok(Self::parse_sru_response(&body))
     }

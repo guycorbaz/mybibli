@@ -32,6 +32,17 @@ pub fn is_duplicate_entry(err: &sqlx::Error) -> bool {
         .is_some_and(|db| db.number() == 1062)
 }
 
+/// What a log may say of an error met while loading stored data (story
+/// 23-14): the server's own text quotes values, so only its number and
+/// SQLSTATE are given.
+pub fn error_without_values(err: &sqlx::Error) -> String {
+    let Some(db) = err.as_database_error() else {
+        return err.to_string();
+    };
+    let number = db.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>().map(|e| e.number());
+    format!("server error {} ({})", number.unwrap_or_default(), db.code().unwrap_or_default())
+}
+
 /// Create a database connection pool from the given URL.
 /// The URL must include `?charset=utf8mb4` for proper Unicode support.
 ///
