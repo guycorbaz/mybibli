@@ -32,6 +32,10 @@
 //!   scripts such as Devanagari, which the collation weighs — accepted,
 //!   11-18 re-checks by contributor id): duplicates within the list are
 //!   refused, and a name + role already on the title is dropped.
+//! - **`media_type`, `language`, `isbn`** (strings), **`page_count`**
+//!   (integer) — story 23-7, scalar items; **`genre`** holds the genre's
+//!   **id** in `current` / `proposed`, with `current_name` /
+//!   `proposed_name` for display.
 //! - **`"current_truncated": true`** is added when the title's current
 //!   value was too long to fit the 64 KiB item cap next to the proposed
 //!   one ([`fit_item`]): the string lost its tail, or the list its last
@@ -71,6 +75,8 @@ use crate::db::DbPool;
 use crate::error::AppError;
 use crate::models::contributor::TitleContributorModel;
 use crate::models::contributor_role::ContributorRoleModel;
+use crate::models::genre::GenreModel;
+use crate::models::media_type::MediaType;
 use crate::models::proposal::{ProposalKind, ProposalTarget, ProposalTargetTable};
 use crate::models::title::TitleModel;
 use crate::services::contributor::MAX_CONTRIBUTOR_NAME_CHARS;
@@ -78,16 +84,22 @@ use crate::services::proposals::{
     FiledProposal, MAX_ITEM_VALUES_BYTES, NewProposal, NewProposalItem, ProposalError,
     ProposalService, Refusal, RefusalClass, validate_sources,
 };
-use crate::utils::dewey_code_chars_valid;
+use crate::metadata::language::{language_code, listed_language_code};
+use crate::utils::{IsbnError, dewey_code_chars_valid, parse_isbn};
 
 /// The fields an agent may propose, in item order.
-pub const PROPOSABLE_FIELDS: [&str; 7] = [
+pub const PROPOSABLE_FIELDS: [&str; 12] = [
     "title",
     "subtitle",
     "description",
     "publisher",
     "publication_year",
     "dewey_code",
+    "media_type",
+    "genre",
+    "language",
+    "isbn",
+    "page_count",
     "contributors",
 ];
 /// `titles.title` width (story 12-5, #563).
@@ -103,6 +115,8 @@ pub const MAX_DESCRIPTION_CHARS: usize = 10_000;
 pub const MAX_DEWEY_CHARS: usize = 32;
 /// Earliest publication year accepted.
 pub const MIN_PUBLICATION_YEAR: i32 = 1000;
+/// Highest page count accepted (story 23-7).
+pub const MAX_PAGE_COUNT: i32 = 99_999;
 /// At most this many contributors per proposal.
 pub const MAX_CONTRIBUTORS: usize = 50;
 /// At most this many field errors spelled out in one refusal.
@@ -155,6 +169,20 @@ pub enum FieldProblem {
         role: String,
     },
     ContributorTwice,
+    /// Story 23-7.
+    UnknownMediaType,
+    /// The valid genres are listed once, after every field error.
+    UnknownGenre {
+        genre: String,
+    },
+    UnknownLanguage,
+    Isbn(IsbnError),
+    /// Another live title has this ISBN.
+    IsbnTaken {
+        title_id: u64,
+        title: String,
+    },
+    PageCount,
 }
 
 impl fmt::Display for FieldProblem {
@@ -196,6 +224,28 @@ impl fmt::Display for FieldProblem {
                 write!(f, "\"{role}\" is not a contributor role of this library")
             }
             ContributorTwice => write!(f, "repeats a contributor with the same name and role"),
+            UnknownMediaType => write!(
+                f,
+                "must be one of {}",
+                MediaType::ALL.map(|m| m.to_string()).join(", ")
+            ),
+            UnknownGenre { genre } => write!(
+                f,
+                "\"{genre}\" is not a genre of this library (exact name expected)"
+            ),
+            UnknownLanguage => write!(
+                f,
+                "must be the ISO 639 code of a language (e.g. \"fr\", \"en\")"
+            ),
+            Isbn(IsbnError::Format) => write!(f, "must be an ISBN-13 (978 or 979) or an ISBN-10"),
+            Isbn(IsbnError::Checksum) => write!(f, "has a wrong check digit"),
+            IsbnTaken { title_id, title } => write!(
+                f,
+                "is already the ISBN of title {title_id} (\"{}\"): one of the two records is \
+                 wrong, or they are duplicates",
+                echo_key(title)
+            ),
+            PageCount => write!(f, "must be a whole number between 1 and {MAX_PAGE_COUNT}"),
         }
     }
 }
@@ -224,6 +274,8 @@ pub enum MetadataProposalError {
     Fields {
         errors: Vec<FieldError>,
         roles: Vec<String>,
+        /// The library's genres, listed when a genre was unknown.
+        genres: Vec<String>,
     },
     TitleNotFound {
         title_id: u64,
@@ -266,7 +318,7 @@ impl fmt::Display for MetadataProposalError {
                 "`fields` is empty: give at least one of {}.",
                 PROPOSABLE_FIELDS.join(", ")
             ),
-            Fields { errors, roles } => {
+            Fields { errors, roles, genres } => {
                 write!(
                     f,
                     "{} field{} refused, nothing was filed:",
@@ -292,6 +344,12 @@ impl fmt::Display for MetadataProposalError {
                             roles.join(", ")
                         )?;
                     }
+                }
+                if errors
+                    .iter()
+                    .any(|e| matches!(e.problem, FieldProblem::UnknownGenre { .. }))
+                {
+                    write!(f, "\nThe library's genres are: {}.", genres.join(", "))?;
                 }
                 write!(f, "\nCorrect or remove these fields and call again.")
             }
@@ -375,6 +433,13 @@ pub struct ProposedFields {
     pub publisher: Option<String>,
     pub publication_year: Option<i32>,
     pub dewey_code: Option<String>,
+    // Story 23-7 (#589).
+    pub media_type: Option<String>,
+    /// Id and name of a live genre.
+    pub genre: Option<(u64, String)>,
+    pub language: Option<String>,
+    pub isbn: Option<String>,
+    pub page_count: Option<i32>,
     pub contributors: Option<Vec<ProposedContributor>>,
 }
 
@@ -387,6 +452,12 @@ pub struct CurrentValues {
     pub publisher: Option<String>,
     pub publication_date: Option<NaiveDate>,
     pub dewey_code: Option<String>,
+    pub media_type: Option<String>,
+    /// Id and name (empty when the genre is no longer live).
+    pub genre: Option<(u64, String)>,
+    pub language: Option<String>,
+    pub isbn: Option<String>,
+    pub page_count: Option<i32>,
     /// `(name, role_id, role name)` of each live contributor.
     pub contributors: Vec<(String, u64, String)>,
 }
@@ -508,6 +579,49 @@ fn year(value: &Value, current_year: i32) -> Result<i32, FieldProblem> {
     }
 }
 
+/// A media type by its exact code.
+fn media_type(value: &Value) -> Result<String, FieldProblem> {
+    let v = text(value, usize::MAX, false)?;
+    MediaType::ALL
+        .into_iter()
+        .map(|m| m.to_string())
+        .find(|m| *m == v)
+        .ok_or(FieldProblem::UnknownMediaType)
+}
+
+/// A live genre by its exact name.
+fn genre(value: &Value, genres: &[(u64, String)]) -> Result<(u64, String), FieldProblem> {
+    let v = text(value, usize::MAX, false)?;
+    genres
+        .iter()
+        .find(|(_, name)| normalize_text(name, false) == v)
+        .cloned()
+        .ok_or_else(|| FieldProblem::UnknownGenre { genre: echo_key(&v) })
+}
+
+/// The two-letter code of a listed language, from any of its codes.
+fn language(value: &Value) -> Result<String, FieldProblem> {
+    let v = text(value, usize::MAX, false)?;
+    language_code(&v)
+        .as_deref()
+        .and_then(listed_language_code)
+        .map(str::to_string)
+        .ok_or(FieldProblem::UnknownLanguage)
+}
+
+/// The canonical ISBN-13 (the one ISBN rule, story 17-3).
+fn isbn(value: &Value) -> Result<String, FieldProblem> {
+    parse_isbn(&text(value, usize::MAX, false)?).map_err(FieldProblem::Isbn)
+}
+
+fn page_count(value: &Value) -> Result<i32, FieldProblem> {
+    value
+        .as_i64()
+        .and_then(|n| i32::try_from(n).ok())
+        .filter(|n| (1..=MAX_PAGE_COUNT).contains(n))
+        .ok_or(FieldProblem::PageCount)
+}
+
 /// Validate `contributors`, pushing each problem with its path.
 fn contributors(
     value: &Value,
@@ -617,6 +731,7 @@ fn plain_text_description(
                 problem: FieldProblem::Blank,
             }],
             roles: roles.iter().map(|(_, n)| n.clone()).collect(),
+            genres: Vec::new(),
         });
     }
     proposed.description = Some(plain);
@@ -625,10 +740,11 @@ fn plain_text_description(
 
 /// Validate the proposed fields (pure — unit tested): every problem of
 /// every field is collected, so the agent corrects them in one go.
-/// `roles` are the library's live contributor roles `(id, name)`.
+/// `roles` and `genres` are the library's live ones, `(id, name)`.
 pub fn validate_fields(
     fields: &Map<String, Value>,
     roles: &[(u64, String)],
+    genres: &[(u64, String)],
     current_year: i32,
 ) -> Result<ProposedFields, MetadataProposalError> {
     if fields.is_empty() {
@@ -660,6 +776,11 @@ pub fn validate_fields(
                 single(year(value, current_year).map(|v| out.publication_year = Some(v)))
             }
             "dewey_code" => single(dewey(value).map(|v| out.dewey_code = Some(v))),
+            "media_type" => single(media_type(value).map(|v| out.media_type = Some(v))),
+            "genre" => single(genre(value, genres).map(|v| out.genre = Some(v))),
+            "language" => single(language(value).map(|v| out.language = Some(v))),
+            "isbn" => single(isbn(value).map(|v| out.isbn = Some(v))),
+            "page_count" => single(page_count(value).map(|v| out.page_count = Some(v))),
             "contributors" => out.contributors = contributors(value, roles, &mut errors),
             _ => single(Err(FieldProblem::NotProposable)),
         }
@@ -670,6 +791,7 @@ pub fn validate_fields(
         Err(MetadataProposalError::Fields {
             errors,
             roles: roles.iter().map(|(_, n)| n.clone()).collect(),
+            genres: genres.iter().map(|(_, n)| n.clone()).collect(),
         })
     }
 }
@@ -745,6 +867,33 @@ pub fn diff_against(
             items.insert(at, ("publication_year", item));
         }
     }
+    // Story 23-7.
+    let mut scalar = |field: &'static str, new: Option<Value>, cur: Value| {
+        let Some(new) = new else { return };
+        if new == cur {
+            unchanged.push(field);
+        } else {
+            items.push((
+                field,
+                json!({"line": "field", "field": field, "current": cur, "proposed": new}),
+            ));
+        }
+    };
+    scalar("media_type", proposed.media_type.as_ref().map(|v| json!(v)), json!(current.media_type));
+    scalar(
+        "genre",
+        proposed.genre.as_ref().map(|(id, _)| json!(id)),
+        json!(current.genre.as_ref().map(|(id, _)| id)),
+    );
+    scalar("language", proposed.language.as_ref().map(|v| json!(v)), json!(current.language));
+    scalar("isbn", proposed.isbn.as_ref().map(|v| json!(v)), json!(current.isbn));
+    scalar("page_count", proposed.page_count.map(|v| json!(v)), json!(current.page_count));
+    if let (Some((_, item)), Some((_, name))) =
+        (items.iter_mut().find(|(f, _)| *f == "genre"), &proposed.genre)
+    {
+        item["current_name"] = json!(current.genre.as_ref().map(|(_, n)| n));
+        item["proposed_name"] = json!(name);
+    }
     if let Some(list) = &proposed.contributors {
         let added: Vec<Value> = list
             .iter()
@@ -808,6 +957,26 @@ pub fn fit_item(mut item: Value) -> Value {
     }
 }
 
+/// Story 23-7 — refuse an ISBN another live title carries (the rule of the
+/// edit form; like there, no lock: `titles.isbn` has no unique key).
+pub async fn check_isbn_free_in(
+    conn: &mut sqlx::MySqlConnection,
+    isbn: &str,
+    title_id: u64,
+) -> Result<(), MetadataProposalError> {
+    match TitleModel::other_isbn_holder_in(conn, isbn, title_id).await? {
+        None => Ok(()),
+        Some((title_id, title)) => Err(MetadataProposalError::Fields {
+            errors: vec![FieldError {
+                field: "isbn".to_string(),
+                problem: FieldProblem::IsbnTaken { title_id, title },
+            }],
+            roles: Vec::new(),
+            genres: Vec::new(),
+        }),
+    }
+}
+
 pub struct MetadataProposalService;
 
 impl MetadataProposalService {
@@ -822,8 +991,13 @@ impl MetadataProposalService {
         } else {
             Vec::new()
         };
+        let genres = if req.fields.contains_key("genre") {
+            GenreModel::names(pool).await?
+        } else {
+            Vec::new()
+        };
         let current_year = chrono::Utc::now().year();
-        let mut proposed = validate_fields(&req.fields, &roles, current_year)?;
+        let mut proposed = validate_fields(&req.fields, &roles, &genres, current_year)?;
         plain_text_description(&mut proposed, &roles)?;
         let sources = validate_sources(&req.sources)?;
 
@@ -842,6 +1016,13 @@ impl MetadataProposalService {
                 pinned: true,
             });
         }
+        // Like the edit form: an unchanged ISBN is not checked (two titles may
+        // share one since before the rule); it is dropped as unchanged below.
+        if let Some(isbn) = &proposed.isbn
+            && title.isbn.as_deref() != Some(isbn)
+        {
+            check_isbn_free_in(&mut *pool.acquire().await.map_err(AppError::from)?, isbn, title.id).await?;
+        }
         let current_contributors = if proposed.contributors.is_some() {
             TitleContributorModel::find_by_title(pool, title.id)
                 .await?
@@ -859,6 +1040,17 @@ impl MetadataProposalService {
             publisher: title.publisher,
             publication_date: title.publication_date,
             dewey_code: title.dewey_code,
+            media_type: Some(title.media_type),
+            genre: match proposed.genre {
+                Some(_) => Some((
+                    title.genre_id,
+                    GenreModel::find_name_by_id(pool, title.genre_id).await?,
+                )),
+                None => None,
+            },
+            language: Some(title.language),
+            isbn: title.isbn,
+            page_count: title.page_count,
             contributors: current_contributors,
         };
 
@@ -936,7 +1128,7 @@ mod tests {
     }
 
     fn field_errors(v: Value) -> Vec<FieldError> {
-        match validate_fields(&fields(v), &roles(), YEAR) {
+        match validate_fields(&fields(v), &roles(), &[], YEAR) {
             Err(MetadataProposalError::Fields { errors, .. }) => errors,
             other => panic!("expected field errors, got {other:?}"),
         }
@@ -963,6 +1155,7 @@ mod tests {
                 "contributors": [{"name": " Jean Dupont ", "role": "illustrateur"}]
             })),
             &roles(),
+            &[],
             YEAR,
         )
         .unwrap();
@@ -979,10 +1172,80 @@ mod tests {
         );
     }
 
+    // Story 23-7 (#589).
+    #[test]
+    fn classification_fields_are_validated() {
+        let genres = [(4, "Roman".to_string()), (9, "Bande dessinée".to_string())];
+        let check = |v: Value| validate_fields(&fields(v), &[], &genres, YEAR);
+        let p = check(json!({
+            "media_type": "bd", "genre": "Bande dessinée", "language": "fre",
+            "isbn": "2-07-036024-5", "page_count": 48
+        }))
+        .unwrap();
+        assert_eq!(p.media_type.as_deref(), Some("bd"));
+        assert_eq!(p.genre, Some((9, "Bande dessinée".to_string())));
+        assert_eq!(p.language.as_deref(), Some("fr"));
+        assert_eq!(p.isbn.as_deref(), Some("9782070360246"));
+        assert_eq!(p.page_count, Some(48));
+        for bad in [
+            json!({"media_type": "BD"}),
+            json!({"media_type": "vinyl"}),
+            json!({"genre": "roman"}),
+            json!({"genre": 4}),
+            json!({"language": "xy"}),
+            json!({"language": "French"}),
+            json!({"language": "und"}),
+            json!({"isbn": "9782070360247"}),
+            json!({"isbn": "9791"}),
+            json!({"isbn": ""}),
+            json!({"page_count": 0}),
+            json!({"page_count": 100_000}),
+            json!({"page_count": "48"}),
+            json!({"page_count": 48.5}),
+        ] {
+            assert!(
+                matches!(check(bad.clone()), Err(MetadataProposalError::Fields { .. })),
+                "{bad}"
+            );
+        }
+        let msg = check(json!({"genre": "Polar"})).unwrap_err().to_string();
+        assert!(msg.contains("The library's genres are: Roman, Bande dessinée."), "{msg}");
+    }
+
+    #[test]
+    fn classification_items_hold_ids_and_names() {
+        let current = CurrentValues {
+            media_type: Some("book".into()),
+            genre: Some((4, "Roman".into())),
+            language: Some("fr".into()),
+            page_count: Some(48),
+            ..CurrentValues::default()
+        };
+        let proposed = ProposedFields {
+            media_type: Some("bd".into()),
+            genre: Some((9, "BD".into())),
+            language: Some("fr".into()),
+            isbn: Some("9782070360246".into()),
+            page_count: Some(48),
+            ..ProposedFields::default()
+        };
+        let (items, unchanged) = diff_against(&proposed, &current);
+        assert_eq!(unchanged, ["language", "page_count"]);
+        assert_eq!(
+            items.into_iter().map(|(_, v)| v).collect::<Vec<_>>(),
+            [
+                json!({"line": "field", "field": "media_type", "current": "book", "proposed": "bd"}),
+                json!({"line": "field", "field": "genre", "current": 4, "current_name": "Roman",
+                       "proposed": 9, "proposed_name": "BD"}),
+                json!({"line": "field", "field": "isbn", "current": null, "proposed": "9782070360246"}),
+            ]
+        );
+    }
+
     #[test]
     fn empty_fields_are_refused() {
         assert!(matches!(
-            validate_fields(&Map::new(), &roles(), YEAR),
+            validate_fields(&Map::new(), &roles(), &[], YEAR),
             Err(MetadataProposalError::NoFields)
         ));
     }
@@ -990,8 +1253,8 @@ mod tests {
     #[test]
     fn every_bad_field_is_reported_at_once() {
         let errors = field_errors(json!({
-            "isbn": "9782070360246",
-            "genre": "Other",
+            "issn": "1234-5678",
+            "cover": "Other",
             "subtitle": "   ",
             "publisher": 12,
             "publication_year": 999,
@@ -999,8 +1262,8 @@ mod tests {
             "description": null
         }));
         assert_eq!(errors.len(), 7, "{errors:?}");
-        assert_eq!(problem_of(&errors, "isbn"), FieldProblem::NotProposable);
-        assert_eq!(problem_of(&errors, "genre"), FieldProblem::NotProposable);
+        assert_eq!(problem_of(&errors, "issn"), FieldProblem::NotProposable);
+        assert_eq!(problem_of(&errors, "cover"), FieldProblem::NotProposable);
         assert_eq!(problem_of(&errors, "subtitle"), FieldProblem::Blank);
         assert!(matches!(
             problem_of(&errors, "publisher"),
@@ -1021,10 +1284,11 @@ mod tests {
         let msg = MetadataProposalError::Fields {
             errors,
             roles: vec![],
+            genres: vec![],
         }
         .to_string();
         assert!(msg.starts_with("7 fields were refused, nothing was filed:"));
-        assert!(msg.contains("`isbn` cannot be proposed; the fields an agent may propose are title, subtitle, description, publisher, publication_year, dewey_code, contributors"));
+        assert!(msg.contains("`issn` cannot be proposed; the fields an agent may propose are title, subtitle, description, publisher, publication_year, dewey_code, media_type, genre, language, isbn, page_count, contributors"));
     }
 
     #[test]
@@ -1037,6 +1301,7 @@ mod tests {
                 "dewey_code": "1".repeat(MAX_DEWEY_CHARS),
             })),
             &roles(),
+            &[],
             YEAR,
         );
         assert!(ok.is_ok(), "{ok:?}");
@@ -1060,6 +1325,7 @@ mod tests {
         let mut p = validate_fields(
             &fields(json!({"description": "<p><b>Titre</b></p><p>Caf&eacute;</p>"})),
             &roles(),
+            &[],
             YEAR,
         )
         .expect("valid");
@@ -1067,7 +1333,7 @@ mod tests {
         assert_eq!(p.description.as_deref(), Some("Titre\n\nCafé"));
 
         let mut blank =
-            validate_fields(&fields(json!({"description": "<p><br></p>"})), &roles(), YEAR)
+            validate_fields(&fields(json!({"description": "<p><br></p>"})), &roles(), &[], YEAR)
                 .expect("valid before conversion");
         match plain_text_description(&mut blank, &roles()) {
             Err(MetadataProposalError::Fields { errors, .. }) => {
@@ -1076,7 +1342,7 @@ mod tests {
             other => panic!("expected a blank description error, got {other:?}"),
         }
 
-        let mut none = validate_fields(&fields(json!({"publisher": "P"})), &roles(), YEAR)
+        let mut none = validate_fields(&fields(json!({"publisher": "P"})), &roles(), &[], YEAR)
             .expect("valid");
         plain_text_description(&mut none, &roles()).expect("no description");
         assert!(none.description.is_none());
@@ -1181,11 +1447,13 @@ mod tests {
         let ok = validate_fields(
             &fields(json!({"contributors": [{"name": "é".repeat(255), "role": "Auteur"}]})),
             &roles(),
+            &[],
             YEAR,
         );
         assert!(ok.is_ok());
         let no_roles = validate_fields(
             &fields(json!({"contributors": [{"name": "A", "role": "Auteur"}]})),
+            &[],
             &[],
             YEAR,
         );
@@ -1206,18 +1474,19 @@ mod tests {
             publication_date: NaiveDate::from_ymd_opt(1987, 6, 15),
             dewey_code: None,
             contributors: vec![("Jean Dupont".into(), 1, "Auteur".into())],
+            ..CurrentValues::default()
         }
     }
 
     // Story 12-5 (#563): the title is proposable, never blank, ≤ 500 chars.
     #[test]
     fn title_is_validated_like_a_single_line_text() {
-        let ok = validate_fields(&fields(json!({"title": "  Le  Petit   Prince "})), &[], 2026)
+        let ok = validate_fields(&fields(json!({"title": "  Le  Petit   Prince "})), &[], &[], 2026)
             .unwrap();
         assert_eq!(ok.title.as_deref(), Some("Le Petit Prince"));
         for bad in [json!(""), json!("   "), json!("a".repeat(MAX_TITLE_CHARS + 1)), json!(3)] {
             assert!(
-                validate_fields(&fields(json!({ "title": bad })), &[], 2026).is_err(),
+                validate_fields(&fields(json!({ "title": bad })), &[], &[], 2026).is_err(),
                 "{bad}"
             );
         }
@@ -1265,6 +1534,7 @@ mod tests {
                     role: "Illustrateur".into(),
                 },
             ]),
+            ..ProposedFields::default()
         };
         let (items, unchanged) = diff_against(&proposed, &current());
         assert_eq!(unchanged, ["subtitle", "publisher"]);
@@ -1318,7 +1588,8 @@ mod tests {
         assert_eq!(
             E::Fields {
                 errors: vec![],
-                roles: vec![]
+                roles: vec![],
+                genres: vec![]
             }
             .class(),
             RefusalClass::InvalidInput
@@ -1403,6 +1674,7 @@ mod tests {
         let ok = validate_fields(
             &fields(json!({"contributors": [{"name": "A", "role": "editeur"}]})),
             &roles,
+            &[],
             YEAR,
         )
         .unwrap();
@@ -1414,6 +1686,7 @@ mod tests {
         let p = validate_fields(
             &fields(json!({"subtitle": "  Un   conte\u{a0}poétique ", "publisher": "Gallimard"})),
             &roles(),
+            &[],
             YEAR,
         )
         .unwrap();
@@ -1423,6 +1696,7 @@ mod tests {
         let p = validate_fields(
             &fields(json!({"publisher": "Herge\u{301}"})),
             &roles(),
+            &[],
             YEAR,
         )
         .unwrap();
@@ -1461,6 +1735,7 @@ mod tests {
                 {"name": "A", "role": "Autor"}, {"name": "B", "role": "Painter"}
             ]})),
             &roles(),
+            &[],
             YEAR,
         )
         .unwrap_err()
@@ -1469,7 +1744,7 @@ mod tests {
         assert!(msg.contains("The library's contributor roles are: Auteur, Illustrateur."));
 
         let many: Map<String, Value> = (0..60).map(|i| (format!("f{i}"), json!(1))).collect();
-        let msg = validate_fields(&many, &roles(), YEAR)
+        let msg = validate_fields(&many, &roles(), &[], YEAR)
             .unwrap_err()
             .to_string();
         assert!(msg.starts_with("60 fields were refused"), "{msg}");
@@ -1551,6 +1826,7 @@ mod tests {
                 "dewey_code": "843"
             })),
             &roles(),
+            &[],
             YEAR,
         )
         .unwrap();

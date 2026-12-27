@@ -312,6 +312,9 @@ pub struct DetailBody {
     pub removed_lines: Vec<String>,
     /// Story 11-19 — roles offered by the contributor edit form.
     pub roles: Vec<(u64, String)>,
+    /// Story 23-7 — `(value, label)` offered for a genre and a media type.
+    pub genres: Vec<(String, String)>,
+    pub media_types: Vec<(String, String)>,
     /// `(url, is_link)`: only `http` / `https` URLs become links (filing
     /// already refuses other schemes — defence in depth, NFR47).
     pub sources: Vec<(String, bool)>,
@@ -482,6 +485,10 @@ impl DetailBody {
             edit_notes,
             removed_lines,
             roles: d.roles.clone(),
+            genres: d.genres.iter().map(|(id, name)| (id.to_string(), name.clone())).collect(),
+            media_types: crate::models::media_type::MediaType::ALL
+                .map(|m| (m.to_string(), proposal_review::media_type_label(&m.to_string(), loc)))
+                .to_vec(),
             target_texts,
             id: p.id,
             version: p.version,

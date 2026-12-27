@@ -45,6 +45,7 @@ use crate::db::DbPool;
 use crate::error::AppError;
 use crate::models::contributor_role::ContributorRoleModel;
 use crate::models::expected_tome::ExpectedTomeModel;
+use crate::models::genre::GenreModel;
 use crate::models::proposal::{
     ProposalItemRow, ProposalKind, ProposalModel, ProposalStatus, ProposalTargetTable,
 };
@@ -52,8 +53,8 @@ use crate::models::series::{SeriesType, TitleSeriesModel};
 use crate::services::expected_tomes::closed_total_of;
 use crate::services::metadata_acceptance;
 use crate::services::metadata_proposals::{
-    FieldProblem, MAX_CONTRIBUTORS, MetadataProposalError, ProposedFields, normalize_text,
-    validate_fields,
+    FieldProblem, MAX_CONTRIBUTORS, MetadataProposalError, ProposedFields, check_isbn_free_in,
+    normalize_text, validate_fields,
 };
 use crate::services::proposal_review::{LineView, field_label, status_label};
 use crate::services::series_acceptance::{self, StoredSeries};
@@ -350,6 +351,18 @@ fn field_hint(p: &FieldProblem, loc: &str) -> String {
         P::EmptyList => t!("proposals.edit_error_empty_list", locale = loc),
         P::UnknownRole { .. } => t!("proposals.edit_error_unknown_role", locale = loc),
         P::ContributorTwice => t!("proposals.edit_error_contributor_twice", locale = loc),
+        P::UnknownMediaType => t!("error.media_type.invalid", locale = loc),
+        P::UnknownGenre { .. } => t!("proposals.edit_error_unknown_genre", locale = loc),
+        P::UnknownLanguage => t!("proposals.edit_error_language", locale = loc),
+        P::Isbn(e) => return e.message(loc),
+        P::IsbnTaken { title, .. } => {
+            t!("error.isbn.already_used", locale = loc, title = title.as_str())
+        }
+        P::PageCount => t!(
+            "proposals.edit_error_page_count",
+            locale = loc,
+            max = crate::services::metadata_proposals::MAX_PAGE_COUNT
+        ),
         P::NotProposable | P::TooManyContributors { .. } => {
             t!("proposals.edit_error_invalid", locale = loc)
         }
@@ -619,7 +632,8 @@ fn edited_series_line(
 }
 
 /// The new `proposed` value of a metadata item from the form,
-/// validated with the filing rules against the library's live `roles`
+/// validated with the filing rules against the library's live `roles` and
+/// `genres` (a genre comes as its id)
 /// (pure — unit tested). Contributors come as `contributor_name_N` /
 /// `contributor_role_N` (role id); an entry whose name is left empty is
 /// dropped.
@@ -627,6 +641,7 @@ pub fn edited_proposed(
     old: &Value,
     form: &EditForm,
     roles: &[(u64, String)],
+    genres: &[(u64, String)],
     current_year: i32,
 ) -> Result<Value, EditError> {
     let field = old
@@ -658,7 +673,11 @@ pub fn edited_proposed(
         map.insert(field.to_string(), Value::Array(entries));
     } else {
         let raw = form_str(form, "value");
-        let value = if field == "publication_year" {
+        let value = if field == "genre" {
+            // Not a live genre: `#<id>`, refused as an unknown genre.
+            let name = genres.iter().find(|(id, _)| id.to_string() == raw.trim()).map(|(_, n)| n.clone());
+            json!(name.unwrap_or_else(|| format!("#{}", raw.trim())))
+        } else if matches!(field, "publication_year" | "page_count") {
             raw.trim()
                 .parse::<i64>()
                 .map(|y| json!(y))
@@ -668,7 +687,7 @@ pub fn edited_proposed(
         };
         map.insert(field.to_string(), value);
     }
-    let valid = validate_fields(&map, roles, current_year)?;
+    let valid = validate_fields(&map, roles, genres, current_year)?;
     proposed_value(field, &valid).ok_or_else(|| EditError::Invalid(format!("{field} lost")))
 }
 
@@ -681,6 +700,11 @@ fn proposed_value(field: &str, valid: &ProposedFields) -> Option<Value> {
         "publisher" => valid.publisher.as_ref().map(|v| json!(v)),
         "publication_year" => valid.publication_year.map(|v| json!(v)),
         "dewey_code" => valid.dewey_code.as_ref().map(|v| json!(v)),
+        "media_type" => valid.media_type.as_ref().map(|v| json!(v)),
+        "genre" => valid.genre.as_ref().map(|(id, _)| json!(id)),
+        "language" => valid.language.as_ref().map(|v| json!(v)),
+        "isbn" => valid.isbn.as_ref().map(|v| json!(v)),
+        "page_count" => valid.page_count.map(|v| json!(v)),
         "contributors" => valid.contributors.as_ref().map(|list| {
             Value::Array(
                 list.iter()
@@ -716,7 +740,8 @@ pub fn same_as_current(item: &Value) -> bool {
         }
         Some(field) => match (item["current"].as_str(), proposed.as_str()) {
             (Some(cur), Some(new)) => normalize_text(cur, field == "description") == new,
-            _ => false,
+            // `genre`, `page_count`: integers.
+            _ => proposed.is_i64() && *proposed == item["current"],
         },
     }
 }
@@ -794,9 +819,10 @@ pub async fn edit_line(
     // Plain read before the transaction: a role deleted meanwhile is
     // caught by acceptance under lock (D-11-18-3).
     let roles = ContributorRoleModel::find_all(pool).await?;
+    let genres = GenreModel::names(pool).await?;
     let year = chrono::Utc::now().year();
     let mut tx = pool.begin().await?;
-    let result = edit_line_in(&mut tx, id, item_id, user_id, version, form, &roles, year).await;
+    let result = edit_line_in(&mut tx, id, item_id, user_id, version, form, &roles, &genres, year).await;
     let outcome = finish(tx, result).await?;
     if outcome == EditOutcome::Saved {
         tracing::info!(
@@ -818,6 +844,7 @@ async fn edit_line_in(
     version: i32,
     form: &EditForm,
     roles: &[(u64, String)],
+    genres: &[(u64, String)],
     year: i32,
 ) -> Result<EditOutcome, EditError> {
     let (kind, rows) = lock_pending(conn, id, version).await?;
@@ -893,7 +920,17 @@ async fn edit_line_in(
                 return Err(EditError::NotEditable);
             }
             let mut values = old.clone();
-            values["proposed"] = edited_proposed(&old, form, roles, year)?;
+            values["proposed"] = edited_proposed(&old, form, roles, genres, year)?;
+            if values["field"] == "genre" {
+                values["proposed_name"] = json!(
+                    genres.iter().find(|(id, _)| values["proposed"] == json!(id)).map(|(_, n)| n)
+                );
+            }
+            if values["field"] == "isbn"
+                && let (Some(isbn), Some(target)) = (values["proposed"].as_str(), rows[edited].target)
+            {
+                check_isbn_free_in(conn, isbn, target.id).await?;
+            }
             if same_as_current(&values) {
                 return Err(EditError::SameAsCurrent {
                     field: values["field"].as_str().unwrap_or_default().to_string(),
@@ -1430,15 +1467,15 @@ mod tests {
     fn a_title_line_is_edited_and_never_blank() {
         let old = json!({"line": "field", "field": "title", "current": "Le Petit Prnce", "proposed": "Le Petit Prince"});
         assert_eq!(
-            edited_proposed(&old, &form(&[("value", " Le  Petit  Prince ")]), &roles(), 2026).unwrap(),
+            edited_proposed(&old, &form(&[("value", " Le  Petit  Prince ")]), &roles(), &[], 2026).unwrap(),
             json!("Le Petit Prince")
         );
         assert!(matches!(
-            edited_proposed(&old, &form(&[("value", "  ")]), &roles(), 2026),
+            edited_proposed(&old, &form(&[("value", "  ")]), &roles(), &[], 2026),
             Err(EditError::Field { ref field, problem: FieldProblem::Blank }) if field == "title"
         ));
         assert!(matches!(
-            edited_proposed(&old, &form(&[("value", &"a".repeat(501))]), &roles(), 2026),
+            edited_proposed(&old, &form(&[("value", &"a".repeat(501))]), &roles(), &[], 2026),
             Err(EditError::Field { problem: FieldProblem::TooLongChars { .. }, .. })
         ));
     }
@@ -1451,29 +1488,30 @@ mod tests {
                 &old,
                 &form(&[("value", "  Le  tome   un ")]),
                 &roles(),
+                &[],
                 2026
             )
             .unwrap(),
             json!("Le tome un")
         );
         assert!(matches!(
-            edited_proposed(&old, &form(&[("value", "  ")]), &roles(), 2026),
+            edited_proposed(&old, &form(&[("value", "  ")]), &roles(), &[], 2026),
             Err(EditError::Field { ref field, problem: FieldProblem::Blank }) if field == "subtitle"
         ));
         let year = json!({"line": "field", "field": "publication_year", "current": 1990, "proposed": 1991});
         assert_eq!(
-            edited_proposed(&year, &form(&[("value", "1987")]), &roles(), 2026).unwrap(),
+            edited_proposed(&year, &form(&[("value", "1987")]), &roles(), &[], 2026).unwrap(),
             json!(1987)
         );
         assert!(matches!(
-            edited_proposed(&year, &form(&[("value", "nineteen")]), &roles(), 2026),
+            edited_proposed(&year, &form(&[("value", "nineteen")]), &roles(), &[], 2026),
             Err(EditError::Field {
                 problem: FieldProblem::WrongType { .. },
                 ..
             })
         ));
         assert!(matches!(
-            edited_proposed(&year, &form(&[("value", "2028")]), &roles(), 2026),
+            edited_proposed(&year, &form(&[("value", "2028")]), &roles(), &[], 2026),
             Err(EditError::Field {
                 problem: FieldProblem::YearOutOfRange { .. },
                 ..
@@ -1482,7 +1520,7 @@ mod tests {
         let dewey =
             json!({"line": "field", "field": "dewey_code", "current": null, "proposed": "843"});
         assert!(matches!(
-            edited_proposed(&dewey, &form(&[("value", "abc")]), &roles(), 2026),
+            edited_proposed(&dewey, &form(&[("value", "abc")]), &roles(), &[], 2026),
             Err(EditError::Field {
                 problem: FieldProblem::DeweyShape,
                 ..
@@ -1491,7 +1529,7 @@ mod tests {
         let desc =
             json!({"line": "field", "field": "description", "current": null, "proposed": "d"});
         assert_eq!(
-            edited_proposed(&desc, &form(&[("value", "a\nb")]), &roles(), 2026).unwrap(),
+            edited_proposed(&desc, &form(&[("value", "a\nb")]), &roles(), &[], 2026).unwrap(),
             json!("a\nb")
         );
     }
@@ -1511,7 +1549,8 @@ mod tests {
                 ("contributor_role_2", "2"),
             ]),
             &roles(),
-            2026,
+            &[],
+                2026,
         )
         .unwrap();
         assert_eq!(
@@ -1526,6 +1565,7 @@ mod tests {
                 &old,
                 &form(&[("contributor_name_0", " "), ("contributor_role_0", "1")]),
                 &roles(),
+                &[],
                 2026
             ),
             Err(EditError::Field { ref field, problem: FieldProblem::EmptyList }) if field == "contributors"
@@ -1535,6 +1575,7 @@ mod tests {
                 &old,
                 &form(&[("contributor_name_0", "A"), ("contributor_role_0", "99")]),
                 &roles(),
+                &[],
                 2026
             ),
             Err(EditError::Field { ref field, problem: FieldProblem::UnknownRole { .. } }) if field == "contributors"
@@ -1549,6 +1590,7 @@ mod tests {
                     ("contributor_role_1", "1")
                 ]),
                 &roles(),
+                &[],
                 2026
             ),
             Err(EditError::Field {

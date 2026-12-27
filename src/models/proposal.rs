@@ -297,6 +297,7 @@ pub struct ProposalModel;
 enum IdentityField {
     Title,
     Isbn,
+    MediaType,
 }
 
 impl IdentityField {
@@ -304,6 +305,7 @@ impl IdentityField {
         match self {
             Self::Title => "$.identity.title",
             Self::Isbn => "$.identity.isbn",
+            Self::MediaType => "$.identity.media_type",
         }
     }
 }
@@ -646,6 +648,29 @@ impl ProposalModel {
         new: &str,
     ) -> Result<u64, AppError> {
         Self::carry_identity(conn, title_id, 0, IdentityField::Isbn, old, new).await
+    }
+
+    /// Story 23-7 — a correction of the media type or of the ISBN accepted
+    /// through proposal `except_id` is no re-identification: the other
+    /// pending items on the title carry the new value, as
+    /// [`Self::carry_identity_title`] does for the name. `None`: the title
+    /// had no ISBN.
+    pub async fn carry_identity_codes(
+        conn: &mut MySqlConnection,
+        title_id: u64,
+        except_id: u64,
+        media_type: Option<(&str, &str)>,
+        isbn: Option<(Option<&str>, &str)>,
+    ) -> Result<(), AppError> {
+        if let Some((old, new)) = media_type {
+            Self::carry_identity(conn, title_id, except_id, IdentityField::MediaType, old, new).await?;
+        }
+        if let Some((old, new)) = isbn {
+            // A JSON null reads as the text `null`, which is no ISBN.
+            let old = old.unwrap_or("null");
+            Self::carry_identity(conn, title_id, except_id, IdentityField::Isbn, old, new).await?;
+        }
+        Ok(())
     }
 
     async fn carry_identity(

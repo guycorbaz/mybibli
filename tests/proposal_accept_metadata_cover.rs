@@ -30,16 +30,16 @@ use serde_json::{Value, json};
 
 const SRC: &str = "https://example.org/notice";
 
-struct Fx {
+pub(crate) struct Fx {
     _dir: tempfile::TempDir,
     covers: std::path::PathBuf,
     staging: std::path::PathBuf,
-    agent: Agent,
-    lib: Browser,
+    pub(crate) agent: Agent,
+    pub(crate) lib: Browser,
     lib_id: u64,
 }
 
-async fn fx(pool: &DbPool) -> Fx {
+pub(crate) async fn fx(pool: &DbPool) -> Fx {
     let dir = tempfile::tempdir().unwrap();
     let covers = dir.path().join("covers");
     let app: Router = router_with_covers(pool, &covers);
@@ -67,13 +67,13 @@ async fn fx(pool: &DbPool) -> Fx {
     }
 }
 
-async fn file(f: &Fx, tool: &str, args: Value) -> u64 {
+pub(crate) async fn file(f: &Fx, tool: &str, args: Value) -> u64 {
     f.agent.ok(tool, args).await["proposal_id"]
         .as_u64()
         .expect("proposal_id")
 }
 
-async fn file_metadata(f: &Fx, title_id: u64, fields: Value) -> u64 {
+pub(crate) async fn file_metadata(f: &Fx, title_id: u64, fields: Value) -> u64 {
     file(
         f,
         "propose_title_metadata",
@@ -94,7 +94,7 @@ fn png(w: u32, h: u32, shade: u8) -> Vec<u8> {
     out
 }
 
-async fn file_cover(f: &Fx, title_id: u64, shade: u8) -> u64 {
+pub(crate) async fn file_cover(f: &Fx, title_id: u64, shade: u8) -> u64 {
     file(
         f,
         "propose_cover",
@@ -108,7 +108,7 @@ async fn file_cover(f: &Fx, title_id: u64, shade: u8) -> u64 {
     .await
 }
 
-async fn version_of(pool: &DbPool, id: u64) -> i32 {
+pub(crate) async fn version_of(pool: &DbPool, id: u64) -> i32 {
     sqlx::query_scalar("SELECT version FROM proposals WHERE id = ?")
         .bind(id)
         .fetch_one(pool)
@@ -117,7 +117,7 @@ async fn version_of(pool: &DbPool, id: u64) -> i32 {
 }
 
 /// `(status, decided_by)`.
-async fn decision(pool: &DbPool, id: u64) -> (String, Option<i64>) {
+pub(crate) async fn decision(pool: &DbPool, id: u64) -> (String, Option<i64>) {
     sqlx::query_as("SELECT status, CAST(decided_by AS SIGNED) FROM proposals WHERE id = ?")
         .bind(id)
         .fetch_one(pool)
@@ -130,7 +130,7 @@ fn text(body: String) -> String {
     body.replace("&#x27;", "'").replace("&#39;", "'")
 }
 
-async fn accept(f: &Fx, pool: &DbPool, id: u64) -> (StatusCode, String) {
+pub(crate) async fn accept(f: &Fx, pool: &DbPool, id: u64) -> (StatusCode, String) {
     let v = version_of(pool, id).await;
     let (status, body) = f
         .lib

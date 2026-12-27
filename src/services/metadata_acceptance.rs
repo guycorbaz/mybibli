@@ -44,6 +44,8 @@ use sqlx::MySqlConnection;
 use crate::db::DbPool;
 use crate::error::AppError;
 use crate::models::contributor::{ContributorRoleModel, TitleContributorModel};
+use crate::models::admin_audit::AdminAuditModel;
+use crate::models::genre::GenreModel;
 use crate::models::proposal::{ItemTrailRow, ProposalItemRow, ProposalKind, ProposalModel, ProposalTargetTable};
 use crate::models::title::{ProposedFieldWrites, TitleModel};
 use crate::services::acceptance::{
@@ -67,6 +69,8 @@ pub enum Baseline {
         year: Option<i64>,
         date: Option<Option<String>>,
     },
+    /// `genre` (its id) or `page_count` (story 23-7).
+    Number(Option<i64>),
     /// `current_truncated`: the value was cut at filing; `version` only.
     Unchecked,
 }
@@ -77,6 +81,8 @@ pub struct StoredScalar {
     pub field: &'static str,
     pub baseline: Baseline,
     pub proposed: Value,
+    /// The genre's name at filing (for messages); `None` for other fields.
+    pub name: Option<String>,
 }
 
 /// One contributor to add, as stored.
@@ -184,6 +190,14 @@ pub fn parse_items(items: &[ProposalItemRow]) -> Result<StoredMetadata, String> 
                 Some(_) => return Err(format!("item {}: current date", row.id)),
             };
             Baseline::Date { year, date }
+        } else if matches!(field, "genre" | "page_count") {
+            match current {
+                Value::Null => Baseline::Number(None),
+                v => Baseline::Number(Some(
+                    v.as_i64()
+                        .ok_or_else(|| format!("item {}: current {field}", row.id))?,
+                )),
+            }
         } else {
             match current {
                 Value::Null => Baseline::Text(None),
@@ -194,6 +208,12 @@ pub fn parse_items(items: &[ProposalItemRow]) -> Result<StoredMetadata, String> 
         out.scalars.push(StoredScalar {
             field,
             baseline,
+            name: (field == "genre").then(|| {
+                v.get("proposed_name")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                    .unwrap_or_else(|| format!("#{proposed}"))
+            }),
             proposed,
         });
     }
@@ -207,8 +227,17 @@ pub fn parse_items(items: &[ProposalItemRow]) -> Result<StoredMetadata, String> 
 /// no problem (a deleted one is a state conflict, checked under lock).
 pub fn revalidate(stored: &StoredMetadata, current_year: i32) -> Result<ProposedFields, String> {
     let mut map = Map::new();
+    // The genre too is matched by its stored id.
+    let mut genres: Vec<(u64, String)> = Vec::new();
     for s in &stored.scalars {
-        map.insert(s.field.to_string(), s.proposed.clone());
+        let value = if s.field == "genre" {
+            let id = s.proposed.as_u64().ok_or("the genre is not an id")?;
+            genres.push((id, format!("#{id}")));
+            json!(format!("#{id}"))
+        } else {
+            s.proposed.clone()
+        };
+        map.insert(s.field.to_string(), value);
     }
     let mut roles: Vec<(u64, String)> = Vec::new();
     if let Some(list) = &stored.contributors {
@@ -223,7 +252,7 @@ pub fn revalidate(stored: &StoredMetadata, current_year: i32) -> Result<Proposed
             .collect();
         map.insert("contributors".into(), Value::Array(entries));
     }
-    validate_fields(&map, &roles, current_year).map_err(|e| e.to_string())
+    validate_fields(&map, &roles, &genres, current_year).map_err(|e| e.to_string())
 }
 
 /// Validation keeps every contributor entry, in order, with its stored
@@ -273,6 +302,9 @@ pub fn field_changed(scalar: &StoredScalar, title: &TitleModel) -> bool {
             "description" => title.description.as_deref(),
             "publisher" => title.publisher.as_deref(),
             "dewey_code" => title.dewey_code.as_deref(),
+            "media_type" => Some(title.media_type.as_str()),
+            "language" => Some(title.language.as_str()),
+            "isbn" => title.isbn.as_deref(),
             _ => None,
         }
     };
@@ -281,6 +313,13 @@ pub fn field_changed(scalar: &StoredScalar, title: &TitleModel) -> bool {
         Baseline::Text(stored) => {
             let ml = multiline(scalar.field);
             compared(stored.as_deref(), ml) != compared(live_text(scalar.field), ml)
+        }
+        Baseline::Number(stored) => {
+            let live = match scalar.field {
+                "genre" => i64::try_from(title.genre_id).ok(),
+                _ => title.page_count.map(i64::from),
+            };
+            *stored != live
         }
         Baseline::Date { year, date } => match date {
             Some(date) => {
@@ -295,7 +334,7 @@ pub fn field_changed(scalar: &StoredScalar, title: &TitleModel) -> bool {
 }
 
 /// What a metadata acceptance applied.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AppliedMetadata {
     pub title_id: u64,
     pub title: String,
@@ -305,6 +344,10 @@ pub struct AppliedMetadata {
     pub contributors_added: Vec<(String, String)>,
     /// Proposed contributors the title already credited in that role.
     pub contributors_present: Vec<(String, String)>,
+    /// Story 23-7 — the media type and the ISBN before the acceptance, when
+    /// it wrote them, with the new value (for the audit log).
+    pub media_type_change: Option<(String, String)>,
+    pub isbn_change: Option<(Option<String>, String)>,
 }
 
 /// Accept metadata proposal `id` on behalf of `user_id`, in its own
@@ -315,10 +358,33 @@ pub async fn accept(
     user_id: u64,
     version: i32,
 ) -> Result<AcceptOutcome<AppliedMetadata>, AcceptError> {
-    in_retried_transaction(pool, id, user_id, "metadata", |conn| {
+    let outcome = in_retried_transaction(pool, id, user_id, "metadata", |conn| {
         Box::pin(accept_in(conn, id, user_id, version))
     })
-    .await
+    .await?;
+    // Story 23-7 — like the edit form: the audit log, and a new ISBN can
+    // fill an expected tome.
+    if let AcceptOutcome::Accepted(applied) = &outcome {
+        if let Some((before, after)) = &applied.media_type_change {
+            let details = json!({"before": before, "after": after, "proposal_id": id});
+            audit(pool, user_id, "title_media_type_edit", "title", applied.title_id, details).await;
+        }
+        if let Some((old, new)) = &applied.isbn_change {
+            let details = json!({"old": {"isbn": old}, "new": {"isbn": new}, "proposal_id": id});
+            audit(pool, user_id, "title_identifiers_edit", "titles", applied.title_id, details).await;
+            crate::services::expected_tomes::ExpectedTomeService::settle_for_title_id(pool, applied.title_id).await;
+        }
+    }
+    Ok(outcome)
+}
+
+/// One audit row, best effort: the acceptance has already committed.
+async fn audit(pool: &DbPool, user_id: u64, action: &str, table: &str, title_id: u64, details: Value) {
+    if let Err(e) =
+        AdminAuditModel::create(pool, user_id, action, Some(table), Some(title_id), Some(details)).await
+    {
+        tracing::warn!(title_id, action, error = %e, "Audit of an accepted proposal not written");
+    }
 }
 
 async fn accept_in(
@@ -359,6 +425,20 @@ async fn accept_in(
             },
         )
         .await;
+    }
+    // Story 23-7 — the genre must still be there (its row stays locked until
+    // the commit), the ISBN free.
+    if let Some((genre_id, _)) = valid.genre
+        && !GenreModel::is_live_in(conn, genre_id).await?
+    {
+        let genre = stored.scalars.iter().find_map(|s| s.name.clone()).unwrap_or_default();
+        return mark_stale_in(conn, id, AcceptConflict::GenreGone { genre }).await;
+    }
+    if let Some(isbn) = &valid.isbn
+        && let Some((_, holder)) = TitleModel::other_isbn_holder_in(conn, isbn, title.id).await?
+    {
+        let conflict = AcceptConflict::IsbnTaken { isbn: isbn.clone(), title: holder };
+        return mark_stale_in(conn, id, conflict).await;
     }
     let mut credits: HashSet<(u64, u64)> = HashSet::new();
     let mut live_roles: Vec<(u64, String)> = Vec::new();
@@ -405,6 +485,11 @@ async fn accept_in(
         publisher: valid.publisher.as_deref(),
         publication_date,
         dewey_code: valid.dewey_code.as_deref(),
+        media_type: valid.media_type.as_deref(),
+        genre_id: valid.genre.as_ref().map(|(id, _)| *id),
+        language: valid.language.as_deref(),
+        isbn: valid.isbn.as_deref(),
+        page_count: valid.page_count,
     };
     // Only the fields actually written are reported and marked.
     let fields: Vec<&'static str> = stored
@@ -418,14 +503,22 @@ async fn accept_in(
             "publisher" => writes.publisher.is_some(),
             "publication_year" => writes.publication_date.is_some(),
             "dewey_code" => writes.dewey_code.is_some(),
+            "media_type" => writes.media_type.is_some(),
+            "genre" => writes.genre_id.is_some(),
+            "language" => writes.language.is_some(),
+            "isbn" => writes.isbn.is_some(),
+            "page_count" => writes.page_count.is_some(),
             _ => false,
         })
         .collect();
     if !fields.is_empty() {
         // `publication_year` is tracked as `publication_date`, the column
-        // the re-download guard knows.
+        // the re-download guard knows. Media type, genre and ISBN are never
+        // written by a download: marking them would only force its
+        // confirmation screen (#232).
         let edited: Vec<&str> = fields
             .iter()
+            .filter(|f| !matches!(**f, "media_type" | "genre" | "isbn"))
             .map(|f| match *f {
                 "publication_year" => "publication_date",
                 other => other,
@@ -452,6 +545,14 @@ async fn accept_in(
             )
             .await?;
         }
+        crate::models::proposal::ProposalModel::carry_identity_codes(
+            conn,
+            title.id,
+            id,
+            writes.media_type.map(|new| (title.media_type.as_str(), new)),
+            writes.isbn.map(|new| (title.isbn.as_deref(), new)),
+        )
+        .await?;
     }
 
     let mut applied = AppliedMetadata {
@@ -461,6 +562,8 @@ async fn accept_in(
         fields,
         contributors_added: Vec::new(),
         contributors_present: Vec::new(),
+        media_type_change: writes.media_type.map(|new| (title.media_type.clone(), new.to_string())),
+        isbn_change: writes.isbn.map(|new| (title.isbn.clone(), new.to_string())),
     };
     if let (Some(list), Some(valid_list)) = (&stored.contributors, &valid.contributors) {
         // Paired before the decision (`paired_contributors`).
@@ -647,7 +750,12 @@ mod tests {
             vec![row(
                 1,
                 7,
-                json!({"line":"field","field":"isbn","proposed":"x"}),
+                json!({"line":"field","field":"issn","proposed":"x"}),
+            )],
+            vec![row(
+                1,
+                7,
+                json!({"line":"field","field":"genre","current":"Roman","proposed":4}),
             )],
             vec![row(1, 7, ok.clone()), row(2, 7, ok.clone())],
             vec![
@@ -750,6 +858,7 @@ mod tests {
             field,
             baseline,
             proposed: json!("x"),
+            name: None,
         };
         // Story 12-5: the title is compared like the other one-line fields.
         assert!(!field_changed(&s("title", Baseline::Text(Some("T".into()))), &t));
