@@ -25,7 +25,8 @@
 //!
 //! The delivery row (`pending_metadata_updates`) stays pending while the title
 //! is queued (#828): a postponed lookup is not announced as a miss. Leaving
-//! the queue without a result marks it failed.
+//! the queue without a result marks it failed, or closes it without a message
+//! when the title has no code any more.
 //!
 //! **Retry.** [`spawn`] runs [`tick`] every [`TICK_INTERVAL_SECS`]: at most
 //! [`BATCH_SIZE`] due rows, oldest first, one title at a time with the
@@ -50,7 +51,7 @@ use crate::db::DbPool;
 use crate::error::AppError;
 use crate::models::metadata_retry::{DueRetry, MetadataRetryModel};
 use crate::models::title::TitleModel;
-use crate::tasks::metadata_fetch::{FetchOutcome, mark_failed};
+use crate::tasks::metadata_fetch::{FetchOutcome, drop_pending, mark_failed};
 
 /// Delay before each background retry, indexed by the number of retries
 /// already run (index 0 = the delay set at enqueue time). v1 freeze; a unit
@@ -343,8 +344,11 @@ async fn push_back_failed_row(pool: &DbPool, row: &DueRetry, error: &AppError) {
                 error = %error,
                 "Metadata retry keeps failing for this title; dropped from the queue"
             );
-            mark_failed(pool, row.title_id).await;
-            MetadataRetryModel::dequeue_read(pool, row).await
+            let dequeued = MetadataRetryModel::dequeue_read(pool, row).await;
+            if let Ok(true) = dequeued {
+                mark_failed(pool, row.title_id).await;
+            }
+            dequeued
         }
     };
     if let Err(e) = written {
@@ -380,7 +384,12 @@ async fn retry_row(
             if !MetadataRetryModel::dequeue_read(&state.pool, row).await? {
                 return Ok(log_superseded(row));
             }
-            mark_failed(&state.pool, row.title_id).await;
+            // A title in the Trash may be restored: it then still counts.
+            if reason == NO_CODE {
+                drop_pending(&state.pool, row.title_id).await;
+            } else {
+                mark_failed(&state.pool, row.title_id).await;
+            }
             tracing::info!(
                 title_id = row.title_id,
                 attempts = row.attempts,
@@ -456,6 +465,8 @@ async fn retry_row(
     })
 }
 
+const NO_CODE: &str = "title has no lookup code";
+
 /// What a retry needs to call the chain.
 struct RetryJob {
     code: String,
@@ -470,7 +481,7 @@ async fn prepare(pool: &DbPool, title_id: u64) -> Result<Result<RetryJob, &'stat
         return Ok(Err("title deleted"));
     };
     let Some((code, code_type)) = title.lookup_code() else {
-        return Ok(Err("title has no lookup code"));
+        return Ok(Err(NO_CODE));
     };
     let media_type = title
         .media_type

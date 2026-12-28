@@ -189,6 +189,40 @@ async fn the_waiting_line_lasts_as_long_as_the_queue(pool: MySqlPool) {
     assert_eq!(delivery(&pool, id).await.as_deref(), Some("failed"));
 }
 
+#[sqlx::test(migrations = "./migrations")]
+async fn a_success_replaces_a_failure_not_shown_yet(pool: MySqlPool) {
+    let isbn = "9799999913201";
+    let id = seed_scanned_title(&pool, isbn).await;
+    seed_delivery(&pool, id).await;
+    let (state, _) = state_with(&pool, Behaviour::Empty);
+    scan_fetch(&state, id, isbn).await;
+    assert_eq!(delivery(&pool, id).await.as_deref(), Some("failed"));
+    let (state, _) = state_with(&pool, Behaviour::Found);
+    redownload(state, &pool, id).await;
+    assert_eq!(delivery(&pool, id).await.as_deref(), Some("resolved"));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_title_without_its_code_any_more_gets_no_message(pool: MySqlPool) {
+    let id = seed_scanned_title(&pool, "9799999913201").await;
+    seed_delivery(&pool, id).await;
+    seed_due_row(&pool, id, 0).await;
+    sqlx::query("UPDATE titles SET isbn = NULL WHERE id = ?")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (state, _) = state_with(&pool, Behaviour::Empty);
+    assert_eq!(tick(&state).await.expect("tick").skipped, 1);
+    let open: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pending_metadata_updates WHERE deleted_at IS NULL",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(open, 0);
+}
+
 /// The line of a postponed lookup after "Re-download metadata".
 async fn line_after_redownload(pool: &MySqlPool, behaviour: Behaviour) -> Option<String> {
     let id = seed_scanned_title(pool, "9799999913201").await;

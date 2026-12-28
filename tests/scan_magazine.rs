@@ -236,6 +236,14 @@ async fn a_failed_lookup_names_the_issn(pool: DbPool) {
     let librarian = Browser::login(&app, "mg-librarian").await;
     let (_, home) = librarian.get(&app, "/").await;
     assert!(home.contains("metadata-error-count"));
+    // Named since, by a re-download or by hand: not counted any more.
+    sqlx::query("UPDATE titles SET title = 'Hearing' WHERE issn = ?")
+        .bind(ISSN)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, home) = librarian.get(&app, "/").await;
+    assert!(!home.contains("metadata-error-count"));
 }
 
 /// A source that knows the magazine by its ISSN, with no publisher (the

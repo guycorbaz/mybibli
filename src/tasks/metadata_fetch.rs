@@ -806,18 +806,34 @@ async fn record_metadata_source(pool: &DbPool, title_id: u64, source: &str) {
     }
 }
 
-/// Mark a pending_metadata_updates row as resolved.
+/// Mark a pending_metadata_updates row as resolved. A failure not shown yet
+/// gives way to a later success.
 pub(crate) async fn mark_resolved(pool: &DbPool, title_id: u64) {
     if let Err(e) = sqlx::query(
         "UPDATE pending_metadata_updates \
          SET resolved_at = NOW(), status = 'resolved' \
-         WHERE title_id = ? AND deleted_at IS NULL AND resolved_at IS NULL",
+         WHERE title_id = ? AND deleted_at IS NULL \
+         AND (resolved_at IS NULL OR status = 'failed')",
     )
     .bind(title_id)
     .execute(pool)
     .await
     {
         tracing::error!(title_id = title_id, error = %e, "Failed to mark metadata as resolved");
+    }
+}
+
+/// Close a pending row without a message: there is nothing left to look up.
+pub(crate) async fn drop_pending(pool: &DbPool, title_id: u64) {
+    if let Err(e) = sqlx::query(
+        "UPDATE pending_metadata_updates SET deleted_at = NOW() \
+         WHERE title_id = ? AND deleted_at IS NULL AND resolved_at IS NULL",
+    )
+    .bind(title_id)
+    .execute(pool)
+    .await
+    {
+        tracing::error!(title_id = title_id, error = %e, "Failed to close a pending metadata row");
     }
 }
 
