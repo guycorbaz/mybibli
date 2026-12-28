@@ -298,6 +298,7 @@ series id / title + set of fields / title), across all keys.
 | POST | `/catalog/contributors/update` | Librarian | no | — |
 | DELETE | `/catalog/contributors/{id}` | Librarian | no | — |
 | POST | `/catalog/scan` | Librarian | no | — |
+| POST | `/catalog/scan-issue` | Librarian | no | — |
 | POST | `/catalog/scan-with-type` | Librarian | no | — |
 | POST | `/catalog/title` | Librarian | no | — |
 | GET | `/catalog/title/fields/{media_type}` | Librarian | — | HTMX fragment. |

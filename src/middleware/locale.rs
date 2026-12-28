@@ -51,7 +51,8 @@ pub async fn locale_resolve_middleware(
         .join("; ");
 
     let cookie_lang: Option<String> = extract_named_cookie_value("lang")(&cookie_header);
-    let session_token: Option<String> = extract_named_cookie_value("session")(&cookie_header);
+    let session_token: Option<String> =
+        crate::middleware::auth::extract_session_cookie(request.headers());
 
     // Pattern A (per story 7-3 Task 3): narrow duplicate DB lookup for
     // preferred_language when a session cookie is present. Cheap (single
@@ -336,8 +337,9 @@ mod middleware_integration_tests {
         // Seed a user with preferred_language='en' + a valid session token
         // and expect the middleware to lift that preference over an FR
         // Accept-Language header.
-        // VARCHAR(44) — fixture token tuned to the seed schema.
-        let token = "LOCLETESTTOKENWINSOVERACCEPTLANG123456789012";
+        // VARCHAR(44) — as a real token, it ends with the `=` that browsers
+        // send back as `%3D`.
+        let token = "LOCLETESTTOKENWINSOVERACCEPTLANG12345678901=";
         let username = "locale_mw_user";
         sqlx::query(
             "INSERT INTO users (username, password_hash, role, preferred_language) \
@@ -365,7 +367,7 @@ mod middleware_integration_tests {
         let app = router(crate::test_state(pool));
         let req = HttpRequest::builder()
             .uri("/probe")
-            .header("cookie", format!("session={token}"))
+            .header("cookie", format!("session={}", token.replace('=', "%3D")))
             .header("accept-language", "fr")
             .body(Body::empty())
             .unwrap();

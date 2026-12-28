@@ -215,6 +215,9 @@ impl ChainExecutor {
         let global_timeout = Duration::from_secs(timeout_secs);
         let chain_result = tokio::time::timeout(global_timeout, async {
             for provider in &chain {
+                if *code_type == CodeType::Issn && !provider.supports_issn() {
+                    continue;
+                }
                 let provider_name = provider.name();
                 let start = Instant::now();
 
@@ -227,7 +230,8 @@ impl ChainExecutor {
                 let per_provider_timeout = Duration::from_secs(provider_timeout_secs);
                 let lookup_future = match code_type {
                     CodeType::Upc => provider.lookup_by_upc(code),
-                    CodeType::Isbn | CodeType::Issn => provider.lookup_by_isbn(code),
+                    CodeType::Isbn => provider.lookup_by_isbn(code),
+                    CodeType::Issn => provider.lookup_by_issn(code),
                 };
                 let result = tokio::time::timeout(per_provider_timeout, lookup_future).await;
 
@@ -268,7 +272,8 @@ impl ChainExecutor {
                         // provider and cannot become a chimera. Runs inside the
                         // global timeout, so a slow completion cannot extend the
                         // overall budget.
-                        if winner.has_missing_unimarc_zones() {
+                        // Zones are looked up by ISBN: none for a magazine (#828).
+                        if *code_type != CodeType::Issn && winner.has_missing_unimarc_zones() {
                             let already_used = provider_name;
                             for filler in &chain {
                                 if filler.name() == already_used || !filler.supplies_marc_zones() {
@@ -766,6 +771,53 @@ mod tests {
         .await;
         assert!(outcome.result.is_none());
         assert!(outcome.throttled, "503 with no fallback result must set throttled");
+    }
+
+    /// Only answers an ISSN, as the BnF's ISSN index does.
+    struct IssnProvider;
+
+    #[async_trait]
+    impl MetadataProvider for IssnProvider {
+        fn name(&self) -> &str {
+            "issn_only"
+        }
+        fn supports_media_type(&self, _media_type: &MediaType) -> bool {
+            true
+        }
+        fn supports_issn(&self) -> bool {
+            true
+        }
+        async fn lookup_by_isbn(&self, _isbn: &str) -> Result<Option<MetadataResult>, MetadataError> {
+            Ok(None)
+        }
+        async fn lookup_by_issn(&self, _issn: &str) -> Result<Option<MetadataResult>, MetadataError> {
+            Ok(Some(MetadataResult {
+                title: Some("Magazine".to_string()),
+                ..MetadataResult::default()
+            }))
+        }
+    }
+
+    /// #828 — an ISSN goes to the ISSN lookup; a provider without one is not
+    /// asked, and not reported as having searched.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn an_issn_only_goes_to_providers_that_look_it_up(pool: sqlx::Pool<sqlx::MySql>) {
+        let mut registry = ProviderRegistry::new();
+        registry.register(Box::new(SuccessProvider { name: "isbn_only" }));
+        registry.register(Box::new(IssnProvider));
+        let outcome = ChainExecutor::execute_detailed(
+            &registry,
+            &pool,
+            "03785955",
+            &CodeType::Issn,
+            &MediaType::Magazine,
+            10,
+            &ProviderTimeouts::uniform(5),
+        )
+        .await;
+        assert_eq!(outcome.result.unwrap().title.as_deref(), Some("Magazine"));
+        let asked: Vec<&str> = outcome.attempts.iter().map(|a| a.provider.as_str()).collect();
+        assert_eq!(asked, ["issn_only"]);
     }
 
     // ─── #202 — winning-provider provenance ────────────────────────

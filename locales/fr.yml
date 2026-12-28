@@ -284,10 +284,10 @@ feedback:
   undo_too_late: "Trop tard pour annuler — le délai de 30 secondes est écoulé."
   undo_nothing: "Rien à annuler."
   volume_created_and_shelved: "Volume %{label} attaché à %{title} et rangé à %{path}."
-  metadata_fetching: "Titre créé à partir de l'ISBN %{isbn} — Récupération des métadonnées..."
+  metadata_fetching: "Titre créé à partir de l'%{kind} %{code} — Récupération des métadonnées..."
   metadata_resolved: "Métadonnées trouvées : %{title} par %{author}."
   metadata_resolved_no_author: "Métadonnées trouvées : %{title}."
-  metadata_failed: "Aucune métadonnée trouvée pour l'ISBN %{isbn}. Modifiez le titre manuellement."
+  metadata_failed: "Aucune métadonnée trouvée pour l'%{kind} %{code}. Modifiez le titre manuellement."
   metadata_cached: "Titre créé avec les métadonnées en cache : %{title}."
   edit_manually: "[Modifier manuellement]"
   retry: Réessayer
@@ -803,6 +803,11 @@ media_type:
   report: Rapport
 scan:
   select_media_type: "Quel type de média ?"
+  issue_question: "Cette revue est déjà dans votre catalogue. Est-ce l'un de ces numéros ?"
+  issue_other: "Un autre numéro"
+  issue_number: "n° %{number}"
+  issue_only_latest: "Seuls les %{count} derniers numéros ajoutés sont affichés."
+  issue_gone: "Ce numéro a été supprimé entre-temps et n'a donc pas été ouvert. Scannez de nouveau la revue pour en choisir un autre."
   irregular_nine_digits: "Ce code a 9 chiffres, ce qu'aucun code-barres n'a : c'est peut-être un ISBN-10 qui a perdu son dernier caractère, souvent un X."
   irregular_ten_digits: "Ce code a 10 chiffres, mais sa clé de contrôle ne correspond pas à un ISBN-10 : il est peut-être mal lu ou mal saisi."
   irregular_length: "Ce code a %{len} chiffres, alors qu'un code-barres en a 8, 12 ou 13 : il est peut-être mal lu ou mal saisi."

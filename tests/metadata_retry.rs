@@ -131,6 +131,27 @@ async fn live_row(pool: &MySqlPool, title_id: u64) -> (i32, bool) {
     (attempts, in_future == 1)
 }
 
+/// The line shown on the catalog page: `None` while it waits.
+async fn delivery(pool: &MySqlPool, title_id: u64) -> Option<String> {
+    let (status, ended): (String, i64) = sqlx::query_as(
+        "SELECT status, CAST(resolved_at IS NOT NULL AS SIGNED) \
+         FROM pending_metadata_updates WHERE title_id = ?",
+    )
+    .bind(title_id)
+    .fetch_one(pool)
+    .await
+    .expect("delivery row");
+    (ended == 1).then_some(status)
+}
+
+async fn seed_delivery(pool: &MySqlPool, title_id: u64) {
+    sqlx::query("INSERT INTO pending_metadata_updates (title_id, session_token) VALUES (?, 's')")
+        .bind(title_id)
+        .execute(pool)
+        .await
+        .expect("insert delivery row");
+}
+
 async fn scan_fetch(state: &mybibli::AppState, title_id: u64, isbn: &str) {
     mybibli::tasks::metadata_fetch::fetch_metadata_chain(
         state.pool.clone(),
@@ -146,6 +167,82 @@ async fn scan_fetch(state: &mybibli::AppState, title_id: u64, isbn: &str) {
         false,
     )
     .await;
+}
+
+// ─── #828 — a postponed lookup is not announced as a miss ──────────
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_waiting_line_lasts_as_long_as_the_queue(pool: MySqlPool) {
+    let isbn = "9799999913201";
+    let id = seed_scanned_title(&pool, isbn).await;
+    seed_delivery(&pool, id).await;
+    let (state, _) = state_with(&pool, Behaviour::Unavailable);
+    scan_fetch(&state, id, isbn).await;
+    assert_eq!(delivery(&pool, id).await, None, "postponed");
+
+    // The last retry gives up.
+    sqlx::query("UPDATE metadata_fetch_retries SET attempts = 4, next_attempt_at = NOW() - INTERVAL 1 MINUTE")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(tick(&state).await.expect("tick").given_up, 1);
+    assert_eq!(delivery(&pool, id).await.as_deref(), Some("failed"));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_success_replaces_a_failure_not_shown_yet(pool: MySqlPool) {
+    let isbn = "9799999913201";
+    let id = seed_scanned_title(&pool, isbn).await;
+    seed_delivery(&pool, id).await;
+    let (state, _) = state_with(&pool, Behaviour::Empty);
+    scan_fetch(&state, id, isbn).await;
+    assert_eq!(delivery(&pool, id).await.as_deref(), Some("failed"));
+    let (state, _) = state_with(&pool, Behaviour::Found);
+    redownload(state, &pool, id).await;
+    assert_eq!(delivery(&pool, id).await.as_deref(), Some("resolved"));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_title_without_its_code_any_more_gets_no_message(pool: MySqlPool) {
+    let id = seed_scanned_title(&pool, "9799999913201").await;
+    seed_delivery(&pool, id).await;
+    seed_due_row(&pool, id, 0).await;
+    sqlx::query("UPDATE titles SET isbn = NULL WHERE id = ?")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (state, _) = state_with(&pool, Behaviour::Empty);
+    assert_eq!(tick(&state).await.expect("tick").skipped, 1);
+    let open: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pending_metadata_updates WHERE deleted_at IS NULL",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(open, 0);
+}
+
+/// The line of a postponed lookup after "Re-download metadata".
+async fn line_after_redownload(pool: &MySqlPool, behaviour: Behaviour) -> Option<String> {
+    let id = seed_scanned_title(pool, "9799999913201").await;
+    seed_delivery(pool, id).await;
+    seed_due_row(pool, id, 0).await;
+    let (state, _) = state_with(pool, behaviour);
+    redownload(state, pool, id).await;
+    delivery(pool, id).await
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_redownload_that_finds_ends_the_wait(pool: MySqlPool) {
+    let line = line_after_redownload(&pool, Behaviour::Found).await;
+    assert_eq!(line.as_deref(), Some("resolved"));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_redownload_that_misses_ends_the_wait(pool: MySqlPool) {
+    let line = line_after_redownload(&pool, Behaviour::Empty).await;
+    assert_eq!(line.as_deref(), Some("failed"));
 }
 
 // ─── AC1 / AC2 — enqueue ───────────────────────────────────────────

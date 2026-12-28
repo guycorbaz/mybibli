@@ -97,9 +97,10 @@ The home page is the dashboard. From top to bottom:
         skeleton title with the barcode you scanned. A background
         task fires off requests against the metadata provider
         chain.
-  \item Within a few seconds, the skeleton fills in: title,
-        contributors, publisher, year, cover image. A small
-        indicator confirms which provider resolved the title.
+  \item Within a few seconds, the title is filled in: title,
+        contributors, publisher, year, cover image. The result of
+        the search replaces the waiting line at your next action on
+        the page, for example the next scan.
   \item Pick a \textbf{location}\index{location} from the dropdown
         (or scan the L-code of the destination shelf) and pick a
         \textbf{volume state}\index{volume state} (typically
@@ -113,9 +114,24 @@ anything, even when it usually remembers your last choice. A lost
 \texttt{X} at the end of an ISBN-10 is a common case. Check the code and
 scan it again, or choose a type to keep it as entered.
 
-If the metadata pipeline fails to resolve the ISBN, the title
-appears with an \emph{Unresolved} badge. You can edit the title
-fields manually and the volume is still created.
+\textbf{Magazines.}\index{magazine}\index{ISSN} All the issues of a
+magazine share one ISSN, and the barcode (977\ldots) does not say
+reliably which issue it is. The first issue you scan creates its title,
+with the ISSN taken from the barcode. When that ISSN is already in the
+catalogue, mybibli asks: choose the issue in the list to open it, or
+\textbf{Another issue} to create a new title. Type the issue number in
+the title's edit form: the list then shows it; until then it shows the
+title's number in mybibli (\texttt{\#345}). The list stops at the 20
+issues added last: find an older one with the search. The name and
+the language of the magazine come from the BnF when it knows the ISSN,
+and its publisher when it had only one. Once an issue has a title of its
+own, a later lookup only fills its empty fields.
+
+If no source knows the code, a message with a link to the title
+replaces the waiting line. You can edit the title fields manually and
+the volume is still created. When the sources are only too busy, the
+line stays as long as the page is open: mybibli tries again later by
+itself, and fills in the title even if you have left the page.
 
 \begin{tip}
 Cataloging in batches works best when the V-code sticker roll, the

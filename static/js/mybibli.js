@@ -53,17 +53,11 @@
                 var variant = entry.getAttribute("data-feedback-variant");
                 if (variant !== "success" && variant !== "info") return;
 
-                // For resolved entries delivered via OOB, use data-resolved-at as start time
+                // Counted from when this browser first sees the entry.
                 var created = entry.getAttribute("data-feedback-created");
                 if (!created) {
-                    var resolvedAt = entry.getAttribute("data-resolved-at");
-                    if (resolvedAt) {
-                        entry.setAttribute("data-feedback-created", resolvedAt);
-                        created = resolvedAt;
-                    } else {
-                        entry.setAttribute("data-feedback-created", String(now));
-                        return;
-                    }
+                    entry.setAttribute("data-feedback-created", String(now));
+                    return;
                 }
 
                 // polish-2 (#9): an entry still showing its Undo button is

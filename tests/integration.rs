@@ -109,6 +109,7 @@ mod saved_searches_integration;
 mod scan_and_forms_lows;
 mod scan_existing_label;
 mod scan_irregular_code;
+mod scan_magazine;
 mod scan_title_context;
 mod scan_undo_integration;
 mod scan_vcode_case;

@@ -203,17 +203,20 @@ pub async fn fetch_metadata_chain_outcome(
                     log_dropped(title_id);
                     return FetchOutcome::Failed;
                 };
-                if let Err(e) = update_title_from_metadata(&pool, title_id, &metadata).await {
-                    tracing::warn!(title_id = title_id, error = %e, "Failed to update title from metadata");
-                    mark_failed(&pool, title_id).await;
-                    return FetchOutcome::Failed;
-                }
+                let used = match update_title_from_metadata(&pool, title_id, &metadata).await {
+                    Ok(used) => used,
+                    Err(e) => {
+                        tracing::warn!(title_id = title_id, error = %e, "Failed to update title from metadata");
+                        mark_failed(&pool, title_id).await;
+                        return FetchOutcome::Failed;
+                    }
+                };
 
                 // #202 — record the provenance only when the chain actually names a
                 // provider. A cache hit resolves the metadata but reports no source,
                 // and overwriting a previously-recorded name with NULL there would
                 // make a re-fetch ERASE the badge it had earned on the first run.
-                if let Some(source) = chain_source.as_deref() {
+                if used && let Some(source) = chain_source.as_deref() {
                     record_metadata_source(&pool, title_id, source).await;
                 }
             }
@@ -280,7 +283,8 @@ pub async fn fetch_metadata_chain_outcome(
             };
             if chain_outcome.throttled {
                 tracing::info!(title_id = title_id, code = %code, "Metadata chain throttled (429/503), no result");
-                mark_failed(&pool, title_id).await;
+                // Still waiting: the title goes on the retry queue, which
+                // marks the row failed when it gives up.
                 FetchOutcome::Throttled
             } else {
                 tracing::info!(title_id = title_id, code = %code, "No metadata found from providers");
@@ -298,15 +302,18 @@ pub async fn fetch_metadata_chain_outcome(
 /// When the version check fails (concurrent edit landed first), the function
 /// logs at info and returns `Ok(())` — losing the race is the intended outcome,
 /// not an error to propagate to `mark_failed`.
+///
+/// `false`: the record had nothing left to give (a magazine's record for an
+/// issue already filled in, #828), so it is not the title's source.
 pub async fn update_title_from_metadata(
     pool: &DbPool,
     title_id: u64,
     metadata: &MetadataResult,
-) -> Result<(), AppError> {
+) -> Result<bool, AppError> {
     // Only update fields that have values from metadata
     let new_title = metadata.title.as_deref().unwrap_or("");
     if new_title.is_empty() {
-        return Ok(());
+        return Ok(true);
     }
 
     // Snapshot read — gives us the current `version` for optimistic locking
@@ -314,12 +321,17 @@ pub async fn update_title_from_metadata(
     // If the title was soft-deleted between scan and fetch, no-op silently.
     let snapshot = match TitleModel::find_by_id(pool, title_id).await? {
         Some(t) => t,
-        None => return Ok(()),
+        None => return Ok(true),
     };
 
     // Story 13-10 (#579) — a tome marker never stays in a provider title;
     // its number is routed below once the write landed.
     let mut metadata = metadata.clone();
+    keep_what_an_issue_has(&mut metadata, &snapshot);
+    if metadata == MetadataResult::default() {
+        tracing::info!(title_id, "The magazine's record adds nothing to this issue");
+        return Ok(false);
+    }
     let tome = crate::services::tome::prepare_metadata_title(&mut metadata, &snapshot);
     let metadata = &metadata;
 
@@ -372,7 +384,29 @@ pub async fn update_title_from_metadata(
         tracing::warn!(title_id = title_id, error = %e, "Failed to add author contributor");
     }
 
-    Ok(())
+    Ok(true)
+}
+
+/// A record found by ISSN describes the magazine, not the issue (#828): once
+/// the issue has a title of its own ("Géo n° 512"), it only fills what is
+/// empty. The scan's placeholder title is the ISSN itself.
+pub(crate) fn keep_what_an_issue_has(metadata: &mut MetadataResult, snapshot: &TitleModel) {
+    let blank = |code: &Option<String>| code.as_deref().is_none_or(|c| c.trim().is_empty());
+    let Some(issn) = snapshot.issn.as_deref().filter(|_| blank(&snapshot.isbn) && blank(&snapshot.upc)) else {
+        return;
+    };
+    if snapshot.title.trim().eq_ignore_ascii_case(issn.trim()) {
+        return;
+    }
+    metadata.title = None;
+    // Never empty: chosen with the title.
+    metadata.language = None;
+    if snapshot.subtitle.is_some() {
+        metadata.subtitle = None;
+    }
+    if snapshot.publisher.is_some() {
+        metadata.publisher = None;
+    }
 }
 
 /// Run the actual UPDATE for the metadata-fetch path. Honors:
@@ -772,12 +806,14 @@ async fn record_metadata_source(pool: &DbPool, title_id: u64, source: &str) {
     }
 }
 
-/// Mark a pending_metadata_updates row as resolved.
-async fn mark_resolved(pool: &DbPool, title_id: u64) {
+/// Mark a pending_metadata_updates row as resolved. A failure not shown yet
+/// gives way to a later success.
+pub(crate) async fn mark_resolved(pool: &DbPool, title_id: u64) {
     if let Err(e) = sqlx::query(
         "UPDATE pending_metadata_updates \
          SET resolved_at = NOW(), status = 'resolved' \
-         WHERE title_id = ? AND deleted_at IS NULL AND resolved_at IS NULL",
+         WHERE title_id = ? AND deleted_at IS NULL \
+         AND (resolved_at IS NULL OR status = 'failed')",
     )
     .bind(title_id)
     .execute(pool)
@@ -787,8 +823,22 @@ async fn mark_resolved(pool: &DbPool, title_id: u64) {
     }
 }
 
+/// Close a pending row without a message: there is nothing left to look up.
+pub(crate) async fn drop_pending(pool: &DbPool, title_id: u64) {
+    if let Err(e) = sqlx::query(
+        "UPDATE pending_metadata_updates SET deleted_at = NOW() \
+         WHERE title_id = ? AND deleted_at IS NULL AND resolved_at IS NULL",
+    )
+    .bind(title_id)
+    .execute(pool)
+    .await
+    {
+        tracing::error!(title_id = title_id, error = %e, "Failed to close a pending metadata row");
+    }
+}
+
 /// Mark a pending_metadata_updates row as failed.
-async fn mark_failed(pool: &DbPool, title_id: u64) {
+pub(crate) async fn mark_failed(pool: &DbPool, title_id: u64) {
     if let Err(e) = sqlx::query(
         "UPDATE pending_metadata_updates \
          SET resolved_at = NOW(), status = 'failed' \

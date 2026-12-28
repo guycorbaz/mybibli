@@ -31,6 +31,7 @@ pub mod catalog_volumes;
 pub mod catalog_undo;
 pub mod catalog_existing_label;
 pub mod catalog_isbn_banners;
+pub mod catalog_issue;
 pub mod vcode_volume;
 pub mod title_volume_add;
 pub mod contributor_merge;
@@ -156,6 +157,10 @@ pub fn build_router_with_mcp(state: AppState, mcp_config: crate::mcp::McpConfig)
             axum::routing::post(catalog::handle_scan_with_type),
         )
         .route(
+            "/catalog/scan-issue",
+            axum::routing::post(catalog_issue::handle_scan_issue),
+        )
+        .route(
             "/catalog/title/new",
             axum::routing::get(catalog_title_form::title_form_page),
         )
@@ -204,8 +209,10 @@ pub fn build_router_with_mcp(state: AppState, mcp_config: crate::mcp::McpConfig)
             "/catalog/volume/{id}",
             axum::routing::delete(catalog_volumes::delete_volume),
         )
-        .layer(axum::Extension(pool))
-        .layer(axum::middleware::from_fn(pending_updates_middleware));
+        // The last layer added runs first: the pool must be there when
+        // `pending_updates_middleware` reads it.
+        .layer(axum::middleware::from_fn(pending_updates_middleware))
+        .layer(axum::Extension(pool));
 
     // CSP + hardening headers — wrapped outermost so EVERY response (incl.
     // /static/*, /covers/*, /health, redirects, 4xx/5xx) carries the

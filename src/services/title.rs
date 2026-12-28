@@ -194,7 +194,21 @@ impl TitleService {
             tracing::info!(code = %code, code_type = %code_type, title_id = title.id, "Code already exists");
             return Ok((title, false));
         }
+        Self::create_new_from_code(pool, code, media_type, code_type, session_token, loc)
+            .await
+            .map(|title| (title, true))
+    }
 
+    /// Create a title from a scanned code, whether or not another title
+    /// carries it: another issue of a known magazine shares its ISSN (#828).
+    pub async fn create_new_from_code(
+        pool: &DbPool,
+        code: &str,
+        media_type: MediaType,
+        code_type: CodeType,
+        session_token: Option<&str>,
+        loc: &str,
+    ) -> Result<TitleModel, AppError> {
         // Validate ISBN checksum for ISBN codes
         if code_type == CodeType::Isbn && !Self::validate_isbn13_checksum(code) {
             return Err(AppError::BadRequest(
@@ -252,7 +266,7 @@ impl TitleService {
         Self::insert_pending_metadata(pool, created.id, session_token.unwrap_or("unknown")).await?;
 
         tracing::info!(code = %code, code_type = %code_type, media_type = %media_type, title_id = created.id, "Created new title");
-        Ok((created, true))
+        Ok(created)
     }
 
     /// Find an existing title by ISBN.
@@ -353,7 +367,7 @@ impl TitleService {
             publisher: non_empty_option(&form.publisher),
             publication_date,
             isbn,
-            issn: non_empty_option(&form.issn),
+            issn: form.issn.as_deref().and_then(crate::utils::normalize_issn_input),
             upc: non_empty_option(&form.upc),
             page_count: form.page_count,
             track_count: form.track_count,

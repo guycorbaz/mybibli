@@ -106,10 +106,10 @@ La page d'accueil est le tableau de bord. De haut en bas :
         titre squelette avec le code-barres scanné. Une tâche
         d'arrière-plan lance des requêtes contre la chaîne de
         fournisseurs de métadonnées.
-  \item En quelques secondes, le squelette se remplit : titre,
-        contributeurs, éditeur, année, image de couverture. Un
-        petit indicateur confirme quel fournisseur a résolu le
-        titre.
+  \item En quelques secondes, le titre se remplit : titre,
+        contributeurs, éditeur, année, image de couverture. Le
+        résultat de la recherche remplace la ligne d'attente à votre
+        prochaine action sur la page, par exemple le scan suivant.
   \item Choisissez un \textbf{lieu}\index{lieu} dans le menu
         déroulant (ou scannez le code L du rayon de destination) et
         un \textbf{état de volume}\index{état de volume}
@@ -126,9 +126,27 @@ retient d'habitude votre dernier choix. Un \texttt{X} perdu à la fin d'un
 ISBN-10 est un cas courant. Vérifiez le code et scannez-le à nouveau, ou
 choisissez un type pour le garder tel quel.
 
-Si le pipeline de métadonnées échoue à résoudre l'ISBN, le titre
-apparaît avec un badge \emph{Non résolu}. Vous pouvez modifier les
-champs manuellement et le volume est créé malgré tout.
+\textbf{Revues.}\index{revue}\index{ISSN} Tous les numéros d'une revue
+partagent le même ISSN, et le code-barres (977\ldots) ne dit pas de façon
+sûre de quel numéro il s'agit. Le premier numéro scanné crée son titre,
+avec l'ISSN tiré du code-barres. Quand cet ISSN est déjà au catalogue,
+mybibli pose la question : choisissez le numéro dans la liste pour
+l'ouvrir, ou \textbf{Un autre numéro} pour créer un nouveau titre.
+Saisissez le numéro de la revue dans le formulaire de modification du
+titre : la liste l'affiche alors ; d'ici là, elle montre le numéro du
+titre dans mybibli (\texttt{\#345}). La liste s'arrête aux 20 derniers
+numéros ajoutés : retrouvez un numéro plus ancien par la recherche. Le
+nom et la langue de la revue viennent de la BnF quand elle connaît
+l'ISSN, et son éditeur quand elle n'en a eu qu'un. Dès qu'un numéro a son
+propre titre, une recherche ultérieure ne fait que remplir ses champs
+vides.
+
+Si aucune source ne connaît le code, un message avec un lien vers le
+titre remplace la ligne d'attente. Vous pouvez modifier les champs
+manuellement et le volume est créé malgré tout. Quand les sources sont
+seulement surchargées, la ligne reste tant que la page est ouverte :
+mybibli réessaie plus tard de lui-même, et remplit le titre même si vous
+avez quitté la page.
 
 \begin{tip}
 Le catalogage en série marche le mieux quand la planche de codes V,

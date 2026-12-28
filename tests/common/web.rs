@@ -94,7 +94,7 @@ impl Browser {
             .oneshot(
                 Request::post(path)
                     .header("content-type", "application/x-www-form-urlencoded")
-                    .header("cookie", format!("session={}", self.cookie))
+                    .header("cookie", self.cookie_header())
                     .header("X-CSRF-Token", &self.csrf)
                     .header("HX-Request", "true")
                     .body(Body::from(body.to_string()))
@@ -108,6 +108,12 @@ impl Browser {
 }
 
 impl Browser {
+    /// The `Cookie` header as a browser sends it back: percent-encoded.
+    fn cookie_header(&self) -> String {
+        let value = percent_encoding::utf8_percent_encode(&self.cookie, percent_encoding::NON_ALPHANUMERIC);
+        format!("session={value}")
+    }
+
     /// Story 11-11 — any request as this browser; `htmx` adds `HX-Request`.
     /// Returns the raw response (status, headers, body).
     pub async fn send(
@@ -122,7 +128,7 @@ impl Browser {
             .method(method)
             .uri(path)
             .header("content-type", "application/x-www-form-urlencoded")
-            .header("cookie", format!("session={}", self.cookie))
+            .header("cookie", self.cookie_header())
             .header("X-CSRF-Token", &self.csrf);
         if htmx {
             req = req.header("HX-Request", "true");

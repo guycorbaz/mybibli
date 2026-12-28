@@ -8,7 +8,7 @@ use crate::models::media_type::MediaType;
 use super::rate_limiter::RateLimiter;
 
 /// Result of a metadata lookup from an external provider.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct MetadataResult {
     pub title: Option<String>,
     pub subtitle: Option<String>,
@@ -260,6 +260,18 @@ pub trait MetadataProvider: Send + Sync {
 
     /// Look up metadata by ISBN-13.
     async fn lookup_by_isbn(&self, isbn: &str) -> Result<Option<MetadataResult>, MetadataError>;
+
+    /// Whether [`Self::lookup_by_issn`] asks anything. The chain passes over
+    /// the others, which must not be reported as having searched.
+    fn supports_issn(&self) -> bool {
+        false
+    }
+
+    /// Look up a magazine by its ISSN (#828): an ISSN is not in the ISBN
+    /// indexes.
+    async fn lookup_by_issn(&self, _issn: &str) -> Result<Option<MetadataResult>, MetadataError> {
+        Ok(None) // Default: not supported
+    }
 
     /// Look up metadata by UPC barcode.
     async fn lookup_by_upc(&self, _upc: &str) -> Result<Option<MetadataResult>, MetadataError> {

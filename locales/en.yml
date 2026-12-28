@@ -282,10 +282,10 @@ feedback:
   undo_too_late: "Too late to undo — the 30-second window has passed."
   undo_nothing: "Nothing to undo."
   volume_created_and_shelved: "Volume %{label} attached to %{title} and shelved at %{path}."
-  metadata_fetching: "Title created from ISBN %{isbn} — Fetching metadata..."
+  metadata_fetching: "Title created from %{kind} %{code} — Fetching metadata..."
   metadata_resolved: "Metadata found: %{title} by %{author}."
   metadata_resolved_no_author: "Metadata found: %{title}."
-  metadata_failed: "No metadata found for ISBN %{isbn}. Edit the title manually."
+  metadata_failed: "No metadata found for %{kind} %{code}. Edit the title manually."
   metadata_cached: "Title created with cached metadata: %{title}."
   edit_manually: "[Edit manually]"
   retry: Retry
@@ -805,6 +805,11 @@ media_type:
   report: Report
 scan:
   select_media_type: "What type of media is this?"
+  issue_question: "This magazine is already in your catalog. Is it one of these issues?"
+  issue_other: "Another issue"
+  issue_number: "no. %{number}"
+  issue_only_latest: "Only the %{count} most recently added issues are listed."
+  issue_gone: "This issue was deleted meanwhile, so it was not opened. Scan the magazine again to choose another one."
   irregular_nine_digits: "This code has 9 digits, which no barcode has: it may be an ISBN-10 that lost its last character, often an X."
   irregular_ten_digits: "This code has 10 digits, but its check digit is wrong for an ISBN-10: it may be misread or mistyped."
   irregular_length: "This code has %{len} digits, while a barcode has 8, 12 or 13: it may be misread or mistyped."

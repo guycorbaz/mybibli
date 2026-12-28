@@ -507,9 +507,8 @@ async fn resolve_stored(state: &AppState, token: &str, timeout_secs: u64) -> Opt
 }
 
 /// The one session cookie of a request (the resolver composes the two steps
-/// below itself, #696; kept for the unit tests of the parsing rules).
-#[cfg(test)]
-fn extract_session_cookie(headers: &axum::http::HeaderMap) -> Option<String> {
+/// below itself, #696).
+pub(crate) fn extract_session_cookie(headers: &axum::http::HeaderMap) -> Option<String> {
     single_session_cookie(session_cookie_values(headers))
 }
 
