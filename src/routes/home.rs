@@ -790,10 +790,10 @@ pub async fn home(
     let metadata_error_count: u64 = if session.role == Role::Librarian {
         match sqlx::query_scalar::<_, i64>(
             // A failure already shown on the catalog page (its row is then
-            // soft-deleted) still leaves the title without metadata.
+            // soft-deleted) still counts, until a later lookup succeeds.
             "SELECT COUNT(DISTINCT p.title_id) FROM pending_metadata_updates p \
              JOIN titles t ON t.id = p.title_id AND t.deleted_at IS NULL \
-             WHERE p.status = 'failed'"
+             WHERE p.status = 'failed' AND t.metadata_source IS NULL"
         )
         .fetch_one(pool)
         .await

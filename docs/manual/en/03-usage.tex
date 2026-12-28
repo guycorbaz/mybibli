@@ -127,9 +127,10 @@ the language of the magazine come from the BnF when it knows the ISSN,
 and its publisher when it had only one. Once an issue has a title of its
 own, a later lookup only fills its empty fields.
 
-If the metadata pipeline fails to resolve the ISBN, the title
-appears with an \emph{Unresolved} badge. You can edit the title
-fields manually and the volume is still created.
+If no source knows the code, a message with a link to the title
+replaces the waiting line. You can edit the title fields manually and
+the volume is still created. When the sources are only too busy, the
+line stays: mybibli tries again later by itself.
 
 \begin{tip}
 Cataloging in batches works best when the V-code sticker roll, the

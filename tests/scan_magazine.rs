@@ -30,6 +30,9 @@ async fn answer(app: &Router, who: &Browser, fields: &str) -> (StatusCode, Strin
     who.post_form(app, "/catalog/scan-issue", fields).await
 }
 
+/// The refusal of an answer that no longer holds.
+const GONE: &str = "supprimé entre-temps";
+
 async fn issues(pool: &DbPool) -> Vec<u64> {
     sqlx::query_scalar("SELECT id FROM titles WHERE issn = ? AND deleted_at IS NULL ORDER BY id")
         .bind(ISSN)
@@ -108,7 +111,7 @@ async fn an_answer_that_no_longer_holds_opens_nothing(pool: DbPool) {
     // A title that is not an issue of this magazine.
     let (status, body) = answer(&app, &who, &format!("code={ISSUE_1}&title_id={book}")).await;
     assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("data-feedback-variant=\"warning\""), "{body}");
+    assert!(body.contains(GONE), "{body}");
     // The issue was deleted since the question.
     scan(&app, &who, ISSUE_1).await;
     sqlx::query("UPDATE titles SET deleted_at = NOW() WHERE id = ?")
@@ -117,7 +120,7 @@ async fn an_answer_that_no_longer_holds_opens_nothing(pool: DbPool) {
         .await
         .unwrap();
     let (_, body) = answer(&app, &who, &format!("code={ISSUE_1}&title_id={first}")).await;
-    assert!(body.contains("data-feedback-variant=\"warning\""), "{body}");
+    assert!(body.contains(GONE), "{body}");
     assert_eq!(active(&pool, &who).await, None);
     assert!(issues(&pool).await.is_empty());
 
@@ -166,7 +169,7 @@ async fn an_issn_stored_with_a_small_x_can_be_opened(pool: DbPool) {
     let body = scan(&app, &who, code).await;
     assert!(body.contains("data-issue-question"), "{body}");
     let (_, body) = answer(&app, &who, &format!("code={code}&title_id={id}")).await;
-    assert!(!body.contains("data-feedback-variant=\"warning\""), "{body}");
+    assert!(!body.contains(GONE), "{body}");
     assert_eq!(active(&pool, &who).await, Some(id));
 }
 
@@ -219,6 +222,10 @@ async fn a_failed_lookup_names_the_issn(pool: DbPool) {
         .execute(&pool)
         .await
         .unwrap();
+    // A refused request shows nothing: the result waits for the next answer.
+    let (status, body) = answer(&app, &who, "code=").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(!body.contains("ISSN 03785955"), "{body}");
     // Any HTMX answer of the catalog page carries the result.
     let body = scan(&app, &who, "V0001").await;
     assert!(body.contains("ISSN 03785955") && !body.contains("ISBN"), "{body}");

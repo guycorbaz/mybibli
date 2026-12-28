@@ -283,7 +283,8 @@ pub async fn fetch_metadata_chain_outcome(
             };
             if chain_outcome.throttled {
                 tracing::info!(title_id = title_id, code = %code, "Metadata chain throttled (429/503), no result");
-                mark_failed(&pool, title_id).await;
+                // Still waiting: the title goes on the retry queue, which
+                // marks the row failed when it gives up.
                 FetchOutcome::Throttled
             } else {
                 tracing::info!(title_id = title_id, code = %code, "No metadata found from providers");
@@ -806,7 +807,7 @@ async fn record_metadata_source(pool: &DbPool, title_id: u64, source: &str) {
 }
 
 /// Mark a pending_metadata_updates row as resolved.
-async fn mark_resolved(pool: &DbPool, title_id: u64) {
+pub(crate) async fn mark_resolved(pool: &DbPool, title_id: u64) {
     if let Err(e) = sqlx::query(
         "UPDATE pending_metadata_updates \
          SET resolved_at = NOW(), status = 'resolved' \
@@ -821,7 +822,7 @@ async fn mark_resolved(pool: &DbPool, title_id: u64) {
 }
 
 /// Mark a pending_metadata_updates row as failed.
-async fn mark_failed(pool: &DbPool, title_id: u64) {
+pub(crate) async fn mark_failed(pool: &DbPool, title_id: u64) {
     if let Err(e) = sqlx::query(
         "UPDATE pending_metadata_updates \
          SET resolved_at = NOW(), status = 'failed' \

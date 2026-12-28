@@ -135,6 +135,7 @@ pub async fn redownload_metadata(
         )
         .await?;
         crate::services::tome::record_confirmed_tome(pool, id, &updated.title, metadata.title.as_deref(), tome).await;
+        crate::tasks::metadata_fetch::mark_resolved(pool, id).await;
         crate::tasks::metadata_retry::record_lookup(pool, id, false, "redownload").await;
         let genre_name = GenreModel::find_name_by_id(pool, updated.genre_id).await?;
         let has_code = true;
@@ -161,6 +162,7 @@ pub async fn redownload_metadata(
     if conflicts.is_empty() && auto_updates.is_empty() {
         // No actual changes: the title already holds the result (13-2: dequeue).
         crate::services::tome::record_confirmed_tome(pool, id, &title.title, metadata.title.as_deref(), tome).await;
+        crate::tasks::metadata_fetch::mark_resolved(pool, id).await;
         crate::tasks::metadata_retry::record_lookup(pool, id, false, "redownload").await;
         let genre_name = GenreModel::find_name_by_id(pool, title.genre_id).await?;
         let mut html = metadata_display_html(&title, &genre_name, &session, true, loc);
@@ -549,6 +551,7 @@ pub async fn confirm_metadata(
     )
     .await?;
     // Story 13-2 — the re-downloaded result is applied: nothing left to retry.
+    crate::tasks::metadata_fetch::mark_resolved(pool, id).await;
     crate::tasks::metadata_retry::record_lookup(pool, id, false, "redownload").await;
     crate::services::tome::record_confirmed_tome(pool, id, &updated.title, Some(&form.new_title), form.new_detected_tome).await;
 
