@@ -394,8 +394,8 @@ impl fmt::Display for SeriesProposalError {
                 series: PendingFor::SeriesName(name),
             } => write!(
                 f,
-                "Proposal {proposal_id} to create the series \"{name}\" is still pending: a \
-                 series can have only one pending proposal. Wait until the librarian decides it."
+                "Proposal {proposal_id} that gives a series the name \"{name}\" is still \
+                 pending. Wait until the librarian decides it."
             ),
             TitleNotFound { title_id } => write!(
                 f,
@@ -1054,9 +1054,12 @@ impl SeriesProposalService {
                 {
                     return Err(SeriesProposalError::SeriesExists { series_id, name });
                 }
-                if let Some(proposal_id) =
-                    ProposalModel::pending_series_create_named(&mut tx, &name).await?
-                {
+                // A pending creation, or a pending rename of another series (#628).
+                let pending = match ProposalModel::pending_series_create_named(&mut tx, &name).await? {
+                    Some(id) => Some(id),
+                    None => ProposalModel::pending_series_rename_to(&mut tx, &name).await?,
+                };
+                if let Some(proposal_id) = pending {
                     return Err(SeriesProposalError::PendingDuplicate {
                         proposal_id,
                         series: PendingFor::SeriesName(name),

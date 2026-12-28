@@ -161,7 +161,7 @@ impl ApiKeyModel {
         .bind(id)
         .fetch_optional(pool)
         .await?;
-        Ok(row.map(map_row))
+        Ok(row.as_ref().map(map_row).transpose()?)
     }
 
     /// Return every candidate row for prefix-match against an incoming
@@ -189,11 +189,7 @@ impl ApiKeyModel {
         .await?;
         Ok(rows
             .into_iter()
-            .map(|r| ApiKeyCandidate {
-                id: r.try_get("id").unwrap_or(0),
-                scope: ApiKeyScope::from_db(&r.try_get::<String, _>("scope").unwrap_or_default()),
-                key_hash: r.try_get("key_hash").unwrap_or_default(),
-            })
+            .filter_map(|r| readable(&r, candidate_from))
             .collect())
     }
 
@@ -211,7 +207,7 @@ impl ApiKeyModel {
         )
         .fetch_all(pool)
         .await?;
-        Ok(rows.into_iter().map(map_row).collect())
+        Ok(rows.into_iter().filter_map(|r| readable(&r, map_row)).collect())
     }
 
     /// Stamp `last_used_at = NOW()`. Called by the middleware on every
@@ -277,24 +273,40 @@ pub struct ApiKeyCandidate {
     pub key_hash: String,
 }
 
-fn map_row(r: sqlx::mysql::MySqlRow) -> ApiKey {
-    ApiKey {
-        id: r.try_get("id").unwrap_or(0),
-        label: r.try_get("label").unwrap_or_default(),
-        key_prefix: r.try_get("key_prefix").unwrap_or_default(),
-        scope: ApiKeyScope::from_db(&r.try_get::<String, _>("scope").unwrap_or_default()),
-        created_by: r
-            .try_get::<Option<i64>, _>("created_by")
-            .ok()
-            .flatten()
-            .map(|n| n as u64),
-        last_used_at: r.try_get("last_used_at").ok(),
-        revoked_at: r.try_get("revoked_at").ok(),
-        created_at: r
-            .try_get::<DateTime<Utc>, _>("created_at")
-            .unwrap_or_else(|_| Utc::now()),
-        version: r.try_get("version").unwrap_or(0),
-    }
+/// #511 — a row that cannot be read is logged with its id and left out: a key
+/// is never handed on with a made-up scope, hash or date.
+fn readable<T>(
+    row: &sqlx::mysql::MySqlRow,
+    read: impl Fn(&sqlx::mysql::MySqlRow) -> Result<T, sqlx::Error>,
+) -> Option<T> {
+    read(row)
+        .inspect_err(|e| {
+            let id = row.try_get::<u64, _>("id").ok();
+            tracing::error!(api_key_id = ?id, error = %e, "Unreadable api_keys row; key ignored");
+        })
+        .ok()
+}
+
+fn candidate_from(r: &sqlx::mysql::MySqlRow) -> Result<ApiKeyCandidate, sqlx::Error> {
+    Ok(ApiKeyCandidate {
+        id: r.try_get("id")?,
+        scope: ApiKeyScope::from_db(&r.try_get::<String, _>("scope")?),
+        key_hash: r.try_get("key_hash")?,
+    })
+}
+
+fn map_row(r: &sqlx::mysql::MySqlRow) -> Result<ApiKey, sqlx::Error> {
+    Ok(ApiKey {
+        id: r.try_get("id")?,
+        label: r.try_get("label")?,
+        key_prefix: r.try_get("key_prefix")?,
+        scope: ApiKeyScope::from_db(&r.try_get::<String, _>("scope")?),
+        created_by: r.try_get::<Option<i64>, _>("created_by")?.map(|n| n as u64),
+        last_used_at: r.try_get("last_used_at")?,
+        revoked_at: r.try_get("revoked_at")?,
+        created_at: r.try_get("created_at")?,
+        version: r.try_get("version")?,
+    })
 }
 
 /// Mint a fresh plaintext key for the given scope. Format:
@@ -426,6 +438,21 @@ mod tests {
             serde_json::to_string(&ApiKeyScope::Propose).unwrap(),
             "\"propose\""
         );
+    }
+
+    /// #511 — an unreadable column drops the key instead of inventing a value.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn an_unreadable_row_is_left_out(pool: MySqlPool) {
+        for (columns, kept) in [
+            ("CAST(7 AS UNSIGNED) AS id, 'write' AS scope, 'h' AS key_hash", true),
+            ("CAST(7 AS UNSIGNED) AS id, CAST(NULL AS CHAR) AS scope, 'h' AS key_hash", false),
+            ("CAST(7 AS UNSIGNED) AS id, 'write' AS scope, CAST(NULL AS CHAR) AS key_hash", false),
+        ] {
+            let sql = format!("SELECT {columns}");
+            let row = sqlx::query(&sql).fetch_one(&pool).await.unwrap();
+            let candidate = readable(&row, candidate_from);
+            assert_eq!(candidate.map(|c| (c.id, c.scope)), kept.then_some((7, ApiKeyScope::Write)), "{columns}");
+        }
     }
 
     #[sqlx::test(migrations = "./migrations")]

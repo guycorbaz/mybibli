@@ -108,6 +108,7 @@ mod role_gating;
 mod saved_searches_integration;
 mod scan_and_forms_lows;
 mod scan_existing_label;
+mod route_role_matrix;
 mod scan_irregular_code;
 mod bulk_fills_gaps;
 mod scan_magazine;

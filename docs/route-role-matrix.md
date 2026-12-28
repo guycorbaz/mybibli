@@ -4,27 +4,18 @@
 requires and whether it is subject to CSRF. Generated from
 `src/routes/*.rs` and verified by hand.
 
-**Last updated:** 2026-12-27 (story 23-13): the merge routes of epic 23
-were added. **Not complete**: the last full check against the router's
-`.route(…)` calls (`src/routes/`, `src/mcp/`) dates from 2026-10-29
-(story 11-24, 191 method+path pairs over 167 paths), and 28 pairs added
-since by epics 13 to 22 still have no row (backups, cover check, skills,
-time zone, default genre, volume move and add, tome position, series
-search and creation from a title, location delete modal). The 2026-09-11 revision (172 pairs) had been made complete after the
-8-5 revision stopped at 82; epic 11 then added the MCP endpoint, the
-proposals pages, expected tomes and proposal line edits, of which the
-expected-tome and line-edit routes were missing until the 2026-10-29 revision.
+**Complete since v1.33.0** (#835): `tests/route_role_matrix.rs` compares
+the method + path pairs with the router, both ways. It does not check the
+roles: those are read from the handlers by hand.
 
 **How the roles below were established:** each row's role is the
 `Session::require_role` / `require_role_with_return` call at the top of
 its handler, or the `ApiKeyAuth` / `ApiKeyWrite` extractor in its
 signature. A row reading **Anonymous** means the handler asks for
-nothing — which is the intent for the public catalogue, and an accident
-in two places (see *Anomalies* at the end).
+nothing: the public catalogue and the wish list.
 
 **Keeping it honest:** a new route means a new row, in the PR that adds
-it. The count above is the check — if `grep -c '\.route(' src/routes/*.rs`
-disagrees with it, this file has drifted again.
+it; the test above fails otherwise.
 
 ## CSRF exemption
 
@@ -52,7 +43,7 @@ Ordering: `Anonymous < Librarian < Admin`. A route requiring `Librarian` is also
 
 1. **Location mutations → Librarian**, except `DELETE /locations/{id}` which remains **Admin**. Rationale: daily cataloging (scan → shelve → occasionally create a new location) must not require Guy's intervention. Destructive removal of a location impacts taxonomy structure and loan/volume references, so deletion stays Admin.
 2. **Borrower mutations → Librarian**, except `DELETE /borrower/{id}` which remains **Admin**. Rationale: consistent with `POST /borrowers` (already Librarian). Destructive removal of personal data (soft-delete but cascades loan deactivation) stays Admin.
-3. **Anonymous reach** covers catalog browsing and detail pages only. All loan/borrower surfaces — including list pages — stay Librarian (Epic 7 scope: "anonymous visibility excludes loan-related data").
+3. **Anonymous reach** covers catalog browsing, detail pages and the wish list (household sharing) only. All loan/borrower surfaces — including list pages — stay Librarian (Epic 7 scope: "anonymous visibility excludes loan-related data").
 4. **`GET /catalog`** is Anonymous — the primary entry for visitors.
 5. **`GET /locations`** (tree browser) is Anonymous, like the rest of the browse surface.
 
@@ -128,6 +119,7 @@ Columns: `method | path | role | csrf | note`. `csrf` is `—` for GET (the midd
 | POST | `/admin/reference-data/volume-states/{id}/loanable/confirm` | Admin | no | Apply loanable toggle force=true (forward-only). |
 | POST | `/admin/reference-data/volume-states/{id}/rename` | Admin | no | Rename with optimistic locking. |
 | GET | `/admin/reference-data/volume-states/{id}/row` | Admin | — | Re-render row partial — used by Cancel-on-warning to revert checkbox visual state. |
+| POST | `/admin/reference-data/genres/{id}/make-default` | Admin | no | Default genre of new titles. |
 
 ### Admin → System settings (`src/routes/admin_system.rs`)
 
@@ -144,6 +136,8 @@ Columns: `method | path | role | csrf | note`. `csrf` is `—` for GET (the midd
 | POST | `/admin/system/sessions` | Admin | no |  |
 | POST | `/admin/system/timeouts` | Admin | no |  |
 | POST | `/admin/system/valuation` | Admin | no |  |
+| POST | `/admin/system/backups` | Admin | no | 19-7 — automatic backups: interval and number kept. |
+| POST | `/admin/system/time-zone` | Admin | no | Time zone of the displayed dates. |
 
 ### Admin → Users (`src/routes/admin_users.rs`)
 
@@ -157,6 +151,36 @@ Columns: `method | path | role | csrf | note`. `csrf` is `—` for GET (the midd
 | GET | `/admin/users/{id}/deactivate-modal` | Admin | — |  |
 | GET | `/admin/users/{id}/edit` | Admin | — | Edit user form fragment (HTMX, pre-filled). |
 | POST | `/admin/users/{id}/reactivate` | Admin | no | Clear `deleted_at`; user can log in again. |
+
+### Admin → Backups (`src/routes/admin_backups.rs`, `src/routes/admin_backups_restore.rs`)
+
+| method | path | role | csrf | note |
+|---|---|---|---|---|
+| GET | `/admin/backups` | Admin | — | — |
+| POST | `/admin/backups` | Admin | no | Back up now. |
+| GET | `/admin/backups/restore/{name}` | Admin | — | Confirmation modal. |
+| POST | `/admin/backups/restore/{name}` | Admin | no | Restore this backup. |
+
+### Admin → Covers (`src/routes/admin_covers.rs`)
+
+| method | path | role | csrf | note |
+|---|---|---|---|---|
+| POST | `/admin/covers/check` | Admin | no | Check the cover files. |
+| POST | `/admin/covers/repair/confirm` | Admin | no | Confirmation modal; changes nothing. |
+| POST | `/admin/covers/repair` | Admin | no | — |
+
+### Admin → Skills (`src/routes/admin_skills.rs`)
+
+| method | path | role | csrf | note |
+|---|---|---|---|---|
+| GET | `/admin/skills` | Admin | — | — |
+| POST | `/admin/skills` | Admin | no | — |
+| GET | `/admin/skills/new` | Admin | — | — |
+| POST | `/admin/skills/{id}` | Admin | no | — |
+| POST | `/admin/skills/{id}/active` | Admin | no | Switch on or off. |
+| POST | `/admin/skills/{id}/delete` | Admin | no | — |
+| GET | `/admin/skills/{id}/delete-modal` | Admin | — | — |
+| GET | `/admin/skills/{id}/edit` | Admin | — | — |
 
 ### HTTP API v1 — bearer-token auth, no session (`src/routes/api_v1.rs`)
 
@@ -282,9 +306,9 @@ series id / title + set of fields / title), across all keys.
 | GET | `/borrowers` | Librarian | — | — |
 | POST | `/borrowers` | Librarian | no | — |
 | GET | `/borrowers/search` | Librarian | — | — |
-| GET | `/contributor/{id}/delete-modal` | Admin | — |  |
-| GET | `/saved-searches/{id}/delete-modal` | Admin | — |  |
-| GET | `/series/{id}/delete-modal` | Admin | — |  |
+| GET | `/contributor/{id}/delete-modal` | Librarian | — |  |
+| GET | `/saved-searches/{id}/delete-modal` | Librarian | — |  |
+| GET | `/series/{id}/delete-modal` | Librarian | — |  |
 
 ### Catalog and scanning (`src/routes/catalog.rs`)
 
@@ -306,7 +330,7 @@ series id / title + set of fields / title), across all keys.
 | DELETE | `/catalog/title/{id}` | Librarian | no | — |
 | DELETE | `/catalog/volume/{id}` | Librarian | no | — |
 | POST | `/debug/session-timeout` | Admin | no |  |
-| POST | `/session/keepalive` | Admin | no | Ping; updates `last_activity`. Anonymous sessions noop. |
+| POST | `/session/keepalive` | Anonymous | no | No role check: a visitor with a session updates its `last_activity`; without a session token, 401. |
 | DELETE | `/title/{id}` | Librarian | no |  |
 | GET | `/title/{id}/contributor-form` | Librarian | — |  |
 | DELETE | `/volume/{id}` | Librarian | no |  |
@@ -314,6 +338,11 @@ series id / title + set of fields / title), across all keys.
 | GET | `/volume/{id}/delete-modal` | Librarian | — |  |
 | GET | `/volume/{id}/edit` | Librarian | — | — |
 | POST | `/volume/{id}/update` | Librarian | no | — |
+| POST | `/title/{id}/volumes` | Librarian | no | Add a volume from the title page. |
+| GET | `/volume/{id}/move-modal` | Librarian | — | HTMX only (405 otherwise). |
+| GET | `/volume/{id}/move/candidates` | Librarian | — | Titles the volume can move to. |
+| GET | `/volume/{id}/move/selection` | Librarian | — | The chosen title. |
+| POST | `/volume/{id}/move` | Librarian | no | Move the volume to another title. |
 
 ### Scan undo (#9) (`src/routes/catalog_undo.rs`)
 
@@ -414,6 +443,7 @@ through `POST /title/{id}/merge` or `POST /contributor/{id}/merge`.
 | DELETE | `/locations/{id}` | Admin | no | Destructive; stays Admin (decision 1a exception). Used as smoke-test 403 candidate. |
 | POST | `/locations/{id}` | Librarian | no | decision 1a. |
 | GET | `/locations/{id}/edit` | Librarian | — | decision 1a. |
+| GET | `/locations/{id}/delete-modal` | Admin | — | — |
 
 ### Saved searches (#367) (`src/routes/saved_searches.rs`)
 
@@ -442,6 +472,7 @@ through `POST /title/{id}/merge` or `POST /contributor/{id}/merge`.
 | GET | `/series/{id}/expected-tomes/{tome_id}/delete-modal` | Librarian | — | 11-11 — UX-DR8 modal fragment, HTMX only (405 otherwise). |
 | POST | `/series/{id}/expected-tomes/{tome_id}/delete` | Librarian | no | 11-11 — soft delete; answers `HX-Redirect` to the series. |
 | POST | `/series/{id}/expected-tomes/{tome_id}/wishlist` | Librarian | no | 11-11 — adds the tome to the wish list (note "Series «name», tome N"); a duplicate or an owned tome adds nothing. |
+| GET | `/series/search` | Librarian | — | — |
 
 ### First-launch setup wizard (story 8-8) (`src/routes/setup.rs`)
 
@@ -480,33 +511,22 @@ through `POST /title/{id}/merge` or `POST /contributor/{id}/merge`.
 | POST | `/title/{id}/series` | Librarian | no | — |
 | POST | `/title/{id}/series-remove` | Librarian | no | — |
 | POST | `/title/{id}/series/{assignment_id}/remove` | Librarian | no | — |
+| GET | `/title/{id}/series/create` | Librarian | — | Modal: create a series from the title. |
+| POST | `/title/{id}/series/create` | Librarian | no | — |
+| POST | `/title/{id}/series/{assignment_id}/position` | Librarian | no | Change the tome number. |
 
 ### Wishlist (`src/routes/wishlist.rs`)
 
 | method | path | role | csrf | note |
 |---|---|---|---|---|
-| GET | `/wishlist` | Librarian | — |  |
+| GET | `/wishlist` | Anonymous | — | On purpose (household sharing); the actions are template-gated. |
 | POST | `/wishlist` | Librarian | no |  |
-| GET | `/wishlist/export.pdf` | Anonymous | — | **Anonymous by omission** — same as `/wishlist/print`. See the anomalies section. |
+| GET | `/wishlist/export.pdf` | Anonymous | — | As the list. |
 | GET | `/wishlist/new` | Librarian | — |  |
 | POST | `/wishlist/preview-isbn` | Librarian | no |  |
-| GET | `/wishlist/print` | Anonymous | — | **Anonymous by omission** — the handler takes no `Session`, so the printable wishlist is served to anyone who knows the URL, while `/wishlist` itself is Librarian. Not a deliberate policy; see the anomalies section. |
+| GET | `/wishlist/print` | Anonymous | — | As the list. |
 | DELETE | `/wishlist/{id}` | Librarian | no |  |
-| GET | `/wishlist/{id}` | Librarian | — |  |
+| GET | `/wishlist/{id}` | Anonymous | — | As the list. |
 | GET | `/wishlist/{id}/delete-modal` | Librarian | — |  |
 
-
-## Anomalies
-
-Two rows above document behaviour that reads as an oversight rather than
-a decision. They are recorded here rather than quietly fixed, because
-changing them changes behaviour and that belongs in its own change:
-
-- `GET /wishlist/print` and `GET /wishlist/export.pdf` take no `Session`
-  and are therefore readable by anyone who knows the URL, while
-  `GET /wishlist` requires Librarian. Standing policy 3 above says
-  anonymous reach covers "catalog browsing and detail pages only"; a
-  printable wish list is neither.
-
-Anything else in this file that looks wrong is more likely to be the
-file than the code — check the handler before trusting the row.
+When a role here looks wrong, check the handler before trusting the row.

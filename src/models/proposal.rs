@@ -841,6 +841,28 @@ impl ProposalModel {
         Ok(found)
     }
 
+    /// #628 — the oldest live pending `series_update` proposal that renames
+    /// a series to `name`, under the same comparison as
+    /// [`Self::pending_series_create_named`]. A plain read.
+    pub async fn pending_series_rename_to(
+        conn: &mut MySqlConnection,
+        name: &str,
+    ) -> Result<Option<u64>, AppError> {
+        let found: Option<u64> = sqlx::query_scalar(
+            "SELECT p.id FROM proposals p \
+             JOIN proposal_items i ON i.proposal_id = p.id AND i.deleted_at IS NULL \
+             WHERE p.deleted_at IS NULL AND p.status = 'pending' AND p.kind = 'series_update' \
+               AND JSON_UNQUOTE(JSON_EXTRACT(i.proposed_values, '$.line')) = 'series_update' \
+               AND CONVERT(JSON_UNQUOTE(JSON_EXTRACT(i.proposed_values, '$.name')) USING utf8mb4) \
+                   COLLATE utf8mb4_unicode_ci = CONVERT(? USING utf8mb4) COLLATE utf8mb4_unicode_ci \
+             ORDER BY p.id ASC LIMIT 1",
+        )
+        .bind(name)
+        .fetch_optional(&mut *conn)
+        .await?;
+        Ok(found)
+    }
+
     /// Story 11-12 — the oldest live series named `name` under the same
     /// comparison as [`Self::pending_series_create_named`] (case- and
     /// accent-insensitive, independent of the server charset), with its
