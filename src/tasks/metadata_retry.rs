@@ -589,6 +589,7 @@ mod tests {
     fn verdict_dequeues_anything_but_throttled() {
         for outcome in [
             FetchOutcome::CoverRecovered,
+            FetchOutcome::CoverKept,
             FetchOutcome::NotFound,
             FetchOutcome::Failed,
         ] {

@@ -145,6 +145,8 @@ pub fn record_outcome(status: &Arc<RwLock<BulkCoverFetchStatus>>, outcome: Fetch
             FetchOutcome::CoverRecovered => {
                 guard.recovered = guard.recovered.saturating_add(1)
             }
+            // Neither recovered nor missing.
+            FetchOutcome::CoverKept => {}
             FetchOutcome::Throttled | FetchOutcome::Failed => {
                 guard.provider_failed = guard.provider_failed.saturating_add(1)
             }
@@ -281,6 +283,7 @@ mod tests {
         record_outcome(&s, FetchOutcome::Throttled);
         record_outcome(&s, FetchOutcome::Failed);
         record_outcome(&s, FetchOutcome::NotFound);
+        record_outcome(&s, FetchOutcome::CoverKept);
 
         let snap = snapshot(&s);
         assert_eq!(snap.recovered, 1);
