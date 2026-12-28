@@ -30,6 +30,11 @@ test.describe("Story 9-20 — keyboard shortcuts + cheat sheet", () => {
     const dialog = page.locator("dialog#shortcuts-cheat-sheet");
     await expect(dialog).toHaveAttribute("open", "");
     await expect(dialog).toContainText(/Keyboard shortcuts|Raccourcis clavier/i);
+    // #850 — in the centre of the window, not in its top-left corner.
+    const box = (await dialog.boundingBox())!;
+    const view = page.viewportSize()!;
+    expect(Math.abs(box.x + box.width / 2 - view.width / 2)).toBeLessThan(20);
+    expect(Math.abs(box.y + box.height / 2 - view.height / 2)).toBeLessThan(20);
     // Anonymous: g-h, g-c visible
     await expect(dialog).toContainText(/Go to home|Aller à l'accueil/i);
     await expect(dialog).toContainText(/Go to catalog|Aller au catalogue/i);

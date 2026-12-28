@@ -22,6 +22,7 @@ use crate::models::expected_tome::ExpectedTomeModel;
 use crate::models::proposal::{ProposalItemRow, ProposalModel};
 use crate::models::series::{SeriesType, TitleSeriesModel};
 use crate::services::proposal_edit::{EditError, EditForm, form_str, series_hint};
+use crate::services::series_proposals::SeriesProposalError;
 use crate::services::series_update_acceptance::{StoredSeriesUpdate, parse_items};
 use crate::services::series_update_proposals::{
     PositionsInTheWay, SeriesUpdateError, check_total_rule, positions_list, parse_update_line, resolve_change, update_line,
@@ -93,7 +94,7 @@ pub fn positions_text(owned: &[i32], expected: &[i32], loc: &str) -> String {
 /// tested): the change recomputed against the filed `current`; the
 /// filed `fingerprint` kept.
 pub fn edited_update_line(old: &Value, form: &EditForm, removed: &[u64]) -> Result<Value, EditError> {
-    let (current, _) = parse_update_line(old).ok_or(EditError::NotEditable)?;
+    let (current, filed) = parse_update_line(old).ok_or(EditError::NotEditable)?;
     let series_type = form_str(form, "series_type")
         .parse::<SeriesType>()
         .map_err(EditError::Invalid)?;
@@ -101,6 +102,12 @@ pub fn edited_update_line(old: &Value, form: &EditForm, removed: &[u64]) -> Resu
         SeriesType::Open => None,
         SeriesType::Closed => {
             let raw = form_str(form, "total").trim();
+            // #628 item 2: the form showed a total (proposed or current);
+            // emptying it is refused, never read as "no total change". Only
+            // a closed series that has none may stay without.
+            if raw.is_empty() && (current.total.is_some() || filed.total.flatten().is_some()) {
+                return Err(SeriesProposalError::TotalRequired.into());
+            }
             // Empty or not a number reads as 0, which the range refuses.
             (!raw.is_empty()).then(|| raw.parse::<i64>().unwrap_or(0))
         }
@@ -268,6 +275,32 @@ mod tests {
         )
         .unwrap();
         assert_eq!(v["name"], json!("Legacy?"));
+    }
+
+    /// #628 item 2 — an emptied total is refused by its own message, for a
+    /// proposed total as for a current one.
+    #[test]
+    fn an_emptied_total_is_refused_not_ignored() {
+        let line = |change: Value| {
+            let mut v = json!({"line": "series_update",
+                "current": {"name": "Tintin", "series_type": "closed", "total_volume_count": 7},
+                "fingerprint": "filed"});
+            v.as_object_mut().unwrap().extend(change.as_object().unwrap().clone());
+            v
+        };
+        for old in [line(json!({"total_volume_count": 9})), line(json!({"name": "Tintin!"}))] {
+            for total in ["", "  "] {
+                let refused = edited_update_line(
+                    &old,
+                    &form(&[("name", "Tintin?"), ("series_type", "closed"), ("total", total)]),
+                    &[],
+                );
+                assert!(
+                    matches!(refused, Err(EditError::Series(SeriesProposalError::TotalRequired))),
+                    "{old}"
+                );
+            }
+        }
     }
 
     #[test]

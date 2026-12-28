@@ -244,6 +244,14 @@ The log lines, all with the \texttt{title\_id}:
         (\texttt{warn}) five retries over about 41 hours all met a
         saturated provider. The title keeps what it had; a manual
         \emph{Re-download metadata} remains possible.
+  \item[\texttt{Metadata retry failed for this title; pushed back}]
+        (\texttt{warn}) an error stopped the retry. When the database did
+        not answer --- during the nightly backup, say --- the title is
+        due again at the next round and keeps its attempts; any other
+        error uses one.
+  \item[\texttt{Metadata retry keeps failing for this title; dropped from the queue}]
+        (\texttt{error}) every attempt was used by such errors. A manual
+        \emph{Re-download metadata} remains possible.
   \item[\texttt{Metadata retry tick completed}]
         (\texttt{info}) one summary line per round that did something,
         with its counts.

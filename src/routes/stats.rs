@@ -94,7 +94,7 @@ fn coverage_display(
         href,
         volumes: c.volumes,
         valued: c.valued,
-        share: rust_i18n::t!("stats.value.share", locale = loc, percent = c.share_percent())
+        share: rust_i18n::t!("stats.value.share", locale = loc, percent = c.share_label())
             .to_string(),
         oldest: date(c.oldest),
         newest: date(c.newest),
