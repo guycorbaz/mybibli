@@ -1889,3 +1889,16 @@ maintenance:
   title: "Manutenzione"
   text: "mybibli sta ripristinando un backup. Ci vuole un minuto o due: ricarica poi questa pagina. Tutti dovranno accedere di nuovo."
   stuck: "mybibli non è riuscito né a ripristinare un backup né a riportare la biblioteca allo stato precedente. Chiedi alla persona che ha installato mybibli di ripristinare a mano il backup %{safety} (vedi il manuale, «Ripristinare a mano»)."
+
+# Camera scan (camera scan) — static/js/camera-scan.js, through the JS i18n bundle.
+camera_scan:
+  button: "Fotocamera"
+  title: "Scansiona con la fotocamera"
+  hint: "Tieni il codice a barre piatto sulla linea rossa, a circa un palmo dalla fotocamera. Viene letto appena è a fuoco."
+  close: "Chiudi"
+  starting: "Apertura della fotocamera…"
+  scanning: "Ricerca di un codice a barre…"
+  error_denied: "Non è stato possibile aprire la fotocamera: questo browser non permette a mybibli di usarla. Consenti la fotocamera per questo sito nelle impostazioni del browser, poi riprova."
+  error_no_camera: "Su questo dispositivo non è stata trovata nessuna fotocamera. Collegane una, oppure digita il codice o usa uno scanner per codici a barre."
+  error_busy: "Non è stato possibile aprire la fotocamera: forse un'altra app la sta usando. Chiudi quell'app, poi riprova."
+  error_failed: "La fotocamera si è interrotta in modo imprevisto. Chiudi questa finestra e riprova; se succede di nuovo, digita il codice."

@@ -90,7 +90,7 @@ Every version that reaches a build is written in a tracked file (story 18-2, #50
 - **Tailwind:** root `package.json` (exact, no caret) + `package-lock.json`, installed by `npm ci` in the Dockerfile `css` stage and used by local `npx @tailwindcss/cli`.
 - **Rust crates:** `Cargo.toml` requirements + `Cargo.lock`; `rmcp` pinned `=x.y.z` (NFR46).
 - **E2E toolchain:** `tests/e2e/package.json` + `package-lock.json` (Playwright, axe, TypeScript, `@types/node` = CI Node major).
-- **Vendored browser files:** `static/js/htmx.min.js` (htmx 2.x; 4.x deferred), `static/js/vendor/chart.umd.js` (version + SHA-256 in `static/js/home-stats-donut.js`); replace them from `npm pack`, never from a CDN by hand.
+- **Vendored browser files:** `static/js/htmx.min.js` (htmx 2.x; 4.x deferred), `static/js/vendor/chart.umd.js` (version + SHA-256 in `static/js/home-stats-donut.js`); `static/js/vendor/zxing.min.js` (@zxing/library UMD build, version + SHA-256 in `static/js/camera-scan.js`, licence in `zxing.LICENSE`); replace them from `npm pack`, never from a CDN by hand.
 - **GitHub Actions:** SHA pin + `# vX.Y.Z` comment in every workflow.
 - **Not bumped with the rest:** `mariadb:10.11` in the compose files (database engine/version question on hold), `python:3.12-slim` (E2E mock server only).
 

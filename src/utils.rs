@@ -732,13 +732,43 @@ pub fn build_js_i18n_bundle(locale: &str) -> String {
         // line `static/js/mybibli.js` builds.
         "feedback": {
             "dismiss_aria": rust_i18n::t!("feedback.dismiss_aria", locale = locale).to_string(),
-        }
+        },
+        // Camera scan — the button, dialog and status lines that
+        // `static/js/camera-scan.js` builds.
+        "camera_scan": camera_scan_bundle(locale),
     });
     serde_json::to_string(&bundle)
         .unwrap_or_else(|_| "{}".to_string())
         .replace('<', "\\u003c")
         .replace('>', "\\u003e")
         .replace('&', "\\u0026")
+}
+
+/// The keys of the `camera_scan` group of the JS i18n bundle — every one is
+/// read by `static/js/camera-scan.js` (`text(key)`).
+pub const CAMERA_SCAN_BUNDLE_KEYS: [&str; 10] = [
+    "button",
+    "title",
+    "hint",
+    "close",
+    "starting",
+    "scanning",
+    "error_denied",
+    "error_no_camera",
+    "error_busy",
+    "error_failed",
+];
+
+fn camera_scan_bundle(locale: &str) -> serde_json::Value {
+    let map: serde_json::Map<String, serde_json::Value> = CAMERA_SCAN_BUNDLE_KEYS
+        .iter()
+        .map(|key| {
+            let full_key = format!("camera_scan.{key}");
+            let value = rust_i18n::t!(&full_key, locale = locale).to_string();
+            ((*key).to_string(), serde_json::Value::String(value))
+        })
+        .collect();
+    serde_json::Value::Object(map)
 }
 
 /// Story 11-21 — above this many pending proposals the nav badge reads
@@ -1423,6 +1453,57 @@ mod tests {
         };
         assert_eq!(name("en"), "Dismiss");
         assert_ne!(name("fr"), name("en"));
+    }
+
+    /// Camera scan — every string `camera-scan.js` reads travels in the
+    /// bundle, translated in each locale (never the raw key, never the
+    /// English text in fr / de / it).
+    #[test]
+    fn js_i18n_bundle_carries_the_camera_scan_strings_in_each_locale() {
+        let en: serde_json::Value = serde_json::from_str(&build_js_i18n_bundle("en")).unwrap();
+        for loc in ["en", "fr", "de", "it"] {
+            let v: serde_json::Value = serde_json::from_str(&build_js_i18n_bundle(loc)).unwrap();
+            for key in CAMERA_SCAN_BUNDLE_KEYS {
+                let value = v["camera_scan"][key]
+                    .as_str()
+                    .unwrap_or_else(|| panic!("{loc}: camera_scan.{key} missing"));
+                assert!(!value.is_empty(), "{loc}: camera_scan.{key} empty");
+                assert!(
+                    !value.starts_with("camera_scan."),
+                    "{loc}: camera_scan.{key} is the raw key"
+                );
+                if loc != "en" {
+                    assert_ne!(
+                        value,
+                        en["camera_scan"][key].as_str().unwrap(),
+                        "{loc}: camera_scan.{key} is the English text"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Every key the camera module reads is listed in the bundle, and the
+    /// bundle carries no key the module never reads.
+    #[test]
+    fn camera_scan_bundle_keys_match_what_the_module_reads() {
+        let js = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("static/js/camera-scan.js"),
+        )
+        .unwrap();
+        let re = regex::Regex::new(r#"(?:text|setStatus)\("([a-z_]+)""#).unwrap();
+        let mut read: Vec<&str> = re
+            .captures_iter(&js)
+            .map(|c| c.get(1).unwrap().as_str())
+            .collect();
+        // errorKey() returns the four error keys by name.
+        let err_re = regex::Regex::new(r#"return "(error_[a-z_]+)""#).unwrap();
+        read.extend(err_re.captures_iter(&js).map(|c| c.get(1).unwrap().as_str()));
+        read.sort_unstable();
+        read.dedup();
+        let mut listed: Vec<&str> = CAMERA_SCAN_BUNDLE_KEYS.to_vec();
+        listed.sort_unstable();
+        assert_eq!(read, listed);
     }
 
     #[test]

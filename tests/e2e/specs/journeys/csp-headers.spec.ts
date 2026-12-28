@@ -88,9 +88,11 @@ async function assertCsp(page: Page, path: string) {
   const csp = resp!.headers()["content-security-policy"];
   expect(csp, `missing CSP header on ${path}`).toBeTruthy();
   expect(csp).toBe(EXPECTED_CSP);
-  // Hardening headers spot-check: nosniff and Permissions-Policy denial.
+  // Hardening headers spot-check: nosniff, and Permissions-Policy giving
+  // the camera (camera scan) to this origin only, the microphone to none.
   expect(resp!.headers()["x-content-type-options"]).toBe("nosniff");
-  expect(resp!.headers()["permissions-policy"]).toContain("camera=()");
+  expect(resp!.headers()["permissions-policy"]).toContain("camera=(self)");
+  expect(resp!.headers()["permissions-policy"]).toContain("microphone=()");
   return resp!;
 }
 

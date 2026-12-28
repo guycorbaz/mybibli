@@ -342,6 +342,33 @@ le champ étiqueté ``Scanner ISBN'' (ou ``Scanner code V'' /
 ``Scanner code L'' ailleurs), tapez les chiffres, pressez Entrée. Le
 formulaire se comporte à l'identique.
 
+\subsection*{Scanner avec un téléphone ou une webcam}\label{sec:camera-scan}
+
+Sans douchette, une caméra fait le même travail : chaque champ de
+scan (le champ de catalogage, et le champ code V de la page d'un
+titre) a un bouton \textbf{Caméra}\index{scan par caméra} à côté.
+Il ouvre la caméra --- celle du dos sur un téléphone --- dans une
+fenêtre ; tenez le code-barres à plat sur la ligne rouge, à une main
+environ. Le premier code lu ferme la fenêtre et est envoyé exactement
+comme un code scanné : tout ce qui précède (ISBN, codes V, codes L)
+fonctionne de la même façon. Il lit EAN-13, EAN-8, UPC et Code-128,
+les symbologies de la section~\ref{sec:labels}. Le navigateur demande
+une fois si mybibli peut utiliser la caméra ; Échap ou
+\textbf{Fermer} l'arrête.
+
+\textbf{Le bouton demande HTTPS.} Les navigateurs n'ouvrent une
+caméra que sur une page sécurisée : \texttt{https://}, ou
+\texttt{http://localhost} sur le NAS lui-même. En \texttt{http://}
+simple depuis un autre appareil, le bouton n'apparaît pas --- un
+tunnel privé seul ne suffit pas, sauf s'il sert lui aussi HTTPS. Pour
+scanner depuis un téléphone, placez mybibli derrière un reverse proxy
+qui termine TLS, et lisez l'avertissement réseau au début du chapitre
+d'installation (\texttt{MYBIBLI\_COOKIE\_SECURE}).
+
+La douchette et la saisie au clavier n'ont pas besoin de HTTPS : elles
+continuent de fonctionner en \texttt{http://} simple, avec ou sans le
+bouton de la caméra.
+
 \section{Données de référence}\label{sec:reference-data}
 
 Quatre tables taxonomiques pilotent les menus déroulants que vous

@@ -1903,3 +1903,16 @@ maintenance:
   title: "Wartung"
   text: "mybibli stellt eine Sicherung wieder her. Das dauert ein bis zwei Minuten: Laden Sie diese Seite danach neu. Alle müssen sich erneut anmelden."
   stuck: "mybibli konnte weder eine Sicherung wiederherstellen noch die Bibliothek zurückversetzen. Bitten Sie die Person, die mybibli installiert hat, die Sicherung %{safety} von Hand wiederherzustellen (siehe Handbuch, „Von Hand wiederherstellen“)."
+
+# Camera scan (camera scan) — static/js/camera-scan.js, through the JS i18n bundle.
+camera_scan:
+  button: "Kamera"
+  title: "Mit der Kamera scannen"
+  hint: "Halten Sie den Strichcode flach über die rote Linie, etwa eine Handbreit von der Kamera entfernt. Er wird gelesen, sobald er scharf ist."
+  close: "Schließen"
+  starting: "Kamera wird geöffnet …"
+  scanning: "Suche nach einem Strichcode …"
+  error_denied: "Die Kamera konnte nicht geöffnet werden: Dieser Browser erlaubt mybibli nicht, sie zu verwenden. Erlauben Sie die Kamera für diese Website in den Browsereinstellungen und versuchen Sie es dann erneut."
+  error_no_camera: "Auf diesem Gerät wurde keine Kamera gefunden. Schließen Sie eine an, oder geben Sie den Code ein oder verwenden Sie einen Barcodescanner."
+  error_busy: "Die Kamera konnte nicht geöffnet werden: Vielleicht verwendet eine andere App sie gerade. Schließen Sie diese App und versuchen Sie es dann erneut."
+  error_failed: "Die Kamera wurde unerwartet beendet. Schließen Sie dieses Fenster und versuchen Sie es erneut; wenn es wieder passiert, geben Sie den Code ein."

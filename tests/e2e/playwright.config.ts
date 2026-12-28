@@ -1,4 +1,20 @@
 import { defineConfig } from "@playwright/test";
+import { tmpdir } from "os";
+import { join } from "path";
+import { ean13Modules, writeY4m } from "./helpers/barcode";
+import { specIsbn } from "./helpers/isbn";
+
+/**
+ * Camera scan — its spec runs in a browser whose fake camera shows the
+ * EAN-13 of `specIsbn("WC", 1)` (a still Y4M video written here, before the
+ * browser starts), with the camera permission granted.
+ */
+const CAMERA_SPEC = /journeys\/camera-scan\.spec\.ts/;
+const CAMERA_ISBN = specIsbn("WC", 1);
+const CAMERA_VIDEO = writeY4m(
+  join(tmpdir(), "mybibli-e2e", `camera-${CAMERA_ISBN}.y4m`),
+  ean13Modules(CAMERA_ISBN),
+);
 
 /** Specs that change instance-wide settings (story 19-2): run last, alone. */
 const SETTINGS_SPEC = /journeys\/admin-system-settings\.spec\.ts/;
@@ -62,7 +78,24 @@ export default defineConfig({
     {
       name: "chromium",
       use: { browserName: "chromium" },
-      testIgnore: INSTANCE_WIDE_SPECS,
+      testIgnore: [...INSTANCE_WIDE_SPECS, CAMERA_SPEC],
+    },
+    // Camera scan — a browser with a fake camera (see CAMERA_VIDEO). Not an
+    // instance-wide spec: it runs alongside `chromium`, on its own rows.
+    {
+      name: "camera",
+      testMatch: CAMERA_SPEC,
+      use: {
+        browserName: "chromium",
+        permissions: ["camera"],
+        launchOptions: {
+          args: [
+            "--use-fake-ui-for-media-stream",
+            "--use-fake-device-for-media-stream",
+            `--use-file-for-fake-video-capture=${CAMERA_VIDEO}`,
+          ],
+        },
+      },
     },
     // Story 19-2 — specs that change an instance-wide setting while they run
     // (System settings saved; the session timeout dropped to 9 s) run after

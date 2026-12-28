@@ -114,6 +114,12 @@ mybibli is a personal project, shaped by one library. If yours holds something i
 
 Issues are answered as time allows.
 
+### Contributors
+
+Thank you to the people whose code is part of mybibli:
+
+- [@Baronvonbonbon](https://github.com/Baronvonbonbon) — reading barcodes with the camera of a phone or a computer ([#849](https://github.com/guycorbaz/mybibli/pull/849)).
+
 ## Roadmap
 
 Ideas under consideration — merging duplicate authors, an assistant that can correct more, a shelf plan for comics, running inside Home Assistant — are on the [roadmap page](https://guycorbaz.github.io/mybibli/roadmap.html). What each version brought is in the [release notes](https://github.com/guycorbaz/mybibli/releases).

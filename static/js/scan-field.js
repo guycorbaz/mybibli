@@ -162,15 +162,12 @@
             document.body.addEventListener("htmx:responseError", forgetFailedScanPost);
             document.body.addEventListener("htmx:sendError", forgetFailedScanPost);
             document.body.addEventListener("htmx:timeout", forgetFailedScanPost);
-            field.addEventListener("keydown", function (e) {
-                if (e.key !== "Enter") return;
-
-                // If title form is open and focused, let the form handle Enter
-                if (isFormActiveAndFocused()) return;
-
-                e.preventDefault();
-
-                var code = field.value.trim();
+            // Posts one code read by this field — typed, from a USB
+            // scanner's burst (Enter below) or from the camera
+            // (camera-scan.js, through window.mybibliSubmitScan): the same
+            // checks, duplicate window and post for every source.
+            function submitCode(raw) {
+                var code = String(raw == null ? "" : raw).trim();
                 if (!code) return;
 
                 var prefix = detectPrefix(code);
@@ -219,8 +216,33 @@
                 }
 
                 field.value = "";
+            }
+            submitters.set(field, submitCode);
+
+            field.addEventListener("keydown", function (e) {
+                if (e.key !== "Enter") return;
+
+                // If title form is open and focused, let the form handle Enter
+                if (isFormActiveAndFocused()) return;
+
+                e.preventDefault();
+                submitCode(field.value);
             });
         });
+    }
+
+    // The submit function of each initialised scan field.
+    var submitters = new WeakMap();
+
+    /**
+     * Post `code` as a scan of `field` (a `[data-mybibli-scan-field]`
+     * input). Returns false when the field is not an initialised scan field.
+     */
+    function submitScan(field, code) {
+        var submit = submitters.get(field);
+        if (!submit) return false;
+        submit(code);
+        return true;
     }
 
     // Self-initialize when DOM is ready
@@ -240,4 +262,5 @@
     window.mybibliValidateIsbn13 = validateIsbn13;
     window.mybibliValidateVcode = validateVcode;
     window.mybibliIsDuplicateScan = isDuplicateScan;
+    window.mybibliSubmitScan = submitScan;
 })();

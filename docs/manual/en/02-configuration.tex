@@ -310,6 +310,30 @@ labelled ``Scan ISBN'' (or ``Scan V-code'' / ``Scan L-code''
 elsewhere), type the digits, press Enter. The form behaves
 identically.
 
+\subsection*{Scanning with a phone or a webcam}\label{sec:camera-scan}
+
+Without a USB scanner, a camera does the same job: every scan field
+(the cataloguing field, and the V-code field of a title page) has a
+\textbf{Camera}\index{camera scan} button beside it. It opens the
+camera --- the back camera on a phone --- in a window; hold the
+barcode flat across the red line, about a hand's width away. The
+first code read closes the window and is posted exactly as a scanned
+one, so everything above (ISBNs, V-codes, L-codes) works the same. It
+reads EAN-13, EAN-8, UPC and Code-128, the symbologies of
+section~\ref{sec:labels}. The browser asks once whether mybibli may
+use the camera; Escape or \textbf{Close} stops it.
+
+\textbf{The button needs HTTPS.} Browsers open a camera only on a
+secure page: \texttt{https://}, or \texttt{http://localhost} on the
+NAS itself. On plain \texttt{http://} from another device the button
+is not shown at all --- a private tunnel alone is not enough unless it
+serves HTTPS too. To scan from a phone, put mybibli behind a reverse
+proxy terminating TLS, and read the network warning at the start of
+the installation chapter (\texttt{MYBIBLI\_COOKIE\_SECURE}).
+
+The USB scanner and typing do not need HTTPS: they keep working over
+plain \texttt{http://}, with or without the camera button.
+
 \section{Reference data}\label{sec:reference-data}
 
 Four taxonomy tables drive the dropdowns you see while

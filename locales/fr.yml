@@ -1915,3 +1915,16 @@ maintenance:
   title: "Maintenance"
   text: "mybibli restaure une sauvegarde. Cela prend une minute ou deux : rechargez cette page ensuite. Tout le monde devra se reconnecter."
   stuck: "mybibli n'a pu ni restaurer une sauvegarde ni remettre la bibliothèque en état. Demandez à la personne qui a installé mybibli de restaurer à la main la sauvegarde %{safety} (voir le manuel, « Restaurer à la main »)."
+
+# Camera scan (camera scan) — static/js/camera-scan.js, through the JS i18n bundle.
+camera_scan:
+  button: "Caméra"
+  title: "Scanner avec la caméra"
+  hint: "Tenez le code-barres à plat sur la ligne rouge, à une main environ de la caméra. Il est lu dès qu'il est net."
+  close: "Fermer"
+  starting: "Ouverture de la caméra…"
+  scanning: "Recherche d'un code-barres…"
+  error_denied: "La caméra n'a pas pu être ouverte : ce navigateur n'autorise pas mybibli à l'utiliser. Autorisez la caméra pour ce site dans les réglages du navigateur, puis réessayez."
+  error_no_camera: "Aucune caméra n'a été trouvée sur cet appareil. Branchez-en une, ou saisissez le code ou utilisez une douchette."
+  error_busy: "La caméra n'a pas pu être ouverte : une autre application l'utilise peut-être. Fermez cette application, puis réessayez."
+  error_failed: "La caméra s'est arrêtée de façon inattendue. Fermez cette fenêtre et réessayez ; si cela se reproduit, saisissez le code."
