@@ -198,6 +198,40 @@ Chaque release mybibli publie une page GitHub Release avec :
 Lisez les notes avant de mettre à jour. Les breaking changes
 portent une étiquette \emph{Breaking} bien visible.
 
+\section{Nouveautés de la 1.33.0}\label{sec:whats-new-1.33.0}
+
+La version 1.33.0 lit les codes-barres avec une caméra, catalogue les
+revues et corrige des défauts. Aucune migration, aucune nouvelle variable
+d'environnement.
+
+\begin{itemize}
+  \item \textbf{Avant la mise à jour : regardez la corbeille.} Le
+        nettoyage de nuit échouait dès qu'un titre avait encore un auteur,
+        une série ou une étiquette, et les anciens éléments restaient. Il
+        fonctionne de nouveau : dès le premier démarrage, ce qui est à la
+        corbeille depuis plus de 30~jours est supprimé définitivement,
+        avec sa couverture. Restaurez d'abord ce que vous voulez garder.
+        Un volume dont un prêt est enregistré reste, et son titre aussi.
+  \item \textbf{Scanner avec une caméra.} Un bouton \textbf{Caméra} à côté
+        de chaque champ de scan lit les codes-barres avec un téléphone ou
+        une webcam. Le navigateur ne le permet qu'en HTTPS
+        (section~\ref{sec:camera-scan}). La douchette USB fonctionne comme
+        avant.
+  \item \textbf{Revues.} Le code-barres d'une revue crée son titre. Quand
+        la revue est déjà dans le catalogue, mybibli demande de quel
+        numéro il s'agit.
+  \item \textbf{Le résultat d'un scan s'affiche.} La ligne d'attente d'un
+        titre scanné est remplacée par le résultat, trouvé ou non, à votre
+        prochaine action sur la page de catalogage.
+  \item \textbf{\emph{Compléter les métadonnées via les bibliothèques} ne
+        remplit que ce qui est vide.} Cette action ne remplace plus un
+        titre, un éditeur ou une couverture déjà présents, et elle
+        télécharge de nouveau une couverture dont le fichier a disparu.
+  \item \textbf{Corbeille : la suppression définitive} refuse un titre dont
+        un volume est de nouveau en service, au lieu de supprimer aussi ce
+        volume, et un élément dont un prêt est enregistré.
+\end{itemize}
+
 \section{Nouveautés de la 1.32.0}\label{sec:whats-new-1.32.0}
 
 La version 1.32.0 clôt l'epic 23, « un catalogue propre, dans votre

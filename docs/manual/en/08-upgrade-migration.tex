@@ -183,6 +183,36 @@ Every mybibli release publishes a GitHub Release page with:
 Read the notes before upgrading. Breaking changes are tagged with a
 prominent \emph{Breaking} label.
 
+\section{What's new in 1.33.0}\label{sec:whats-new-1.33.0}
+
+Version 1.33.0 reads barcodes with a camera, catalogues magazines, and
+fixes bugs. No migration, no new environment variable.
+
+\begin{itemize}
+  \item \textbf{Before upgrading: look in the Trash.} The nightly purge
+        used to fail as soon as one title still had an author, a series
+        or a label, so old items stayed. It works again: from the first
+        start, what has been in the Trash for more than 30 days is
+        deleted for good, with its cover. Restore first what you want to
+        keep. A volume with a loan on record stays, and its title too.
+  \item \textbf{Scanning with a camera.} A \textbf{Camera} button next to
+        each scan field reads barcodes with a phone or a webcam. The
+        browser only allows it over HTTPS (section~\ref{sec:camera-scan}).
+        The USB scanner works as before.
+  \item \textbf{Magazines.} The barcode of a magazine creates its title.
+        When the magazine is already in the catalogue, mybibli asks which
+        issue it is.
+  \item \textbf{The result of a scan is shown.} The waiting line of a
+        scanned title is replaced by the result, found or not, at your
+        next action on the catalog page.
+  \item \textbf{\emph{Backfill metadata from libraries} only fills what is
+        empty.} It no longer replaces a title, a publisher or a cover you
+        already have, and it downloads again a cover whose file is gone.
+  \item \textbf{Trash: \emph{Delete permanently}} refuses a title with a
+        volume back in use, instead of deleting that volume too, and an
+        item with a loan on record.
+\end{itemize}
+
 \section{What's new in 1.32.0}\label{sec:whats-new-1.32.0}
 
 Version 1.32.0 closes epic 23, ``a tidy catalogue, in your language'',
