@@ -266,7 +266,7 @@ async fn refusals_write_nothing_and_name_the_positions(pool: DbPool) {
         // Review: a case-only rename still sees another series of that name.
         (json!({"series_id": series, "name": "GASTON"}), "Another series"),
         (json!({"series_id": series, "remove_expected_tomes": [settled]}), "is owned"),
-        (json!({"series_id": series, "name": "Pending Name"}), "to create the series"),
+        (json!({"series_id": series, "name": "Pending Name"}), "gives a series the name"),
     ];
     for (mut args, expected) in cases {
         args["sources"] = json!([SRC]);
@@ -340,6 +340,24 @@ async fn one_pending_proposal_per_series_any_kind(pool: DbPool) {
                "sources": [SRC]}),
     )
     .await;
+}
+
+/// #628 item 1 — a creation is refused at filing while another series is
+/// proposed to take that name.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_pending_rename_blocks_a_creation_with_that_name(pool: DbPool) {
+    let f = fx(&pool).await;
+    let series = add_series(&pool, "Vieux nom", "open", None).await;
+    let rename = file(&f, json!({"series_id": series, "name": "Théodore Poussin", "sources": [SRC]})).await;
+    let create = |name: &str| {
+        json!({"name": name, "series_type": "open",
+               "expected_tomes": [{"position": 1, "title": "T1"}], "sources": [SRC]})
+    };
+    // Case and accents aside, as for a pending creation.
+    let msg = f.agent.err("propose_series_create", create("theodore poussin")).await;
+    assert!(msg.contains(&format!("Proposal {rename} that gives a series the name")), "{msg}");
+    // Another name goes through.
+    f.agent.ok("propose_series_create", create("Autre série")).await;
 }
 
 // ─── Review and acceptance ──────────────────────────────────────────
