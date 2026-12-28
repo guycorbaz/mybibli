@@ -33,7 +33,7 @@ pub async fn pending_updates_middleware(request: Request, next: Next) -> Respons
         .map(str::to_string);
 
     // Extract session token from cookie
-    let session_token = cookie_header.as_deref().and_then(extract_session_token);
+    let session_token = crate::middleware::auth::extract_session_cookie(request.headers());
 
     // Prefer the locale already resolved by `locale_resolve_middleware`
     // (outer layer) — this guarantees the OOB fragment renders in the exact
@@ -124,21 +124,8 @@ fn asked_from_catalog_page(headers: &axum::http::HeaderMap) -> bool {
         })
 }
 
-/// Extract session token from cookie header.
-fn extract_session_token(cookie_header: &str) -> Option<String> {
-    for part in cookie_header.split(';') {
-        let trimmed = part.trim();
-        if let Some(value) = trimmed.strip_prefix("session=")
-            && !value.is_empty()
-        {
-            return Some(value.to_string());
-        }
-    }
-    None
-}
-
-/// Extract the `lang` cookie value. Mirrors `extract_session_token` but for
-/// the language-preference cookie (story 7-3).
+/// Extract the `lang` cookie value, the language-preference cookie
+/// (story 7-3).
 fn extract_lang_cookie(cookie_header: &str) -> Option<String> {
     for part in cookie_header.split(';') {
         let trimmed = part.trim();
@@ -341,30 +328,6 @@ mod tests {
         assert!(asked("https://books.example/catalog?a=/title/3"));
         assert!(!asked("https://books.example/title/3?from=/catalog"));
         assert!(asked_from_catalog_page(&axum::http::HeaderMap::new()));
-    }
-
-    #[test]
-    fn test_extract_session_token() {
-        let token = extract_session_token("session=abc123; other=value");
-        assert_eq!(token, Some("abc123".to_string()));
-    }
-
-    #[test]
-    fn test_extract_session_token_not_found() {
-        let token = extract_session_token("other=value; foo=bar");
-        assert_eq!(token, None);
-    }
-
-    #[test]
-    fn test_extract_session_token_empty() {
-        let token = extract_session_token("");
-        assert_eq!(token, None);
-    }
-
-    #[test]
-    fn test_extract_session_token_only_session() {
-        let token = extract_session_token("session=xyz789");
-        assert_eq!(token, Some("xyz789".to_string()));
     }
 
     #[test]
