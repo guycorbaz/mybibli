@@ -1094,6 +1094,8 @@ admin:
     delete_permanent_modal_confirm_button: "Elimina definitivamente"
     delete_permanent_modal_cancel: "Annulla"
     delete_permanent_error_not_found: "Elemento già rimosso"
+    delete_permanent_error_live_volume: "Questo titolo ha ancora un volume in uso. Sposta prima quel volume nel cestino, poi riprova."
+    delete_permanent_error_loans: "Questo elemento resta nel cestino: per esso è registrato un prestito e la cronologia dei prestiti viene conservata."
     delete_permanent_error_version: "L'elemento è stato modificato"
     delete_permanent_error_name_mismatch: "Il nome dell'elemento non corrisponde. Riprova."
     restore_modal_title: "Conflitti di ripristino"

@@ -69,6 +69,160 @@ pub(crate) const PURGE_DELETION_ORDER: &[&str] = &[
     "users",
 ];
 
+/// Rows past the 30 days in the Trash.
+const EXPIRED: &str = "deleted_at IS NOT NULL AND deleted_at < NOW() - INTERVAL 30 DAY";
+
+/// #853 — tables other rows point to. Their rows are purged one by one
+/// ([`purge_row`]): a row still used by another one (a volume with loans on
+/// record, for instance) stays, and blocks no other. The other tables are
+/// drained in batches.
+const PARENT_TABLES: &[&str] = &[
+    "volumes",
+    "titles",
+    "series",
+    "borrowers",
+    "storage_locations",
+    "contributors",
+    "genres",
+    "labels",
+];
+
+/// Rows of one parent table deleted per run at most, each in its own
+/// transaction: the startup purge runs before the server answers. The rest
+/// waits for the next run.
+const MAX_PARENT_ROWS: usize = 1_000;
+/// Errors after which the rest of a parent table waits for the next run.
+const MAX_ROW_ERRORS: usize = 5;
+
+/// #853 — links that go with their parent whatever their own `deleted_at`:
+/// putting a title in the Trash leaves them in place. `(table, key)`.
+fn links(table: &str) -> &'static [(&'static str, &'static str)] {
+    match table {
+        "titles" => &[
+            ("title_contributors", "title_id"),
+            ("title_series", "title_id"),
+            ("title_labels", "title_id"),
+            ("pending_metadata_updates", "title_id"),
+        ],
+        "volumes" => &[("volume_labels", "volume_id")],
+        _ => &[],
+    }
+}
+
+/// What happened to one row of a [`PARENT_TABLES`] table.
+enum RowPurge {
+    /// Deleted, with this many links per table.
+    Gone(Vec<(&'static str, u64)>),
+    /// Restored since it was listed: untouched.
+    NotExpired,
+    /// Another row still uses it: untouched, its links included.
+    InUse,
+}
+
+/// Delete one expired row and its [`links`], all or nothing.
+async fn purge_row(pool: &DbPool, table: &str, id: u64) -> Result<RowPurge, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    // Locked first: a restore from the Trash waits, or is seen here.
+    let expired: Option<u64> =
+        sqlx::query_scalar(&format!("SELECT id FROM {table} WHERE id = ? AND {EXPIRED} FOR UPDATE"))
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    if expired.is_none() {
+        return Ok(RowPurge::NotExpired);
+    }
+    let mut counts = Vec::new();
+    for (child, key) in links(table) {
+        let n = sqlx::query(&format!("DELETE FROM {child} WHERE {key} = ?"))
+            .bind(id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        counts.push((*child, n));
+    }
+    match sqlx::query(&format!("DELETE FROM {table} WHERE id = ?")).bind(id).execute(&mut *tx).await {
+        Ok(_) => {
+            tx.commit().await?;
+            Ok(RowPurge::Gone(counts))
+        }
+        Err(e) if e.as_database_error().is_some_and(|d| d.is_foreign_key_violation()) => {
+            tx.rollback().await?;
+            Ok(RowPurge::InUse)
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// Purge the expired rows of one [`PARENT_TABLES`] table into `stats`.
+async fn purge_parent_table(
+    pool: &DbPool,
+    table: &'static str,
+    covers: Option<&CoverRemoval>,
+    stats: &mut PurgeStats,
+) {
+    let mut purged_ids = Vec::new();
+    let mut kept = 0;
+    // Newest first: a location goes before the one that contains it.
+    let listed = sqlx::query_scalar::<_, u64>(&format!(
+        "SELECT id FROM {table} WHERE {EXPIRED} ORDER BY id DESC"
+    ))
+    .fetch_all(pool)
+    .await;
+    let mut errors: Vec<String> = listed.as_ref().err().map(ToString::to_string).into_iter().collect();
+    let mut capped = false;
+    for id in listed.unwrap_or_default() {
+        if purged_ids.len() >= MAX_PARENT_ROWS {
+            capped = true;
+            break;
+        }
+        match purge_row(pool, table, id).await {
+            Ok(RowPurge::Gone(counts)) => {
+                purged_ids.push(id);
+                for (child, n) in counts.into_iter().filter(|(_, n)| *n > 0) {
+                    stats.rows_deleted += n;
+                    *stats.per_table.entry(child.to_string()).or_default() += n;
+                }
+            }
+            Ok(RowPurge::NotExpired) => {}
+            Ok(RowPurge::InUse) => kept += 1,
+            Err(e) => {
+                errors.push(format!("row {id}: {e}"));
+                // One bad row stops no other; a database in trouble does.
+                if errors.len() >= MAX_ROW_ERRORS
+                    || matches!(e, sqlx::Error::Io(_) | sqlx::Error::PoolTimedOut | sqlx::Error::PoolClosed)
+                {
+                    break;
+                }
+            }
+        }
+    }
+    // D2: the cover files of the titles purged above, each one committed.
+    if let Some(covers) = covers.filter(|_| table == "titles") {
+        stats.covers.merge(remove_covers(covers, &purged_ids).await);
+    }
+    let deleted = purged_ids.len() as u64;
+    if deleted > 0 || kept > 0 {
+        tracing::info!(table, deleted, kept, "Auto-purge: rows still in use are kept");
+    }
+    stats.rows_deleted += deleted;
+    stats.rows_kept += kept;
+    stats.per_table.insert(table.to_string(), deleted);
+    if capped {
+        tracing::warn!(table, deleted, "Auto-purge: remaining rows deferred to next run");
+        stats.tables_capped += 1;
+    }
+    if errors.is_empty() {
+        stats.tables_succeeded += 1;
+    } else {
+        stats.tables_errored += 1;
+    }
+    for e in errors {
+        let msg = format!("Error in {table}: {e}");
+        tracing::error!("{}", msg);
+        stats.errors.push(msg);
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct PurgeStats {
     /// Total whitelisted tables visited (incremented once per iteration of
@@ -94,6 +248,8 @@ pub struct PurgeStats {
     /// = "remaining rows will be cleared on the next scheduled run").
     pub tables_capped: usize,
     pub rows_deleted: u64,
+    /// #853 — expired rows left in the Trash because another row uses them.
+    pub rows_kept: u64,
     /// Per-table deletion counts, keyed by table name. Every whitelisted
     /// table that was attempted appears here (R3-N7) — value is `0` if
     /// nothing was deleted (or the first batch errored). Forensic
@@ -143,7 +299,7 @@ impl AutoPurgeService {
 
     /// Run the 30-day auto-purge across all whitelisted tables.
     ///
-    /// Per table:
+    /// The [`PARENT_TABLES`] go row by row (#853). Per other table:
     ///   - one transaction per LIMIT-bounded DELETE batch (commit between
     ///     batches so concurrent writers aren't blocked across the whole drain);
     ///   - drain loop continues until a batch returns < `DELETE_BATCH_SIZE`
@@ -159,7 +315,7 @@ impl AutoPurgeService {
     /// startup + scheduler share the same audit path).
     ///
     /// Story 21-2 (D2): with `covers`, the cover file of every purged title
-    /// is removed after its batch commits ([`remove_covers`]: own shape,
+    /// is removed after its row is deleted ([`remove_covers`]: own shape,
     /// backup guard tried, never fails the purge). `None` touches no file.
     pub async fn run_purge(pool: &DbPool, covers: Option<&CoverRemoval>) -> Result<PurgeStats, AppError> {
         let mut stats = PurgeStats::default();
@@ -175,9 +331,13 @@ impl AutoPurgeService {
             // attempted, even if the very first batch errors out.
             stats.tables_attempted += 1;
 
+            if PARENT_TABLES.contains(table) {
+                purge_parent_table(pool, table, covers, &mut stats).await;
+                continue;
+            }
+
             loop {
                 iterations += 1;
-                let mut purged_ids: Vec<u64> = Vec::new();
 
                 let mut tx = match pool.begin().await {
                     Ok(tx) => tx,
@@ -234,30 +394,13 @@ impl AutoPurgeService {
                 }
 
                 // Hard-delete rows older than 30 days, bounded per batch so the
-                // implicit row-locks don't block concurrent writers. Story
-                // 21-2 (D2, AC2): the `titles` batches return the purged ids
-                // (`DELETE … LIMIT n RETURNING`, MariaDB ≥ 10.0.5) so their
-                // cover files can go after the commit — no second read.
-                let result = if *table == "titles" {
-                    sqlx::query_scalar::<_, i64>(&format!(
-                        "DELETE FROM titles WHERE deleted_at IS NOT NULL AND deleted_at < NOW() - INTERVAL 30 DAY LIMIT {} RETURNING CAST(id AS SIGNED)",
-                        DELETE_BATCH_SIZE
-                    ))
-                    .fetch_all(&mut *tx)
-                    .await
-                    .map(|ids| {
-                        purged_ids = ids.into_iter().filter_map(|id| u64::try_from(id).ok()).collect();
-                        purged_ids.len() as u64
-                    })
-                } else {
-                    sqlx::query(&format!(
-                        "DELETE FROM {} WHERE deleted_at IS NOT NULL AND deleted_at < NOW() - INTERVAL 30 DAY LIMIT {}",
-                        table, DELETE_BATCH_SIZE
-                    ))
-                    .execute(&mut *tx)
-                    .await
-                    .map(|r| r.rows_affected())
-                };
+                // implicit row-locks don't block concurrent writers.
+                let result = sqlx::query(&format!(
+                    "DELETE FROM {table} WHERE {EXPIRED} LIMIT {DELETE_BATCH_SIZE}"
+                ))
+                .execute(&mut *tx)
+                .await
+                .map(|r| r.rows_affected());
 
                 let rows_affected = match result {
                     Ok(n) => n,
@@ -282,12 +425,6 @@ impl AutoPurgeService {
                 }
 
                 table_total += rows_affected;
-
-                // D2: the cover files of the titles this batch purged, now
-                // that the batch is committed (a rollback removed nothing).
-                if let Some(covers) = covers {
-                    stats.covers.merge(remove_covers(covers, &purged_ids).await);
-                }
 
                 if rows_affected > 0 {
                     tracing::info!(
@@ -400,6 +537,7 @@ impl AutoPurgeService {
             "tables_capped": stats.tables_capped,
             "tables_processed": stats.tables_succeeded,
             "rows_deleted": stats.rows_deleted,
+            "rows_kept": stats.rows_kept,
             "errors_count": stats.errors.len(),
             "per_table": per_table_json,
             // Story 21-2 (D2): the cover files of the purged titles.
@@ -723,6 +861,7 @@ mod tests {
             tables_errored: 0,
             tables_capped: 0,
             rows_deleted: 10,
+            rows_kept: 0,
             per_table,
             errors: vec![],
             covers: CoverCounts::default(),
