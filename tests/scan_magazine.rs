@@ -8,7 +8,9 @@ use axum::http::StatusCode;
 use common::mcp::router;
 use common::web::{Browser, seed_admin};
 use mybibli::db::DbPool;
-use mybibli::metadata::provider::MetadataResult;
+use mybibli::metadata::provider::{MetadataError, MetadataProvider, MetadataResult};
+use mybibli::metadata::registry::ProviderRegistry;
+use mybibli::models::media_type::MediaType;
 use mybibli::models::session::SessionModel;
 use mybibli::models::title::TitleModel;
 use mybibli::tasks::metadata_fetch::update_title_from_metadata;
@@ -184,7 +186,7 @@ async fn a_magazine_record_names_a_new_issue_and_spares_a_named_one(pool: DbPool
         language: Some("de".to_string()),
         ..MetadataResult::default()
     };
-    update_title_from_metadata(&pool, id, &record).await.unwrap();
+    assert!(update_title_from_metadata(&pool, id, &record).await.unwrap());
     let title = TitleModel::find_by_id(&pool, id).await.unwrap().unwrap();
     assert_eq!((title.title.as_str(), title.language.as_str()), ("Géo", "de"));
 
@@ -194,11 +196,16 @@ async fn a_magazine_record_names_a_new_issue_and_spares_a_named_one(pool: DbPool
         .execute(&pool)
         .await
         .unwrap();
-    update_title_from_metadata(&pool, id, &record).await.unwrap();
+    assert!(update_title_from_metadata(&pool, id, &record).await.unwrap());
     let title = TitleModel::find_by_id(&pool, id).await.unwrap().unwrap();
     assert_eq!((title.title.as_str(), title.language.as_str()), ("Géo n° 512", "fr"));
     assert_eq!(title.publisher.as_deref(), Some("Mine"));
     assert_eq!(title.subtitle.as_deref(), Some("un nouveau monde"), "an empty field is filled");
+
+    // Nothing left to give: the title is not touched at all.
+    assert!(!update_title_from_metadata(&pool, id, &record).await.unwrap());
+    let after = TitleModel::find_by_id(&pool, id).await.unwrap().unwrap();
+    assert_eq!(after.version, title.version);
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -207,11 +214,88 @@ async fn a_failed_lookup_names_the_issn(pool: DbPool) {
     seed_admin(&pool, "mg-admin").await;
     let who = Browser::login(&app, "mg-admin").await;
     scan(&app, &who, ISSUE_1).await;
-    sqlx::query("UPDATE pending_metadata_updates SET status = 'failed', resolved_at = NOW()")
+    // The lookup (no source here) may have ended, and been shown, already.
+    sqlx::query("UPDATE pending_metadata_updates SET status = 'failed', resolved_at = NOW(), deleted_at = NULL")
         .execute(&pool)
         .await
         .unwrap();
     // Any HTMX answer of the catalog page carries the result.
     let body = scan(&app, &who, "V0001").await;
     assert!(body.contains("ISSN 03785955") && !body.contains("ISBN"), "{body}");
+}
+
+/// A source that knows the magazine by its ISSN, with no publisher (the
+/// record had several).
+struct MagazineSource;
+
+#[async_trait::async_trait]
+impl MetadataProvider for MagazineSource {
+    fn name(&self) -> &str {
+        "bnf"
+    }
+    fn supports_media_type(&self, _media_type: &MediaType) -> bool {
+        true
+    }
+    fn supports_issn(&self) -> bool {
+        true
+    }
+    async fn lookup_by_isbn(&self, _isbn: &str) -> Result<Option<MetadataResult>, MetadataError> {
+        Ok(None)
+    }
+    async fn lookup_by_issn(&self, _issn: &str) -> Result<Option<MetadataResult>, MetadataError> {
+        Ok(Some(MetadataResult {
+            title: Some("Géo".to_string()),
+            subtitle: Some("un nouveau monde".to_string()),
+            language: Some("de".to_string()),
+            ..MetadataResult::default()
+        }))
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_redownload_spares_what_the_issue_has(pool: DbPool) {
+    let mut registry = ProviderRegistry::new();
+    registry.register(Box::new(MagazineSource));
+    let mut state = common::mcp::state_with_pool(pool.clone());
+    state.registry = std::sync::Arc::new(registry);
+    let app = mybibli::routes::build_router_with_mcp(state, mybibli::mcp::McpConfig::default());
+    seed_admin(&pool, "mg-admin").await;
+    let who = Browser::login(&app, "mg-admin").await;
+    let id = sqlx::query(
+        "INSERT INTO titles (title, language, media_type, genre_id, issn, publisher, description) \
+         VALUES ('Géo n° 512', 'fr', 'magazine', 1, ?, 'Mine', 'Islande')",
+    )
+    .bind(ISSN)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id();
+    let read = async || TitleModel::find_by_id(&pool, id).await.unwrap().unwrap();
+
+    // Created by hand, no field marked as edited: applied without asking.
+    let (status, body) = who.post_form(&app, &format!("/title/{id}/redownload"), "").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let title = read().await;
+    assert_eq!((title.title.as_str(), title.language.as_str()), ("Géo n° 512", "fr"));
+    assert_eq!(title.publisher.as_deref(), Some("Mine"));
+    assert_eq!(title.subtitle.as_deref(), Some("un nouveau monde"));
+
+    // Again: nothing to add, nothing written.
+    let (status, body) = who.post_form(&app, &format!("/title/{id}/redownload"), "").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(read().await.version, title.version);
+
+    // The confirmation proposes no publisher and no description: both stay.
+    let (status, body) = who
+        .post_form(
+            &app,
+            &format!("/title/{id}/confirm-metadata"),
+            &format!("version={}&new_subtitle=Autre", title.version),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let title = read().await;
+    assert_eq!(title.subtitle.as_deref(), Some("Autre"));
+    assert_eq!(title.publisher.as_deref(), Some("Mine"));
+    assert_eq!(title.description.as_deref(), Some("Islande"));
 }

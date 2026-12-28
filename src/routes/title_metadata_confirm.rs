@@ -106,6 +106,9 @@ pub async fn redownload_metadata(
         }
     };
 
+    // #828 — a magazine's record never replaces what this issue has.
+    crate::tasks::metadata_fetch::keep_what_an_issue_has(&mut metadata, &title);
+
     // Resolve cover URL with the Open Library fallback (fix #228) once, before
     // either branch consumes it. Both the direct-apply path and the conflict-
     // confirmation form share the same resolved URL.
@@ -120,7 +123,8 @@ pub async fn redownload_metadata(
     // asks for no confirmation.
     manually_edited.retain(|f| f != "contributors");
 
-    if manually_edited.is_empty() {
+    // Nothing left to apply (#828) falls through to "no changes".
+    if manually_edited.is_empty() && metadata != MetadataResult::default() {
         // No manual edits — apply all metadata directly
         let updated = apply_metadata_to_title(
             pool,
@@ -326,7 +330,8 @@ pub async fn confirm_metadata(
     };
 
     let final_subtitle = if use_new("subtitle", &form.accept_subtitle, &manually_edited) {
-        let v = non_empty(&Some(form.new_subtitle.clone()));
+        // Nothing proposed (never offered to accept): the value stays (#828).
+        let v = non_empty(&Some(form.new_subtitle.clone())).or_else(|| title.subtitle.clone());
         let changed = v != title.subtitle;
         if changed {
             updated_count += 1;
@@ -341,7 +346,8 @@ pub async fn confirm_metadata(
     };
 
     let final_description = if use_new("description", &form.accept_description, &manually_edited) {
-        let v = non_empty(&Some(form.new_description.clone()));
+        // Nothing proposed (never offered to accept): the value stays (#828).
+        let v = non_empty(&Some(form.new_description.clone())).or_else(|| title.description.clone());
         let changed = v != title.description;
         if changed {
             updated_count += 1;
@@ -356,7 +362,8 @@ pub async fn confirm_metadata(
     };
 
     let final_publisher = if use_new("publisher", &form.accept_publisher, &manually_edited) {
-        let v = non_empty(&Some(form.new_publisher.clone()));
+        // Nothing proposed (never offered to accept): the value stays (#828).
+        let v = non_empty(&Some(form.new_publisher.clone())).or_else(|| title.publisher.clone());
         let changed = v != title.publisher;
         if changed {
             updated_count += 1;

@@ -8,7 +8,7 @@ use crate::models::media_type::MediaType;
 use super::rate_limiter::RateLimiter;
 
 /// Result of a metadata lookup from an external provider.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct MetadataResult {
     pub title: Option<String>,
     pub subtitle: Option<String>,

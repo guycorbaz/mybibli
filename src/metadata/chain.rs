@@ -773,6 +773,53 @@ mod tests {
         assert!(outcome.throttled, "503 with no fallback result must set throttled");
     }
 
+    /// Only answers an ISSN, as the BnF's ISSN index does.
+    struct IssnProvider;
+
+    #[async_trait]
+    impl MetadataProvider for IssnProvider {
+        fn name(&self) -> &str {
+            "issn_only"
+        }
+        fn supports_media_type(&self, _media_type: &MediaType) -> bool {
+            true
+        }
+        fn supports_issn(&self) -> bool {
+            true
+        }
+        async fn lookup_by_isbn(&self, _isbn: &str) -> Result<Option<MetadataResult>, MetadataError> {
+            Ok(None)
+        }
+        async fn lookup_by_issn(&self, _issn: &str) -> Result<Option<MetadataResult>, MetadataError> {
+            Ok(Some(MetadataResult {
+                title: Some("Magazine".to_string()),
+                ..MetadataResult::default()
+            }))
+        }
+    }
+
+    /// #828 — an ISSN goes to the ISSN lookup; a provider without one is not
+    /// asked, and not reported as having searched.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn an_issn_only_goes_to_providers_that_look_it_up(pool: sqlx::Pool<sqlx::MySql>) {
+        let mut registry = ProviderRegistry::new();
+        registry.register(Box::new(SuccessProvider { name: "isbn_only" }));
+        registry.register(Box::new(IssnProvider));
+        let outcome = ChainExecutor::execute_detailed(
+            &registry,
+            &pool,
+            "03785955",
+            &CodeType::Issn,
+            &MediaType::Magazine,
+            10,
+            &ProviderTimeouts::uniform(5),
+        )
+        .await;
+        assert_eq!(outcome.result.unwrap().title.as_deref(), Some("Magazine"));
+        let asked: Vec<&str> = outcome.attempts.iter().map(|a| a.provider.as_str()).collect();
+        assert_eq!(asked, ["issn_only"]);
+    }
+
     // ─── #202 — winning-provider provenance ────────────────────────
 
     /// The chain must name the provider that actually answered, so the title
