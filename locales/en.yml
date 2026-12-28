@@ -1121,6 +1121,8 @@ admin:
     delete_permanent_modal_confirm_button: "Delete permanently"
     delete_permanent_modal_cancel: "Cancel"
     delete_permanent_error_not_found: "Item already gone"
+    delete_permanent_error_live_volume: "This title still has a volume in use. Move that volume to the Trash first, then try again."
+    delete_permanent_error_loans: "This item stays in the Trash: a loan is on record for it, and the loan history is kept."
     delete_permanent_error_version: "Item was modified"
     delete_permanent_error_name_mismatch: "Item name does not match. Try again."
     restore_modal_title: "Restore conflicts"

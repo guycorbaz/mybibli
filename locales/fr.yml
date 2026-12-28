@@ -1118,6 +1118,8 @@ admin:
     delete_permanent_modal_confirm_button: "Supprimer définitivement"
     delete_permanent_modal_cancel: "Annuler"
     delete_permanent_error_not_found: "Élément déjà supprimé"
+    delete_permanent_error_live_volume: "Ce titre a encore un volume en service. Mettez d'abord ce volume à la corbeille, puis réessayez."
+    delete_permanent_error_loans: "Cet élément reste à la corbeille : un prêt y est enregistré, et l'historique des prêts est conservé."
     delete_permanent_error_version: "L'élément a été modifié"
     delete_permanent_error_name_mismatch: "Le nom de l'élément ne correspond pas. Réessayez."
     restore_modal_title: "Conflits de restauration"

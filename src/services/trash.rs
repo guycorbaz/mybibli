@@ -368,6 +368,7 @@ impl TrashService {
             "titles" => &[
                 "title_contributors",
                 "title_series",
+                "title_labels",
                 "pending_metadata_updates",
                 "volumes",
             ],
@@ -379,7 +380,8 @@ impl TrashService {
             // active tables — soft-deleted loans go away with the
             // borrower; this matches auto_purge's chain).
             "borrowers" => &["loans"],
-            // volumes / storage_locations / users — no child rows
+            "volumes" => &["volume_labels"],
+            // storage_locations / users — no child rows
             // we need to clear before the parent. (FKs from sessions
             // / admin_audit are already SET NULL per issues #69/#70.)
             _ => &[],
@@ -400,8 +402,55 @@ impl TrashService {
             "series" => "series_id",
             "contributors" => "contributor_id",
             "borrowers" => "borrower_id",
+            "volumes" => "volume_id",
             _ => "id", // unused branch — no children for this parent
         };
+
+        // #853 — a copy back in use, or a loan on record, is never deleted
+        // along with what it belongs to.
+        let refuse = |key: &str| {
+            Err(AppError::Conflict(
+                rust_i18n::t!(key, locale = crate::i18n::current_locale()).to_string(),
+            ))
+        };
+        let volumes: Vec<u64> = match table {
+            "titles" => {
+                sqlx::query_scalar("SELECT id FROM volumes WHERE title_id = ? ORDER BY id")
+                    .bind(id)
+                    .fetch_all(&mut *tx)
+                    .await?
+            }
+            "volumes" => vec![id],
+            _ => Vec::new(),
+        };
+        for volume_id in volumes {
+            // Locked by primary key: a restore of this volume waits.
+            let live: Option<i64> = sqlx::query_scalar(
+                "SELECT CAST(deleted_at IS NULL AS SIGNED) FROM volumes WHERE id = ? FOR UPDATE",
+            )
+            .bind(volume_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+            if table == "titles" && live == Some(1) {
+                return refuse("admin.trash.delete_permanent_error_live_volume");
+            }
+            let loans: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM loans WHERE volume_id = ?")
+                .bind(volume_id)
+                .fetch_one(&mut *tx)
+                .await?;
+            if loans > 0 {
+                return refuse("admin.trash.delete_permanent_error_loans");
+            }
+        }
+        if table == "titles" {
+            sqlx::query(
+                "DELETE FROM volume_labels WHERE volume_id IN \
+                 (SELECT id FROM volumes WHERE title_id = ?)",
+            )
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        }
 
         for child in children {
             let sql = format!("DELETE FROM {child} WHERE {fk_column} = ?");

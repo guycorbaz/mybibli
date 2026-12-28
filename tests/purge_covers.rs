@@ -140,23 +140,23 @@ async fn a_held_backup_guard_keeps_every_file_and_counts_it(pool: DbPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn a_failed_batch_keeps_the_file(pool: DbPool) {
+async fn a_title_still_in_use_keeps_its_file(pool: DbPool) {
     let f = Folders::new();
-    let blocked = trashed_title(&pool, "PC blocked", 31).await;
-    write_cover(&f.covers(), blocked);
-    // A live volume (not purged) keeps the title row: the batch fails on
-    // the RESTRICT foreign key and rolls back.
+    let used = trashed_title(&pool, "PC used", 31).await;
+    write_cover(&f.covers(), used);
+    // A live volume (not purged) refuses the delete of its title.
     sqlx::query("INSERT INTO volumes (title_id, label) VALUES (?, 'V9213')")
-        .bind(blocked)
+        .bind(used)
         .execute(&pool)
         .await
         .unwrap();
     let stats = AutoPurgeService::run_purge(&pool, Some(&CoverRemoval::of_backup(&f.config())))
         .await
         .unwrap();
-    assert!(stats.errors.iter().any(|e| e.contains("titles")), "{:?}", stats.errors);
-    assert!(row_exists(&pool, blocked).await, "rolled back");
-    assert!(has_cover(&f.covers(), blocked), "a rollback removes nothing");
+    assert!(stats.errors.is_empty(), "{:?}", stats.errors);
+    assert_eq!(stats.rows_kept, 1);
+    assert!(row_exists(&pool, used).await, "rolled back");
+    assert!(has_cover(&f.covers(), used), "a rollback removes nothing");
     assert_eq!(stats.covers.removed, 0);
 }
 

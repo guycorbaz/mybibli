@@ -299,6 +299,7 @@ async fn main() {
                     tables_succeeded = stats.tables_succeeded,
                     tables_errored = stats.tables_errored,
                     rows_deleted = stats.rows_deleted,
+                    rows_kept = stats.rows_kept,
                     errors = stats.errors.len(),
                     covers_removed = stats.covers.removed,
                     covers_skipped = stats.covers.skipped,

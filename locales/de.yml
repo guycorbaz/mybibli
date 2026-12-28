@@ -1106,6 +1106,8 @@ admin:
     delete_permanent_modal_confirm_button: "Endgültig löschen"
     delete_permanent_modal_cancel: "Abbrechen"
     delete_permanent_error_not_found: "Eintrag bereits weg"
+    delete_permanent_error_live_volume: "Dieser Titel hat noch ein Exemplar in Gebrauch. Verschieben Sie dieses Exemplar zuerst in den Papierkorb und versuchen Sie es dann erneut."
+    delete_permanent_error_loans: "Dieses Element bleibt im Papierkorb: Dafür ist eine Ausleihe erfasst, und der Ausleihverlauf wird aufbewahrt."
     delete_permanent_error_version: "Eintrag wurde geändert"
     delete_permanent_error_name_mismatch: "Der Name stimmt nicht überein. Bitte erneut versuchen."
     restore_modal_title: "Konflikte bei Wiederherstellung"
