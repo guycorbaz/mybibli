@@ -106,34 +106,19 @@ async fn manually_edited_dewey_is_preserved_on_refetch(pool: MySqlPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn unedited_dewey_is_overwritten_on_refetch(pool: MySqlPool) {
-    // Inverse contract: when manually_edited_fields does NOT contain
-    // "dewey_code", the provider value MUST win — otherwise we'd
-    // turn the protection into an unconditional pin and break the
-    // catalog-time auto-population path. Locks the boundary so the
-    // #320 verrou doesn't bleed into untouched titles.
-    let title_id = seed_title(
-        &pool,
-        Some("100.00"),
-        None,
-    )
-    .await;
-
-    let metadata = MetadataResult {
-        title: Some("Dewey Verrou".to_string()),
-        dewey_code: Some(PROVIDER_DEWEY.to_string()),
-        ..MetadataResult::default()
-    };
-
-    update_title_from_metadata(&pool, title_id, &metadata)
-        .await
-        .expect("re-fetch must not error");
-
-    let after = fetch_dewey(&pool, title_id).await;
-    assert_eq!(
-        after.as_deref(),
-        Some(PROVIDER_DEWEY),
-        "untouched dewey_code must be overwritten by provider value \
-         (got: {after:?}, expected the new \"{PROVIDER_DEWEY}\")"
-    );
+async fn a_dewey_already_there_is_kept_and_an_empty_one_filled(pool: MySqlPool) {
+    // #851 — a background lookup only fills gaps, whether or not the field
+    // was marked as edited by hand (until 1.32 the provider's value won).
+    for (stored, expected) in [(Some("100.00"), "100.00"), (None, PROVIDER_DEWEY)] {
+        let title_id = seed_title(&pool, stored, None).await;
+        let metadata = MetadataResult {
+            title: Some("Dewey Verrou".to_string()),
+            dewey_code: Some(PROVIDER_DEWEY.to_string()),
+            ..MetadataResult::default()
+        };
+        update_title_from_metadata(&pool, title_id, &metadata)
+            .await
+            .expect("re-fetch must not error");
+        assert_eq!(fetch_dewey(&pool, title_id).await.as_deref(), Some(expected), "{stored:?}");
+    }
 }

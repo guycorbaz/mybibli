@@ -140,11 +140,18 @@ async fn browser(pool: &DbPool) -> (axum::Router, Browser) {
     (app, b)
 }
 
+/// A title still called by its code, as a scan creates it: a background
+/// lookup names it (#851).
+async fn scanned(pool: &DbPool, n: u32, media_type: &str, genre: &str) -> u64 {
+    let code = isbn(n);
+    add_title(pool, &code, media_type, genre, Some(&code)).await
+}
+
 // ─── Ingestion ───────────────────────────────────────────────────
 
 #[sqlx::test(migrations = "./migrations")]
 async fn ingestion_strips_the_marker_and_keeps_the_number_as_a_hint(pool: DbPool) {
-    let id = add_title(&pool, "9788478000012", "bd", "BD", None).await;
+    let id = scanned(&pool, 6901, "bd", "BD").await;
     update_title_from_metadata(&pool, id, &metadata("Tome 3 : Le Mystère"))
         .await
         .unwrap();
@@ -154,7 +161,7 @@ async fn ingestion_strips_the_marker_and_keeps_the_number_as_a_hint(pool: DbPool
 
 #[sqlx::test(migrations = "./migrations")]
 async fn ingestion_in_a_series_strips_but_never_moves_the_position(pool: DbPool) {
-    let id = add_title(&pool, "x", "bd", "BD", None).await;
+    let id = scanned(&pool, 6902, "bd", "BD").await;
     let s = add_series(&pool, "Thorgal", "open", None).await;
     assign(&pool, id, s, 5, false).await;
     update_title_from_metadata(&pool, id, &metadata("Thorgal - Tome 29 - Le sacrifice"))
@@ -201,7 +208,7 @@ async fn ingestion_without_marker_uses_a_comic_collection_number(pool: DbPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn ingestion_leaves_titles_without_marker_untouched(pool: DbPool) {
-    let id = add_title(&pool, "x", "bd", "BD", None).await;
+    let id = scanned(&pool, 6903, "bd", "BD").await;
     update_title_from_metadata(&pool, id, &metadata("Spirou et Fantasio 12"))
         .await
         .unwrap();
@@ -504,7 +511,7 @@ async fn get_title_exposes_the_detected_tome(pool: DbPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn ingestion_never_parses_music_films_or_magazines(pool: DbPool) {
     // Review M1.
-    for (media, genre, raw) in [
+    for (n, (media, genre, raw)) in (6910..).zip([
         ("cd", "Roman", "Symphonie n° 9"),
         ("cd", "Roman", "Tome 3 : Le Mystère"),
         ("dvd", "Roman", "Kill Bill Vol. 1"),
@@ -512,8 +519,8 @@ async fn ingestion_never_parses_music_films_or_magazines(pool: DbPool) {
         ("book", "Roman", "Agent No 7"),
         ("bd", "BD", "Intégrale T1 à T3"),
         ("book", "Roman", "Rock Band 2"),
-    ] {
-        let id = add_title(&pool, "x", media, genre, None).await;
+    ]) {
+        let id = scanned(&pool, n, media, genre).await;
         update_title_from_metadata(&pool, id, &metadata(raw))
             .await
             .unwrap();
@@ -521,7 +528,7 @@ async fn ingestion_never_parses_music_films_or_magazines(pool: DbPool) {
         assert_eq!(detected(&pool, id).await, None, "{media}");
     }
     // A book knows the long markers.
-    let id = add_title(&pool, "x", "book", "Roman", None).await;
+    let id = scanned(&pool, 6930, "book", "Roman").await;
     update_title_from_metadata(&pool, id, &metadata("Harry Potter, tome 1 : à l'école"))
         .await
         .unwrap();

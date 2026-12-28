@@ -56,7 +56,8 @@ async fn look_up(pool: &DbPool, id: u64) -> FetchOutcome {
         5,
         state.metadata_chain_provider_timeouts(),
         state.cover_client.clone(),
-        state.covers_dir.clone(),
+        // No such folder: no cover file is ever found.
+        std::env::temp_dir().join("mybibli-test-no-covers"),
         true,
     )
     .await
@@ -95,7 +96,7 @@ async fn credits(pool: &DbPool, id: u64) -> Vec<String> {
 #[sqlx::test(migrations = "./migrations")]
 async fn a_title_typed_by_hand_keeps_its_values(pool: DbPool) {
     // As "New title" writes it: no field is marked as edited.
-    let id = add(&pool, "Mon titre", Some("Mon éditeur"), Some("/covers/1.jpg")).await;
+    let id = add(&pool, "Mon titre", Some("Mon éditeur"), Some("https://example.org/mine.jpg")).await;
     let author = sqlx::query("INSERT INTO contributors (name) VALUES ('Mon Auteur')")
         .execute(&pool)
         .await
@@ -117,7 +118,7 @@ async fn a_title_typed_by_hand_keeps_its_values(pool: DbPool) {
     assert_eq!(title.title, "Mon titre");
     assert_eq!(title.language, "fr");
     assert_eq!(title.publisher.as_deref(), Some("Mon éditeur"));
-    assert_eq!(title.cover_image_url.as_deref(), Some("/covers/1.jpg"), "the cover stays");
+    assert_eq!(title.cover_image_url.as_deref(), Some("https://example.org/mine.jpg"), "the cover stays");
     assert_eq!(credits(&pool, id).await, ["Mon Auteur"]);
     // The empty fields are filled.
     assert_eq!(title.subtitle.as_deref(), Some("Library subtitle"));
@@ -127,6 +128,22 @@ async fn a_title_typed_by_hand_keeps_its_values(pool: DbPool) {
     // A second run has nothing to add and writes nothing.
     look_up(&pool, id).await;
     assert_eq!(read(&pool, id).await.version, title.version);
+}
+
+/// The covers folder was lost: the address remains, the file is gone. The run
+/// tries the download again, and a failure leaves the address.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_cover_without_its_file_is_downloaded_again(pool: DbPool) {
+    let id = add(&pool, "Mon titre", None, None).await;
+    let url = format!("/covers/{id}.jpg");
+    sqlx::query("UPDATE titles SET cover_image_url = ? WHERE id = ?")
+        .bind(&url)
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(look_up(&pool, id).await, FetchOutcome::Failed, "the download was tried");
+    assert_eq!(read(&pool, id).await.cover_image_url, Some(url));
 }
 
 #[sqlx::test(migrations = "./migrations")]

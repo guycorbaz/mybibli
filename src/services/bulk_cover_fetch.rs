@@ -88,8 +88,8 @@ pub struct BulkCoverFetchStatus {
     /// #419 — completion-summary counters. Reset by [`try_start`],
     /// bumped per title via [`record_outcome`], kept after
     /// [`mark_complete`] so the Health panel can render "what happened
-    /// last time". Invariant: recovered + provider_failed + not_found
-    /// == processed once the run completes.
+    /// last time". They do not add up to processed: a title that
+    /// keeps the cover it has is in none of them (#851).
     pub recovered: usize,
     pub provider_failed: usize,
     pub not_found: usize,

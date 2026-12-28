@@ -227,9 +227,8 @@ pub async fn fetch_metadata_chain_outcome(
             // is not downloaded at all (early skip); a cover set by hand
             // while the download runs is caught by `store_fetched_cover`,
             // which re-checks under the title row lock before writing.
-            // #851 — nor is a cover the title already has replaced, or its
-            // link dropped because a new download failed.
-            let has_cover = has_cover(&pool, title_id).await;
+            // #851 — nor is a cover the title already has replaced.
+            let has_cover = has_cover(&pool, title_id, &covers_dir).await;
             let cover_url = if has_cover || cover_is_manual(&pool, title_id).await {
                 tracing::debug!(title_id, "Cover already there or set by hand; no cover download");
                 None
@@ -262,9 +261,7 @@ pub async fn fetch_metadata_chain_outcome(
                     }
                     Err(e) => {
                         tracing::warn!(title_id = title_id, cover_url = %crate::services::cover_client::loggable_url(cover_url), error = %e, "Cover download failed");
-                        if let Err(db_err) = update_cover_image_url(&pool, title_id, None).await {
-                            tracing::warn!(title_id = title_id, error = %db_err, "Failed to clear cover_image_url after download failure");
-                        }
+                        // The address stays as it was (#851): the file may come back.
                         FetchOutcome::Failed
                     }
                 }
@@ -344,8 +341,11 @@ pub async fn update_title_from_metadata(
     if !is_named_by_its_code(&snapshot) && has_credits(pool, title_id).await? {
         metadata.authors.clear();
     }
-    if metadata == MetadataResult::default() && tome.is_none() {
+    if metadata == MetadataResult::default() {
         tracing::info!(title_id, "The record found adds nothing to this title");
+        if let Some(n) = tome {
+            crate::services::tome::record_detected_tome(pool, title_id, n).await;
+        }
         return Ok(false);
     }
     let metadata = &metadata;
@@ -687,15 +687,27 @@ async fn add_author_contributor_once(
     Ok(())
 }
 
-/// Whether the title already shows a cover (#851). A lookup error reads as
-/// "yes", for the reason given at [`cover_is_manual`].
-async fn has_cover(pool: &DbPool, title_id: u64) -> bool {
-    match TitleModel::find_by_id(pool, title_id).await {
-        Ok(title) => title.is_some_and(|t| t.cover_image_url.is_some_and(|url| !url.trim().is_empty())),
+/// Whether the title already shows a cover (#851): its address, and the file
+/// when it is one of ours, so that a lost covers folder can be filled again.
+/// A lookup error reads as "yes", for the reason given at [`cover_is_manual`].
+async fn has_cover(pool: &DbPool, title_id: u64, covers_dir: &std::path::Path) -> bool {
+    let url = match TitleModel::find_by_id(pool, title_id).await {
+        Ok(title) => title.and_then(|t| t.cover_image_url).unwrap_or_default(),
         Err(e) => {
             tracing::warn!(title_id, error = %e, "Cover check failed; no cover download");
-            true
+            return true;
         }
+    };
+    if url.trim().is_empty() {
+        return false;
+    }
+    match crate::services::cover_consistency::local_cover_id(&url) {
+        // Only a file that is certainly absent counts as missing.
+        Some(id) => !matches!(
+            tokio::fs::metadata(covers_dir.join(format!("{id}.jpg"))).await,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound
+        ),
+        None => true,
     }
 }
 

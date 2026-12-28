@@ -144,6 +144,17 @@ async fn version_check_blocks_stale_write(pool: MySqlPool) {
     );
 }
 
+/// A title still called by its code, as a scan creates it (#851).
+async fn seed_scanned(pool: &MySqlPool) -> u64 {
+    let id = seed_title(pool, "9799999985002", None, None, None).await;
+    sqlx::query("UPDATE titles SET isbn = title WHERE id = ?")
+        .bind(id)
+        .execute(pool)
+        .await
+        .expect("set isbn");
+    id
+}
+
 // ─── AC #1/#2 regression — public entry point reads a fresh snapshot ──────
 //
 // Drives `update_title_from_metadata` (not `do_update`) to prove the call-site
@@ -220,7 +231,7 @@ async fn soft_deleted_title_between_scan_and_fetch_is_noop(pool: MySqlPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn all_fields_not_edited_still_fill(pool: MySqlPool) {
-    let id = seed_title(&pool, "Anchor", None, None, None).await;
+    let id = seed_scanned(&pool).await;
 
     let metadata = MetadataResult {
         title: Some("Anchor".to_string()),
