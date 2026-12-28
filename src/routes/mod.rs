@@ -31,6 +31,7 @@ pub mod catalog_volumes;
 pub mod catalog_undo;
 pub mod catalog_existing_label;
 pub mod catalog_isbn_banners;
+pub mod catalog_issue;
 pub mod vcode_volume;
 pub mod title_volume_add;
 pub mod contributor_merge;
@@ -154,6 +155,10 @@ pub fn build_router_with_mcp(state: AppState, mcp_config: crate::mcp::McpConfig)
         .route(
             "/catalog/scan-with-type",
             axum::routing::post(catalog::handle_scan_with_type),
+        )
+        .route(
+            "/catalog/scan-issue",
+            axum::routing::post(catalog_issue::handle_scan_issue),
         )
         .route(
             "/catalog/title/new",

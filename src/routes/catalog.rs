@@ -70,7 +70,7 @@ pub(crate) fn context_banner_html(
 
 /// Error feedback with [Retry] and [Edit manually] action buttons.
 /// Used only for scan-related errors where retry makes sense.
-fn scan_error_feedback_html(message: &str, scan_code: &str, loc: &str) -> String {
+pub(super) fn scan_error_feedback_html(message: &str, scan_code: &str, loc: &str) -> String {
     let retry_label = html_escape(rust_i18n::t!("feedback.retry", locale = loc).as_ref());
     let edit_label = html_escape(rust_i18n::t!("feedback.edit_manually", locale = loc).as_ref());
     let dismiss_label = html_escape(rust_i18n::t!("feedback.dismiss_aria", locale = loc).as_ref());
@@ -98,7 +98,7 @@ fn scan_error_feedback_html(message: &str, scan_code: &str, loc: &str) -> String
     html
 }
 
-fn skeleton_feedback_html(title_id: u64, isbn: &str, loc: &str) -> String {
+pub(super) fn skeleton_feedback_html(title_id: u64, isbn: &str, loc: &str) -> String {
     let message = rust_i18n::t!("feedback.metadata_fetching", locale = loc, isbn = isbn).to_string();
     // The shimmer keyframes + class moved to static/css/browse.css under
     // `.shimmer-bar` (and the `@keyframes shimmer` rule). Inlining a
@@ -135,7 +135,7 @@ fn skeleton_feedback_html(title_id: u64, isbn: &str, loc: &str) -> String {
 /// Returns the OOB updates for the context banner plus, when the title was
 /// newly created, the session counter. Callers append their own
 /// guide-strip update and build the main feedback body.
-async fn activate_scanned_title(
+pub(super) async fn activate_scanned_title(
     pool: &DbPool,
     token: Option<&str>,
     title: &TitleModel,
@@ -188,7 +188,7 @@ async fn activate_scanned_title(
     oob
 }
 
-fn push_guide_oob(oob: &mut Vec<OobUpdate>, message: &str) {
+pub(super) fn push_guide_oob(oob: &mut Vec<OobUpdate>, message: &str) {
     oob.push(OobUpdate { swap_mode: Default::default(),
         target: "guide-strip".to_string(),
         content: guide_strip_html(message),
@@ -1023,85 +1023,7 @@ pub async fn handle_scan(
                     Ok(resp.into_response())
                 }
             }
-            "issn" => {
-                // ISSN → Magazine media type, create immediately
-                use crate::models::media_type::{CodeType, MediaType};
-                match TitleService::create_from_code(
-                    pool,
-                    &code,
-                    MediaType::Magazine,
-                    CodeType::Issn,
-                    session.token.as_deref(),
-                    loc,
-                )
-                .await
-                {
-                    Ok((title, is_new)) => {
-                        // #440 — shared context activation.
-                        let mut oob = activate_scanned_title(
-                            pool,
-                            session.token.as_deref(),
-                            &title,
-                            is_new,
-                            loc,
-                        )
-                        .await;
-
-                        if !is_new {
-                            let guide = rust_i18n::t!("guide.title_active", locale = loc, title = &title.title)
-                                .to_string();
-                            push_guide_oob(&mut oob, &guide);
-                            let message = rust_i18n::t!("feedback.title_exists", locale = loc).to_string();
-                            let suggestion =
-                                rust_i18n::t!("feedback.title_exists_suggestion", locale = loc).to_string();
-                            return Ok(HtmxResponse {
-                                main: feedback_html("info", &message, &suggestion),
-                                oob,
-                            }
-                            .into_response());
-                        }
-
-                        let timeout_secs = state
-                            .settings
-                            .read()
-                            .map(|s| s.metadata_fetch_timeout_secs)
-                            .unwrap_or(30);
-                        let per_provider_timeouts = state.metadata_chain_provider_timeouts();
-                        crate::tasks::metadata_fetch::spawn_fetch(
-                            &state.backup.maintenance,
-                            "catalog_issn_scan",
-                            title.id,
-                            crate::tasks::metadata_fetch::fetch_metadata_chain(
-                                pool.clone(),
-                                title.id,
-                                code.clone(),
-                                CodeType::Issn,
-                                MediaType::Magazine,
-                                state.registry.clone(),
-                                timeout_secs,
-                                per_provider_timeouts.clone(),
-                                state.cover_client.clone(),
-                                state.covers_dir.clone(),
-                                false,
-                            ),
-                        );
-
-                        let guide =
-                            rust_i18n::t!("guide.title_active", locale = loc, title = &title.title).to_string();
-                        push_guide_oob(&mut oob, &guide);
-                        Ok(HtmxResponse {
-                            main: skeleton_feedback_html(title.id, &code, loc),
-                            oob,
-                        }
-                        .into_response())
-                    }
-                    Err(e) => {
-                        tracing::error!(error = %e, code = %code, "ISSN scan failed");
-                        let message = rust_i18n::t!("error.title.creation_failed", locale = loc).to_string();
-                        Ok(Html(scan_error_feedback_html(&message, &code, loc)).into_response())
-                    }
-                }
-            }
+            "issn" => crate::routes::catalog_issue::scan_magazine(&state, &session, &code, loc).await,
             "upc" => {
                 // UPC → check session preference cookie, or show MediaTypeSelector
                 use crate::models::media_type::{CodeType, MediaType};

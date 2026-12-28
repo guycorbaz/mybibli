@@ -177,6 +177,14 @@ const SELECT_LIVE_BY_ISBN: &str = r#"SELECT id, title, original_title, subtitle,
                FROM titles
                WHERE isbn = ? AND deleted_at IS NULL"#;
 
+/// One issue of a magazine, as the scan's question lists it (#828).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct IssueRow {
+    pub id: u64,
+    pub title: String,
+    pub issue_number: Option<i32>,
+}
+
 impl TitleModel {
     pub async fn find_by_isbn(pool: &DbPool, isbn: &str) -> Result<Option<TitleModel>, AppError> {
         tracing::debug!(isbn = %isbn, "Looking up title by ISBN");
@@ -266,6 +274,29 @@ impl TitleModel {
             Some(r) => Ok(Some(row_to_title(r)?)),
             None => Ok(None),
         }
+    }
+
+    /// The live titles carrying `issn` — the issues of one magazine (#828) —
+    /// most recently added first, at most `limit`, and how many there are.
+    pub async fn issues_by_issn(
+        pool: &DbPool,
+        issn: &str,
+        limit: u32,
+    ) -> Result<(Vec<IssueRow>, i64), AppError> {
+        let total: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM titles WHERE issn = ? AND deleted_at IS NULL")
+                .bind(issn)
+                .fetch_one(pool)
+                .await?;
+        let rows = sqlx::query_as::<_, IssueRow>(
+            "SELECT id, title, issue_number FROM titles \
+             WHERE issn = ? AND deleted_at IS NULL ORDER BY id DESC LIMIT ?",
+        )
+        .bind(issn)
+        .bind(limit)
+        .fetch_all(pool)
+        .await?;
+        Ok((rows, total))
     }
 
     pub async fn find_by_issn(pool: &DbPool, issn: &str) -> Result<Option<TitleModel>, AppError> {

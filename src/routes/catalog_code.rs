@@ -25,6 +25,23 @@ fn validate_issn_from_ean(code: &str) -> bool {
     code.starts_with("977") && TitleService::validate_isbn13_checksum(code)
 }
 
+/// The ISSN inside a magazine's barcode (#828): the 7 digits after 977, then
+/// the ISSN's own check digit, computed (weights 8 to 2, modulo 11, `X` for
+/// 10). The barcode's last three digits are the issue or price variant and
+/// the EAN check digit. `None` when `code` is not such a barcode.
+pub(crate) fn issn_from_barcode(code: &str) -> Option<String> {
+    if code.len() != 13 || !validate_issn_from_ean(code) {
+        return None;
+    }
+    let body = &code[3..10];
+    let sum: u32 = body.bytes().zip((2..=8).rev()).map(|(b, w)| u32::from(b - b'0') * w).sum();
+    let check = match (11 - sum % 11) % 11 {
+        10 => 'X',
+        d => char::from_digit(d, 10)?,
+    };
+    Some(format!("{body}{check}"))
+}
+
 /// Story 17-1 (#651, Rule #20) — a code that looks like a mistyped V-code:
 /// `v`/`V` then 1 to 5 printable ASCII characters, no space, at least one
 /// of them not a letter (`V12345`, `v12`, `V,/+`, `V12A4`). A word such as
@@ -524,6 +541,23 @@ mod tests {
             d.inferred_media_type,
             Some(crate::models::media_type::MediaType::Magazine)
         );
+    }
+
+    #[test]
+    fn the_issn_of_a_magazine_barcode_gets_its_own_check_digit() {
+        // 0378-5955 is the ISSN standard's own example; 2434-561X ends in X.
+        for (barcode, issn) in [
+            ("9770378595002", "03785955"),
+            ("9770378595019", "03785955"),
+            ("9772434561006", "2434561X"),
+            ("9770000000003", "00000000"),
+        ] {
+            assert_eq!(detect_code_type(barcode).code_type, "issn", "{barcode}");
+            assert_eq!(issn_from_barcode(barcode).as_deref(), Some(issn), "{barcode}");
+        }
+        for not_one in ["9770378595001", "977037859500", "9782070360246", "97703785950é", ""] {
+            assert_eq!(issn_from_barcode(not_one), None, "{not_one}");
+        }
     }
 
     #[test]

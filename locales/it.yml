@@ -787,6 +787,11 @@ media_type:
   report: Relazione
 scan:
   select_media_type: "Di che tipo di supporto si tratta?"
+  issue_question: "Questa rivista è già nel catalogo. È uno di questi numeri?"
+  issue_other: "Un altro numero"
+  issue_number: "n. %{number}"
+  issue_only_latest: "Sono mostrati solo gli ultimi %{count} numeri aggiunti."
+  issue_gone: "Questo numero è stato eliminato nel frattempo e quindi non è stato aperto. Scansiona di nuovo la rivista per sceglierne un altro."
   irregular_nine_digits: "Questo codice ha 9 cifre, cosa che nessun codice a barre ha: forse è un ISBN-10 che ha perso l'ultimo carattere, spesso una X."
   irregular_ten_digits: "Questo codice ha 10 cifre, ma la cifra di controllo non corrisponde a un ISBN-10: forse è stato letto o digitato male."
   irregular_length: "Questo codice ha %{len} cifre, mentre un codice a barre ne ha 8, 12 o 13: forse è stato letto o digitato male."
