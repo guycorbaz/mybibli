@@ -263,6 +263,14 @@ lignes de journal, toutes avec le \texttt{title\_id} :
         ont toutes rencontré un fournisseur saturé. Le titre garde ce
         qu'il avait ; un \emph{Re-télécharger les métadonnées} manuel
         reste possible.
+  \item[\texttt{Metadata retry failed for this title; pushed back}]
+        (\texttt{warn}) une erreur a arrêté la tentative. Quand la base de
+        données n'a pas répondu --- pendant la sauvegarde nocturne, par
+        exemple ---, le titre est repris au tour suivant et garde ses
+        tentatives ; toute autre erreur en consomme une.
+  \item[\texttt{Metadata retry keeps failing for this title; dropped from the queue}]
+        (\texttt{error}) de telles erreurs ont épuisé les tentatives. Un
+        \emph{Re-télécharger les métadonnées} manuel reste possible.
   \item[\texttt{Metadata retry tick completed}]
         (\texttt{info}) une ligne de synthèse par tour qui a fait quelque
         chose, avec ses compteurs.

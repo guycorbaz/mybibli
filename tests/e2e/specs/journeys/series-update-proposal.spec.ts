@@ -19,11 +19,15 @@ import { confirmModal } from "../../helpers/modal";
 import { loginAs } from "../../helpers/auth";
 import { createApiKey, revokeApiKey } from "../../helpers/api-keys";
 import { mcpCallTool } from "../../helpers/mcp";
+import { expectHtmxProcessed } from "../../helpers/htmx";
 
 const SOURCE = "https://example.org/serie";
 const ACCEPT = /^(Accept|Accepter|Annehmen|Accetta)$/;
 const ACCEPTED =
   /Proposal #\d+ accepted|Proposition n° \d+ acceptée|Vorschlag Nr\. \d+ angenommen|Proposta n\. \d+ accettata/i;
+const EDIT = /^(Edit|Modifier|Bearbeiten|Modifica) —/;
+const SAVE = /^(Save|Enregistrer|Speichern|Salva)$/;
+const TOTAL_NEEDED = /A closed series needs its number of volumes|Une série fermée a besoin de son nombre de volumes/;
 const CLOSED = /^(Closed|Fermée|Abgeschlossen|Chiusa)$/;
 /** The series page's "total" figure (`series.total_count`), at 2. */
 const TOTAL_2 = /^(Total volumes|Nombre total de volumes|Gesamtzahl der Exemplare|Totale esemplari): 2$/;
@@ -116,6 +120,18 @@ test.describe("Story 15-4 — series modification proposals", () => {
       await expect(table.locator("td[data-proposed]").first()).toHaveText(CLOSED);
       await expect(table.locator("td[data-proposed]").nth(1)).toHaveText("2");
       await expect(body.locator("[data-removed-tome]")).toHaveText("SU tome trois");
+
+      // #628 — emptying the total is refused; the proposal keeps its 2.
+      await body.getByRole("button", { name: EDIT }).click();
+      const form = body.locator("[data-edit-slot]:not(.hidden) form");
+      await expectHtmxProcessed(form);
+      await form.locator('input[name="total"]').fill("");
+      await form.getByRole("button", { name: SAVE }).click();
+      await expect(
+        page.locator("#feedback-list .feedback-entry").filter({ hasText: TOTAL_NEEDED }),
+      ).toBeVisible({ timeout: 10000 });
+      await page.reload();
+      await expect(table.locator("td[data-proposed]").nth(1)).toHaveText("2");
 
       await acceptFromDetail(page);
       const entry = page.locator("#feedback-list .feedback-entry").filter({ hasText: ACCEPTED });
