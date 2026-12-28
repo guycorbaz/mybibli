@@ -527,6 +527,32 @@ async fn lines_are_edited_and_removed_under_the_filing_rules(pool: DbPool) {
     assert!(live_tome_positions(&pool, series).await.is_empty());
 }
 
+/// #628 item 2 — on a series already closed, an emptied total used to be
+/// read as "unchanged": with another change (the name), the edit was saved.
+#[sqlx::test(migrations = "./migrations")]
+async fn an_emptied_total_of_a_closed_series_is_refused(pool: DbPool) {
+    let f = fx(&pool).await;
+    let series = add_series(&pool, "Broussaille", "closed", Some(5)).await;
+    let id = file(
+        &f,
+        json!({"series_id": series, "series_type": "closed", "total_volume_count": 6, "sources": [SRC]}),
+    )
+    .await;
+    let line = items(&pool, id).await[0].0;
+    let v = version_of(&pool, id).await;
+    let (status, body) = f
+        .lib
+        .post_form(
+            &f.agent.app,
+            &format!("/proposals/{id}/items/{line}"),
+            &format!("version={v}&name=Broussaille+2&series_type=closed&total="),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(items(&pool, id).await[0].1["total_volume_count"], 6);
+    assert_eq!(version_of(&pool, id).await, v);
+}
+
 // ─── Lock scope (epic 12 retro A1) ──────────────────────────────────
 
 // An acceptance on one series holds row locks on its proposal and its
