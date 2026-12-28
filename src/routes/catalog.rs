@@ -98,8 +98,14 @@ pub(super) fn scan_error_feedback_html(message: &str, scan_code: &str, loc: &str
     html
 }
 
-pub(super) fn skeleton_feedback_html(title_id: u64, isbn: &str, loc: &str) -> String {
-    let message = rust_i18n::t!("feedback.metadata_fetching", locale = loc, isbn = isbn).to_string();
+pub(super) fn skeleton_feedback_html(
+    title_id: u64,
+    code_type: crate::models::media_type::CodeType,
+    code: &str,
+    loc: &str,
+) -> String {
+    let kind = code_type.to_string().to_uppercase();
+    let message = rust_i18n::t!("feedback.metadata_fetching", locale = loc, kind = kind, code = code).to_string();
     // The shimmer keyframes + class moved to static/css/browse.css under
     // `.shimmer-bar` (and the `@keyframes shimmer` rule). Inlining a
     // `<style>` block here was blocked by strict `style-src 'self'`.
@@ -512,7 +518,7 @@ pub async fn handle_scan(
                         let guide =
                             rust_i18n::t!("guide.title_active", locale = loc, title = &title.title).to_string();
                         push_guide_oob(&mut oob, &guide);
-                        let skeleton = skeleton_feedback_html(title.id, &code, loc);
+                        let skeleton = skeleton_feedback_html(title.id, crate::models::media_type::CodeType::Isbn, &code, loc);
                         let resp = HtmxResponse {
                             main: skeleton + &autolink,
                             oob,
@@ -1108,7 +1114,7 @@ pub async fn handle_scan(
                             push_guide_oob(&mut oob, &guide);
 
                             let main = if is_new {
-                                skeleton_feedback_html(title.id, &code, loc)
+                                skeleton_feedback_html(title.id, CodeType::Upc, &code, loc)
                             } else {
                                 let message = rust_i18n::t!("feedback.title_exists", locale = loc).to_string();
                                 let suggestion =
@@ -1338,7 +1344,7 @@ pub async fn handle_scan_with_type(
                 Ok((
                     updated_jar,
                     HtmxResponse {
-                        main: skeleton_feedback_html(title.id, &code, loc),
+                        main: skeleton_feedback_html(title.id, CodeType::Upc, &code, loc),
                         oob,
                     },
                 )
@@ -1610,7 +1616,7 @@ mod tests {
     #[test]
     fn test_skeleton_feedback_html_structure() {
         rust_i18n::set_locale("en");
-        let html = skeleton_feedback_html(42, "9782070360246", "en");
+        let html = skeleton_feedback_html(42, crate::models::media_type::CodeType::Isbn, "9782070360246", "en");
         assert!(html.contains(r#"id="feedback-entry-42""#));
         assert!(html.contains("feedback-skeleton"));
         assert!(html.contains("animate-spin"));
@@ -1623,7 +1629,7 @@ mod tests {
     #[test]
     fn test_skeleton_feedback_html_has_spinner() {
         rust_i18n::set_locale("en");
-        let html = skeleton_feedback_html(1, "9780306406157", "en");
+        let html = skeleton_feedback_html(1, crate::models::media_type::CodeType::Isbn, "9780306406157", "en");
         assert!(html.contains("animate-spin"));
         assert!(html.contains(r#"role="status""#));
         assert!(html.contains("aria-live"));

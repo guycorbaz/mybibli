@@ -282,10 +282,10 @@ feedback:
   undo_too_late: "Zu spät zum Rückgängigmachen — das 30-Sekunden-Fenster ist abgelaufen."
   undo_nothing: "Nichts rückgängig zu machen."
   volume_created_and_shelved: "Exemplar %{label} an %{title} angehängt und am Standort %{path} eingestellt."
-  metadata_fetching: "Titel aus ISBN %{isbn} angelegt — Metadaten werden geladen…"
+  metadata_fetching: "Titel aus %{kind} %{code} angelegt — Metadaten werden geladen…"
   metadata_resolved: "Metadaten gefunden: %{title} von %{author}."
   metadata_resolved_no_author: "Metadaten gefunden: %{title}."
-  metadata_failed: "Keine Metadaten für ISBN %{isbn} gefunden. Bitte den Titel manuell bearbeiten."
+  metadata_failed: "Keine Metadaten für %{kind} %{code} gefunden. Bitte den Titel manuell bearbeiten."
   metadata_cached: "Titel mit zwischengespeicherten Metadaten angelegt: %{title}."
   edit_manually: "[Manuell bearbeiten]"
   retry: Erneut versuchen

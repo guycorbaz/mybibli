@@ -120,6 +120,50 @@ impl BnfProvider {
 
 }
 
+impl BnfProvider {
+    /// The first record whose `index` holds `code`, as the SRU answer's XML.
+    async fn search(&self, index: &str, code: &str) -> Result<String, MetadataError> {
+        // Keep letters and digits only, to prevent query injection
+        let code: String = code.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+        let url = format!(
+            "{}?version=1.2&operation=searchRetrieve&query={index}%20adj%20%22{code}%22&recordSchema=unimarcXchange&maximumRecords=1",
+            self.base_url
+        );
+
+        tracing::debug!(%index, %code, provider = "BnF", "Looking up a code");
+
+        let response = self
+            .client
+            .get(&url)
+            .header("User-Agent", "mybibli/0.1.0")
+            .send()
+            .await
+            .map_err(super::http::request_failed)?;
+
+        if !response.status().is_success() {
+            return Err(MetadataError::Network(format!(
+                "BnF API returned status {}",
+                response.status()
+            )));
+        }
+
+        super::http::read_text(response).await
+    }
+}
+
+/// What a magazine's record says of each of its issues (#828): its name,
+/// publisher and language. The rest is the magazine's own: its date is the
+/// first issue's, its notes and signatures tell its history.
+fn magazine_fields(record: MetadataResult) -> MetadataResult {
+    MetadataResult {
+        title: record.title,
+        subtitle: record.subtitle,
+        publisher: record.publisher,
+        language: record.language,
+        ..MetadataResult::default()
+    }
+}
+
 #[async_trait]
 impl MetadataProvider for BnfProvider {
     fn name(&self) -> &str {
@@ -152,33 +196,13 @@ impl MetadataProvider for BnfProvider {
     }
 
     async fn lookup_by_isbn(&self, isbn: &str) -> Result<Option<MetadataResult>, MetadataError> {
-        // URL-encode ISBN to prevent query injection from malformed input
-        let encoded_isbn: String = isbn.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
-        let url = format!(
-            "{}?version=1.2&operation=searchRetrieve&query=bib.isbn%20adj%20%22{}%22&recordSchema=unimarcXchange&maximumRecords=1",
-            self.base_url, encoded_isbn
-        );
-
-        tracing::debug!(isbn = %isbn, provider = "BnF", "Looking up ISBN");
-
-        let response = self
-            .client
-            .get(&url)
-            .header("User-Agent", "mybibli/0.1.0")
-            .send()
-            .await
-            .map_err(super::http::request_failed)?;
-
-        if !response.status().is_success() {
-            return Err(MetadataError::Network(format!(
-                "BnF API returned status {}",
-                response.status()
-            )));
-        }
-
-        let body = super::http::read_text(response).await?;
-
+        let body = self.search("bib.isbn", isbn).await?;
         Ok(Self::parse_sru_response(&body))
+    }
+
+    async fn lookup_by_issn(&self, issn: &str) -> Result<Option<MetadataResult>, MetadataError> {
+        let body = self.search("bib.issn", issn).await?;
+        Ok(Self::parse_sru_response(&body).map(magazine_fields))
     }
 
     fn health_check_url(&self) -> Option<&str> {
@@ -189,6 +213,18 @@ impl MetadataProvider for BnfProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_magazine_record_gives_an_issue_only_what_all_issues_share() {
+        let record = BnfProvider::parse_sru_response(SAMPLE_BNF_RESPONSE).unwrap();
+        assert!(record.publication_date.is_some() && !record.authors.is_empty());
+        let issue = magazine_fields(record);
+        assert_eq!(issue.title.as_deref(), Some("L'Écume des jours"));
+        assert_eq!(issue.publisher.as_deref(), Some("Gallimard"));
+        assert_eq!(issue.language.as_deref(), Some("fr"));
+        assert_eq!(issue.publication_date, None);
+        assert!(issue.authors.is_empty() && issue.statement_of_responsibility.is_none());
+    }
 
     const SAMPLE_BNF_RESPONSE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <srw:searchRetrieveResponse xmlns:srw="http://www.loc.gov/zing/srw/">

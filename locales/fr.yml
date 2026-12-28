@@ -284,10 +284,10 @@ feedback:
   undo_too_late: "Trop tard pour annuler — le délai de 30 secondes est écoulé."
   undo_nothing: "Rien à annuler."
   volume_created_and_shelved: "Volume %{label} attaché à %{title} et rangé à %{path}."
-  metadata_fetching: "Titre créé à partir de l'ISBN %{isbn} — Récupération des métadonnées..."
+  metadata_fetching: "Titre créé à partir de l'%{kind} %{code} — Récupération des métadonnées..."
   metadata_resolved: "Métadonnées trouvées : %{title} par %{author}."
   metadata_resolved_no_author: "Métadonnées trouvées : %{title}."
-  metadata_failed: "Aucune métadonnée trouvée pour l'ISBN %{isbn}. Modifiez le titre manuellement."
+  metadata_failed: "Aucune métadonnée trouvée pour l'%{kind} %{code}. Modifiez le titre manuellement."
   metadata_cached: "Titre créé avec les métadonnées en cache : %{title}."
   edit_manually: "[Modifier manuellement]"
   retry: Réessayer

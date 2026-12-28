@@ -227,7 +227,8 @@ impl ChainExecutor {
                 let per_provider_timeout = Duration::from_secs(provider_timeout_secs);
                 let lookup_future = match code_type {
                     CodeType::Upc => provider.lookup_by_upc(code),
-                    CodeType::Isbn | CodeType::Issn => provider.lookup_by_isbn(code),
+                    CodeType::Isbn => provider.lookup_by_isbn(code),
+                    CodeType::Issn => provider.lookup_by_issn(code),
                 };
                 let result = tokio::time::timeout(per_provider_timeout, lookup_future).await;
 
@@ -268,7 +269,8 @@ impl ChainExecutor {
                         // provider and cannot become a chimera. Runs inside the
                         // global timeout, so a slow completion cannot extend the
                         // overall budget.
-                        if winner.has_missing_unimarc_zones() {
+                        // Zones are looked up by ISBN: none for a magazine (#828).
+                        if *code_type != CodeType::Issn && winner.has_missing_unimarc_zones() {
                             let already_used = provider_name;
                             for filler in &chain {
                                 if filler.name() == already_used || !filler.supplies_marc_zones() {

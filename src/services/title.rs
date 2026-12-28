@@ -367,8 +367,7 @@ impl TitleService {
             publisher: non_empty_option(&form.publisher),
             publication_date,
             isbn,
-            // Stored without its hyphen, as the edit form does.
-            issn: non_empty_option(&form.issn).map(|s| s.replace('-', "")),
+            issn: form.issn.as_deref().and_then(crate::utils::normalize_issn_input),
             upc: non_empty_option(&form.upc),
             page_count: form.page_count,
             track_count: form.track_count,

@@ -57,4 +57,11 @@ test("a second issue of a magazine is asked about, never mistaken for the first"
   );
   await scan(page, code);
   await expect(question.locator("button")).toHaveCount(3);
+
+  // The name comes from the BnF's ISSN index (the mock's ISBN index, as the
+  // real one, does not know an ISSN).
+  await expect(async () => {
+    await page.goto(`/title/${first}`);
+    await expect(page.locator("h1")).toContainText(`Test Title ${code.slice(3, 10)}`);
+  }).toPass({ timeout: 30000 });
 });

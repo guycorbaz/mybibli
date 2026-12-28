@@ -282,10 +282,10 @@ feedback:
   undo_too_late: "Too late to undo — the 30-second window has passed."
   undo_nothing: "Nothing to undo."
   volume_created_and_shelved: "Volume %{label} attached to %{title} and shelved at %{path}."
-  metadata_fetching: "Title created from ISBN %{isbn} — Fetching metadata..."
+  metadata_fetching: "Title created from %{kind} %{code} — Fetching metadata..."
   metadata_resolved: "Metadata found: %{title} by %{author}."
   metadata_resolved_no_author: "Metadata found: %{title}."
-  metadata_failed: "No metadata found for ISBN %{isbn}. Edit the title manually."
+  metadata_failed: "No metadata found for %{kind} %{code}. Edit the title manually."
   metadata_cached: "Title created with cached metadata: %{title}."
   edit_manually: "[Edit manually]"
   retry: Retry

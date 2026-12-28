@@ -156,6 +156,12 @@ pub fn identifier_without_separators(input: &str) -> Option<String> {
     Some(strip_isbn_separators(input)).filter(|s| !s.is_empty())
 }
 
+/// An ISSN as stored: without separators, its check letter in capitals, so
+/// that a typed `2434-561x` is the one a scan computes (#828).
+pub fn normalize_issn_input(input: &str) -> Option<String> {
+    identifier_without_separators(input).map(|s| s.to_ascii_uppercase())
+}
+
 /// 9 digits then a digit or `X`: the shape of an ISBN-10, valid or not.
 pub fn is_isbn10_shaped(code: &str) -> bool {
     code.len() == 10
@@ -1050,6 +1056,14 @@ mod tests {
         assert_eq!(strip_isbn_separators("978\u{ff0d}2\u{fe63}07036024-6"), "9782070360246");
         assert_eq!(strip_isbn_separators("Spider-Man 3"), "SpiderMan3");
         assert_eq!(strip_isbn_separators(""), "");
+    }
+
+    #[test]
+    fn a_typed_issn_is_stored_as_a_scan_computes_it() {
+        for typed in ["2434-561x", "2434 561X", "2434561X", " 2434\u{2013}561x "] {
+            assert_eq!(normalize_issn_input(typed).as_deref(), Some("2434561X"), "{typed:?}");
+        }
+        assert_eq!(normalize_issn_input(" - "), None);
     }
 
     #[test]

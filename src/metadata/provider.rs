@@ -261,6 +261,12 @@ pub trait MetadataProvider: Send + Sync {
     /// Look up metadata by ISBN-13.
     async fn lookup_by_isbn(&self, isbn: &str) -> Result<Option<MetadataResult>, MetadataError>;
 
+    /// Look up a magazine by its ISSN (#828). An ISSN is not in the ISBN
+    /// indexes: a provider that has no ISSN lookup has no answer.
+    async fn lookup_by_issn(&self, _issn: &str) -> Result<Option<MetadataResult>, MetadataError> {
+        Ok(None) // Default: not supported
+    }
+
     /// Look up metadata by UPC barcode.
     async fn lookup_by_upc(&self, _upc: &str) -> Result<Option<MetadataResult>, MetadataError> {
         Ok(None) // Default: not supported

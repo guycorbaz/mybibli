@@ -94,7 +94,9 @@ pub async fn handle_scan_issue(
     // Deleted, or given another ISSN, since the question was asked.
     let title = TitleModel::find_by_id(&state.pool, title_id)
         .await?
-        .filter(|t| t.issn.as_deref() == Some(issn.as_str()));
+        // An `x` typed in lower case before 1.33.0 is stored as typed; the
+        // database matches it, so must this.
+        .filter(|t| t.issn.as_deref().is_some_and(|i| i.eq_ignore_ascii_case(&issn)));
     let Some(title) = title else {
         let message = rust_i18n::t!("scan.issue_gone", locale = loc).to_string();
         return Ok(Html(feedback_html("warning", &message, "")).into_response());
@@ -167,7 +169,7 @@ async fn create_issue(
 
     push_guide_oob(&mut oob, &title_active(&title.title, loc));
     Ok(HtmxResponse {
-        main: skeleton_feedback_html(title.id, issn, loc),
+        main: skeleton_feedback_html(title.id, CodeType::Issn, issn, loc),
         oob,
     }
     .into_response())

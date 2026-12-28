@@ -353,7 +353,10 @@ class MockMetadataHandler(http.server.BaseHTTPRequestHandler):
         # - 9787268000010: html-description.spec.ts (#578) — Google Books serves it.
         NO_METADATA_ISBNS = {"9780000000002", "9780000000019", "9780000000026", "9780000000033", "9780134685991", "9780201633610", "9780449000038", "9780449000045", "9780449000052", "9780449000069", "9780449000076", "9787268000010"}
 
-        if isbn and isbn in BNF_KNOWN_ISBNS:
+        # #828: as the real SRU, the ISBN index knows no ISSN (8 characters).
+        if isbn and len(isbn) == 8 and "bib.issn" not in query:
+            body = EMPTY_SRU_RESPONSE
+        elif isbn and isbn in BNF_KNOWN_ISBNS:
             body = make_sru_response(BNF_KNOWN_ISBNS[isbn])
         elif isbn and is_tome_marker_isbn(isbn):
             body = make_sru_response(TOME_MARKER_RECORD)

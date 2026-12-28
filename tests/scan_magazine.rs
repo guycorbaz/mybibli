@@ -44,7 +44,7 @@ async fn the_first_scan_creates_the_magazine_under_its_issn(pool: DbPool) {
     let who = Browser::login(&app, "mg-admin").await;
 
     let body = scan(&app, &who, ISSUE_1).await;
-    assert!(body.contains("feedback-skeleton"), "{body}");
+    assert!(body.contains("feedback-skeleton") && body.contains("ISSN 03785955"), "{body}");
     let ids = issues(&pool).await;
     assert_eq!(ids.len(), 1);
     assert_eq!(active(&pool, &who).await, Some(ids[0]));
@@ -143,4 +143,24 @@ async fn an_issn_typed_with_its_hyphen_is_found_by_the_scan(pool: DbPool) {
     assert_eq!(issues(&pool).await.len(), 1);
     let body = scan(&app, &who, ISSUE_1).await;
     assert!(body.contains("data-issue-question") && body.contains("Hearing"), "{body}");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn an_issn_stored_with_a_small_x_can_be_opened(pool: DbPool) {
+    let app = router(&pool);
+    seed_admin(&pool, "mg-admin").await;
+    let who = Browser::login(&app, "mg-admin").await;
+    let code = "9772434561006"; // ISSN 2434-561X
+    scan(&app, &who, code).await;
+    let id = active(&pool, &who).await.unwrap();
+    sqlx::query("UPDATE titles SET issn = '2434561x' WHERE id = ?")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let body = scan(&app, &who, code).await;
+    assert!(body.contains("data-issue-question"), "{body}");
+    let (_, body) = answer(&app, &who, &format!("code={code}&title_id={id}")).await;
+    assert!(!body.contains("data-feedback-variant=\"warning\""), "{body}");
+    assert_eq!(active(&pool, &who).await, Some(id));
 }

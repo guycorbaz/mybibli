@@ -278,10 +278,10 @@ feedback:
   undo_too_late: "Troppo tardi per annullare — la finestra di 30 secondi è scaduta."
   undo_nothing: "Niente da annullare."
   volume_created_and_shelved: "Esemplare %{label} collegato a %{title} e collocato in %{path}."
-  metadata_fetching: "Titolo creato da ISBN %{isbn} — Recupero dei metadati…"
+  metadata_fetching: "Titolo creato da %{kind} %{code} — Recupero dei metadati…"
   metadata_resolved: "Metadati trovati: %{title} di %{author}."
   metadata_resolved_no_author: "Metadati trovati: %{title}."
-  metadata_failed: "Nessun metadato trovato per ISBN %{isbn}. Modifica il titolo manualmente."
+  metadata_failed: "Nessun metadato trovato per %{kind} %{code}. Modifica il titolo manualmente."
   metadata_cached: "Titolo creato con metadati dalla cache: %{title}."
   edit_manually: "[Modifica manualmente]"
   retry: Riprova

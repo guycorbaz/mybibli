@@ -11,7 +11,9 @@ struct PendingUpdate {
     status: String,
     title_name: String,
     author_name: Option<String>,
-    isbn: Option<String>,
+    /// "ISBN", "UPC" or "ISSN": the code looked up, as `lookup_code` picks it.
+    code_kind: String,
+    code: Option<String>,
 }
 
 /// Axum middleware that checks for resolved pending metadata updates
@@ -116,14 +118,16 @@ async fn fetch_resolved_updates(
     session_token: &str,
 ) -> Result<Vec<PendingUpdate>, sqlx::Error> {
     #[allow(clippy::type_complexity)]
-    let rows: Vec<(u64, String, String, Option<String>, Option<String>)> = sqlx::query_as(
+    let rows: Vec<(u64, String, String, Option<String>, String, Option<String>)> = sqlx::query_as(
         "SELECT p.title_id, p.status, t.title, \
          (SELECT c.name FROM title_contributors tc \
           JOIN contributors c ON c.id = tc.contributor_id AND c.deleted_at IS NULL \
           JOIN contributor_roles cr ON cr.id = tc.role_id AND cr.deleted_at IS NULL \
           WHERE tc.title_id = p.title_id AND tc.deleted_at IS NULL AND cr.is_primary \
           LIMIT 1) as author_name, \
-         t.isbn \
+         CASE WHEN t.isbn IS NOT NULL THEN 'ISBN' WHEN t.upc IS NOT NULL THEN 'UPC' \
+              WHEN t.issn IS NOT NULL THEN 'ISSN' ELSE 'ISBN' END, \
+         COALESCE(t.isbn, t.upc, t.issn) \
          FROM pending_metadata_updates p \
          JOIN titles t ON t.id = p.title_id AND t.deleted_at IS NULL \
          WHERE p.session_token = ? AND p.resolved_at IS NOT NULL AND p.deleted_at IS NULL",
@@ -135,12 +139,13 @@ async fn fetch_resolved_updates(
     Ok(rows
         .into_iter()
         .map(
-            |(title_id, status, title_name, author_name, isbn)| PendingUpdate {
+            |(title_id, status, title_name, author_name, code_kind, code)| PendingUpdate {
                 title_id,
                 status,
                 title_name,
                 author_name,
-                isbn,
+                code_kind,
+                code,
             },
         )
         .collect())
@@ -170,9 +175,13 @@ fn render_oob_updates(updates: &[PendingUpdate], loc: &str) -> String {
                 resolved_feedback_html(&message, update.title_id)
             }
             _ => {
-                let isbn = update.isbn.as_deref().unwrap_or("?");
-                let message =
-                    rust_i18n::t!("feedback.metadata_failed", locale = loc, isbn = isbn).to_string();
+                let message = rust_i18n::t!(
+                    "feedback.metadata_failed",
+                    locale = loc,
+                    kind = &update.code_kind,
+                    code = update.code.as_deref().unwrap_or("?")
+                )
+                .to_string();
                 failed_feedback_html(&message, update.title_id, loc)
             }
         };

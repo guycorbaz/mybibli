@@ -827,7 +827,7 @@ pub async fn update_title(
             Err(e) => return Ok(field_refusal(StatusCode::BAD_REQUEST, EDIT_ISBN_SLOT, &e.message(loc))),
         }
     };
-    let issn = non_empty(&form.issn).map(|s| s.replace('-', ""));
+    let issn = form.issn.as_deref().and_then(crate::utils::normalize_issn_input);
     // Story 17-4 (#643 item 1) — a typed UPC gets the scan's warnings; an
     // unchanged stored UPC saves as stored.
     let upc = match crate::routes::catalog_code::check_typed_upc(
