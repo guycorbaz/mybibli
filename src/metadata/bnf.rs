@@ -121,6 +121,25 @@ impl BnfProvider {
 }
 
 impl BnfProvider {
+    /// What a magazine's record says of any of its issues (#828): its name
+    /// and language, and its publisher when it only ever had one (the first
+    /// listed may be a century old). The rest is the magazine's own: its
+    /// date is the first issue's, its notes tell its history.
+    fn parse_magazine(xml: &str) -> Option<MetadataResult> {
+        let record = Self::parse_sru_response(xml)?;
+        let publishers: usize = ["210", "214"]
+            .iter()
+            .map(|tag| super::marc::extract_subfields(xml, tag, "c").len())
+            .sum();
+        Some(MetadataResult {
+            title: record.title,
+            subtitle: record.subtitle,
+            publisher: record.publisher.filter(|_| publishers == 1),
+            language: record.language,
+            ..MetadataResult::default()
+        })
+    }
+
     /// The first record whose `index` holds `code`, as the SRU answer's XML.
     async fn search(&self, index: &str, code: &str) -> Result<String, MetadataError> {
         // Keep letters and digits only, to prevent query injection
@@ -148,19 +167,6 @@ impl BnfProvider {
         }
 
         super::http::read_text(response).await
-    }
-}
-
-/// What a magazine's record says of each of its issues (#828): its name,
-/// publisher and language. The rest is the magazine's own: its date is the
-/// first issue's, its notes and signatures tell its history.
-fn magazine_fields(record: MetadataResult) -> MetadataResult {
-    MetadataResult {
-        title: record.title,
-        subtitle: record.subtitle,
-        publisher: record.publisher,
-        language: record.language,
-        ..MetadataResult::default()
     }
 }
 
@@ -200,9 +206,13 @@ impl MetadataProvider for BnfProvider {
         Ok(Self::parse_sru_response(&body))
     }
 
+    fn supports_issn(&self) -> bool {
+        true
+    }
+
     async fn lookup_by_issn(&self, issn: &str) -> Result<Option<MetadataResult>, MetadataError> {
         let body = self.search("bib.issn", issn).await?;
-        Ok(Self::parse_sru_response(&body).map(magazine_fields))
+        Ok(Self::parse_magazine(&body))
     }
 
     fn health_check_url(&self) -> Option<&str> {
@@ -218,12 +228,21 @@ mod tests {
     fn a_magazine_record_gives_an_issue_only_what_all_issues_share() {
         let record = BnfProvider::parse_sru_response(SAMPLE_BNF_RESPONSE).unwrap();
         assert!(record.publication_date.is_some() && !record.authors.is_empty());
-        let issue = magazine_fields(record);
+        let issue = BnfProvider::parse_magazine(SAMPLE_BNF_RESPONSE).unwrap();
         assert_eq!(issue.title.as_deref(), Some("L'Écume des jours"));
         assert_eq!(issue.publisher.as_deref(), Some("Gallimard"));
         assert_eq!(issue.language.as_deref(), Some("fr"));
         assert_eq!(issue.publication_date, None);
         assert!(issue.authors.is_empty() && issue.statement_of_responsibility.is_none());
+
+        // Several publishers over the years (as for ISSN 0036-8369): none kept.
+        let sold = SAMPLE_BNF_RESPONSE.replace(
+            r#"<mxc:datafield tag="700""#,
+            r#"<mxc:datafield tag="210" ind1="1" ind2=" "><mxc:subfield code="c">Another</mxc:subfield></mxc:datafield><mxc:datafield tag="700""#,
+        );
+        let issue = BnfProvider::parse_magazine(&sold).unwrap();
+        assert_eq!(issue.publisher, None);
+        assert!(issue.title.is_some());
     }
 
     const SAMPLE_BNF_RESPONSE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>

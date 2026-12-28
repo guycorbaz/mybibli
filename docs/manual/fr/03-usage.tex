@@ -136,8 +136,10 @@ Saisissez le numéro de la revue dans le formulaire de modification du
 titre : la liste l'affiche alors ; d'ici là, elle montre le numéro du
 titre dans mybibli (\texttt{\#345}). La liste s'arrête aux 20 derniers
 numéros ajoutés : retrouvez un numéro plus ancien par la recherche. Le
-nom, l'éditeur et la langue de la revue viennent de la BnF, quand elle
-connaît l'ISSN.
+nom et la langue de la revue viennent de la BnF quand elle connaît
+l'ISSN, et son éditeur quand elle n'en a eu qu'un. Dès qu'un numéro a son
+propre titre, une recherche ultérieure ne fait que remplir ses champs
+vides.
 
 Si le pipeline de métadonnées échoue à résoudre l'ISBN, le titre
 apparaît avec un badge \emph{Non résolu}. Vous pouvez modifier les

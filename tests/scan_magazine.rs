@@ -8,7 +8,10 @@ use axum::http::StatusCode;
 use common::mcp::router;
 use common::web::{Browser, seed_admin};
 use mybibli::db::DbPool;
+use mybibli::metadata::provider::MetadataResult;
 use mybibli::models::session::SessionModel;
+use mybibli::models::title::TitleModel;
+use mybibli::tasks::metadata_fetch::update_title_from_metadata;
 
 // Two issues of one magazine (ISSN 0378-5955): only the variant digits differ.
 const ISSUE_1: &str = "9770378595002";
@@ -163,4 +166,52 @@ async fn an_issn_stored_with_a_small_x_can_be_opened(pool: DbPool) {
     let (_, body) = answer(&app, &who, &format!("code={code}&title_id={id}")).await;
     assert!(!body.contains("data-feedback-variant=\"warning\""), "{body}");
     assert_eq!(active(&pool, &who).await, Some(id));
+}
+
+/// The BnF's record describes the magazine: it names a title still called by
+/// its ISSN, and never replaces what an issue already has.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_magazine_record_names_a_new_issue_and_spares_a_named_one(pool: DbPool) {
+    let app = router(&pool);
+    seed_admin(&pool, "mg-admin").await;
+    let who = Browser::login(&app, "mg-admin").await;
+    scan(&app, &who, ISSUE_1).await;
+    let id = issues(&pool).await[0];
+    let record = MetadataResult {
+        title: Some("Géo".to_string()),
+        subtitle: Some("un nouveau monde".to_string()),
+        publisher: Some("Prisma".to_string()),
+        language: Some("de".to_string()),
+        ..MetadataResult::default()
+    };
+    update_title_from_metadata(&pool, id, &record).await.unwrap();
+    let title = TitleModel::find_by_id(&pool, id).await.unwrap().unwrap();
+    assert_eq!((title.title.as_str(), title.language.as_str()), ("Géo", "de"));
+
+    // Named by hand, without the edit form's protection (as "New title" does).
+    sqlx::query("UPDATE titles SET title = 'Géo n° 512', publisher = 'Mine', subtitle = NULL, language = 'fr' WHERE id = ?")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    update_title_from_metadata(&pool, id, &record).await.unwrap();
+    let title = TitleModel::find_by_id(&pool, id).await.unwrap().unwrap();
+    assert_eq!((title.title.as_str(), title.language.as_str()), ("Géo n° 512", "fr"));
+    assert_eq!(title.publisher.as_deref(), Some("Mine"));
+    assert_eq!(title.subtitle.as_deref(), Some("un nouveau monde"), "an empty field is filled");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_failed_lookup_names_the_issn(pool: DbPool) {
+    let app = router(&pool);
+    seed_admin(&pool, "mg-admin").await;
+    let who = Browser::login(&app, "mg-admin").await;
+    scan(&app, &who, ISSUE_1).await;
+    sqlx::query("UPDATE pending_metadata_updates SET status = 'failed', resolved_at = NOW()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Any HTMX answer of the catalog page carries the result.
+    let body = scan(&app, &who, "V0001").await;
+    assert!(body.contains("ISSN 03785955") && !body.contains("ISBN"), "{body}");
 }

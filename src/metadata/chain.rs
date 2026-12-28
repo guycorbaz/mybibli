@@ -215,6 +215,9 @@ impl ChainExecutor {
         let global_timeout = Duration::from_secs(timeout_secs);
         let chain_result = tokio::time::timeout(global_timeout, async {
             for provider in &chain {
+                if *code_type == CodeType::Issn && !provider.supports_issn() {
+                    continue;
+                }
                 let provider_name = provider.name();
                 let start = Instant::now();
 

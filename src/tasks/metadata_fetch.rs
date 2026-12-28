@@ -320,6 +320,7 @@ pub async fn update_title_from_metadata(
     // Story 13-10 (#579) — a tome marker never stays in a provider title;
     // its number is routed below once the write landed.
     let mut metadata = metadata.clone();
+    keep_what_an_issue_has(&mut metadata, &snapshot);
     let tome = crate::services::tome::prepare_metadata_title(&mut metadata, &snapshot);
     let metadata = &metadata;
 
@@ -373,6 +374,27 @@ pub async fn update_title_from_metadata(
     }
 
     Ok(())
+}
+
+/// A record found by ISSN describes the magazine, not the issue (#828): once
+/// the issue has a title of its own ("Géo n° 512"), it only fills what is
+/// empty. The scan's placeholder title is the ISSN itself.
+fn keep_what_an_issue_has(metadata: &mut MetadataResult, snapshot: &TitleModel) {
+    let Some((issn, CodeType::Issn)) = snapshot.lookup_code() else {
+        return;
+    };
+    if snapshot.title.trim().eq_ignore_ascii_case(issn.trim()) {
+        return;
+    }
+    metadata.title = None;
+    // Never empty: chosen with the title.
+    metadata.language = None;
+    if snapshot.subtitle.is_some() {
+        metadata.subtitle = None;
+    }
+    if snapshot.publisher.is_some() {
+        metadata.publisher = None;
+    }
 }
 
 /// Run the actual UPDATE for the metadata-fetch path. Honors:

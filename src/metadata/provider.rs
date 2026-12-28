@@ -261,8 +261,14 @@ pub trait MetadataProvider: Send + Sync {
     /// Look up metadata by ISBN-13.
     async fn lookup_by_isbn(&self, isbn: &str) -> Result<Option<MetadataResult>, MetadataError>;
 
-    /// Look up a magazine by its ISSN (#828). An ISSN is not in the ISBN
-    /// indexes: a provider that has no ISSN lookup has no answer.
+    /// Whether [`Self::lookup_by_issn`] asks anything. The chain passes over
+    /// the others, which must not be reported as having searched.
+    fn supports_issn(&self) -> bool {
+        false
+    }
+
+    /// Look up a magazine by its ISSN (#828): an ISSN is not in the ISBN
+    /// indexes.
     async fn lookup_by_issn(&self, _issn: &str) -> Result<Option<MetadataResult>, MetadataError> {
         Ok(None) // Default: not supported
     }
