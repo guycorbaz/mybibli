@@ -53,6 +53,8 @@ pub fn spawn_fetch<F>(
 pub enum FetchOutcome {
     /// Metadata resolved AND a cover was downloaded + stored.
     CoverRecovered,
+    /// Metadata resolved; the title already had a cover, which stays (#851).
+    CoverKept,
     /// Chain exhausted with providers answering 429/503 — transient;
     /// the bulk loop retries this title with backoff.
     Throttled,
@@ -225,8 +227,10 @@ pub async fn fetch_metadata_chain_outcome(
             // is not downloaded at all (early skip); a cover set by hand
             // while the download runs is caught by `store_fetched_cover`,
             // which re-checks under the title row lock before writing.
-            let cover_url = if cover_is_manual(&pool, title_id).await {
-                tracing::debug!(title_id, "Cover set by hand; no cover download");
+            // #851 — nor is a cover the title already has replaced.
+            let has_cover = has_cover(&pool, title_id, &covers_dir).await;
+            let cover_url = if has_cover || cover_is_manual(&pool, title_id).await {
+                tracing::debug!(title_id, "Cover already there or set by hand; no cover download");
                 None
             } else {
                 // Resolve cover URL via the shared fallback helper (fix #225 + #228).
@@ -257,12 +261,12 @@ pub async fn fetch_metadata_chain_outcome(
                     }
                     Err(e) => {
                         tracing::warn!(title_id = title_id, cover_url = %crate::services::cover_client::loggable_url(cover_url), error = %e, "Cover download failed");
-                        if let Err(db_err) = update_cover_image_url(&pool, title_id, None).await {
-                            tracing::warn!(title_id = title_id, error = %db_err, "Failed to clear cover_image_url after download failure");
-                        }
+                        // The address stays as it was (#851): the file may come back.
                         FetchOutcome::Failed
                     }
                 }
+            } else if has_cover {
+                FetchOutcome::CoverKept
             } else {
                 // Metadata exists but no provider offers a cover — the
                 // "legitimately nothing there" bucket.
@@ -303,8 +307,9 @@ pub async fn fetch_metadata_chain_outcome(
 /// logs at info and returns `Ok(())` — losing the race is the intended outcome,
 /// not an error to propagate to `mark_failed`.
 ///
-/// `false`: the record had nothing left to give (a magazine's record for an
-/// issue already filled in, #828), so it is not the title's source.
+/// #851 — unless the title is still called by its code, only what is empty is
+/// filled. `false`: the record had nothing left to give, so it is not the
+/// title's source.
 pub async fn update_title_from_metadata(
     pool: &DbPool,
     title_id: u64,
@@ -328,11 +333,21 @@ pub async fn update_title_from_metadata(
     // its number is routed below once the write landed.
     let mut metadata = metadata.clone();
     keep_what_an_issue_has(&mut metadata, &snapshot);
+    let tome = crate::services::tome::prepare_metadata_title(&mut metadata, &snapshot);
+    keep_what_the_title_has(&mut metadata, &snapshot);
+    // The cover is not written here; an author is only added to a title
+    // without credits.
+    let cover_resolved = metadata.cover_url.take().is_some();
+    if !is_named_by_its_code(&snapshot) && has_credits(pool, title_id).await? {
+        metadata.authors.clear();
+    }
     if metadata == MetadataResult::default() {
-        tracing::info!(title_id, "The magazine's record adds nothing to this issue");
+        tracing::info!(title_id, "The record found adds nothing to this title");
+        if let Some(n) = tome {
+            crate::services::tome::record_detected_tome(pool, title_id, n).await;
+        }
         return Ok(false);
     }
-    let tome = crate::services::tome::prepare_metadata_title(&mut metadata, &snapshot);
     let metadata = &metadata;
 
     let rows = do_update(pool, title_id, metadata, &snapshot).await?;
@@ -363,7 +378,7 @@ pub async fn update_title_from_metadata(
         tracing::info!(
             title_id = title_id,
             isbn = snapshot.isbn.as_deref().unwrap_or(""),
-            cover_resolved = metadata.cover_url.is_some(),
+            cover_resolved,
             unimarc_zones_populated = unimarc_zones_populated,
             "Title metadata resolved"
         );
@@ -387,25 +402,67 @@ pub async fn update_title_from_metadata(
     Ok(true)
 }
 
-/// A record found by ISSN describes the magazine, not the issue (#828): once
-/// the issue has a title of its own ("Géo n° 512"), it only fills what is
-/// empty. The scan's placeholder title is the ISSN itself.
-pub(crate) fn keep_what_an_issue_has(metadata: &mut MetadataResult, snapshot: &TitleModel) {
+/// Whether the title credits anyone.
+async fn has_credits(pool: &DbPool, title_id: u64) -> Result<bool, AppError> {
+    let credits: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM title_contributors WHERE title_id = ? AND deleted_at IS NULL",
+    )
+    .bind(title_id)
+    .fetch_one(pool)
+    .await?;
+    Ok(credits > 0)
+}
+
+/// Whether the title is still called by its code, as a scan creates it: it
+/// is waiting for its metadata.
+fn is_named_by_its_code(title: &TitleModel) -> bool {
+    let name = title.title.trim();
+    [&title.isbn, &title.upc, &title.issn]
+        .into_iter()
+        .flatten()
+        .any(|code| !name.is_empty() && name.eq_ignore_ascii_case(code.trim()))
+        // Scanned as an ISBN-10 before 1.21, its ISBN converted since.
+        || (title.isbn.is_some() && crate::utils::isbn10_to_isbn13(name) == title.isbn)
+}
+
+/// Only fill what is empty (#851), unless the title is still called by its
+/// code. The language is never empty: it was chosen with the title.
+fn keep_what_the_title_has(metadata: &mut MetadataResult, title: &TitleModel) {
+    if is_named_by_its_code(title) {
+        return;
+    }
+    fn keep<T>(proposed: &mut Option<T>, has_one: bool) {
+        if has_one {
+            *proposed = None;
+        }
+    }
+    let text = |v: &Option<String>| v.as_deref().is_some_and(|v| !v.trim().is_empty());
+    keep(&mut metadata.title, true);
+    keep(&mut metadata.language, true);
+    keep(&mut metadata.subtitle, text(&title.subtitle));
+    keep(&mut metadata.description, text(&title.description));
+    keep(&mut metadata.publisher, text(&title.publisher));
+    keep(&mut metadata.publication_date, title.publication_date.is_some());
+    keep(&mut metadata.page_count, title.page_count.is_some());
+    keep(&mut metadata.track_count, title.track_count.is_some());
+    keep(&mut metadata.total_duration, title.total_duration.is_some());
+    keep(&mut metadata.age_rating, text(&title.age_rating));
+    keep(&mut metadata.issue_number, title.issue_number.is_some());
+    keep(&mut metadata.dewey_code, text(&title.dewey_code));
+    keep(&mut metadata.statement_of_responsibility, text(&title.statement_of_responsibility));
+    keep(&mut metadata.edition_statement, text(&title.edition_statement));
+    keep(&mut metadata.collection_title, text(&title.collection_title));
+    keep(&mut metadata.collection_number, text(&title.collection_number));
+    keep(&mut metadata.general_note, text(&title.general_note));
+    keep(&mut metadata.original_title, text(&title.original_title));
+}
+
+/// A record found by ISSN describes the magazine, not the issue (#828): even
+/// a re-download asked for by the librarian only fills what is empty.
+pub(crate) fn keep_what_an_issue_has(metadata: &mut MetadataResult, title: &TitleModel) {
     let blank = |code: &Option<String>| code.as_deref().is_none_or(|c| c.trim().is_empty());
-    let Some(issn) = snapshot.issn.as_deref().filter(|_| blank(&snapshot.isbn) && blank(&snapshot.upc)) else {
-        return;
-    };
-    if snapshot.title.trim().eq_ignore_ascii_case(issn.trim()) {
-        return;
-    }
-    metadata.title = None;
-    // Never empty: chosen with the title.
-    metadata.language = None;
-    if snapshot.subtitle.is_some() {
-        metadata.subtitle = None;
-    }
-    if snapshot.publisher.is_some() {
-        metadata.publisher = None;
+    if !blank(&title.issn) && blank(&title.isbn) && blank(&title.upc) {
+        keep_what_the_title_has(metadata, title);
     }
 }
 
@@ -628,6 +685,30 @@ async fn add_author_contributor_once(
 
     tracing::debug!(title_id = title_id, author = %author_name, "Added author contributor from metadata");
     Ok(())
+}
+
+/// Whether the title already shows a cover (#851): its address, and the file
+/// when it is one of ours, so that a lost covers folder can be filled again.
+/// A lookup error reads as "yes", for the reason given at [`cover_is_manual`].
+async fn has_cover(pool: &DbPool, title_id: u64, covers_dir: &std::path::Path) -> bool {
+    let url = match TitleModel::find_by_id(pool, title_id).await {
+        Ok(title) => title.and_then(|t| t.cover_image_url).unwrap_or_default(),
+        Err(e) => {
+            tracing::warn!(title_id, error = %e, "Cover check failed; no cover download");
+            return true;
+        }
+    };
+    if url.trim().is_empty() {
+        return false;
+    }
+    match crate::services::cover_consistency::local_cover_id(&url) {
+        // Only a file that is certainly absent counts as missing.
+        Some(id) => !matches!(
+            tokio::fs::metadata(covers_dir.join(format!("{id}.jpg"))).await,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound
+        ),
+        None => true,
+    }
 }
 
 /// Story 11-18 — whether the title's cover was set by hand

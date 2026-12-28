@@ -98,9 +98,10 @@ What still applies on a multi-version jump:
         \texttt{mybibli\_covers} volume was not declared, so cover
         images written before that version were lost on every
         container upgrade. Skipping straight to 1.7 does not
-        recover them — re-fetch via the admin \textbf{Bulk
-        re-fetch missing covers} action (added in 1.2) or the
-        per-title \textbf{Re-fetch metadata} button.
+        recover them — run \textbf{Backfill metadata from
+        libraries} on the Health tab, which downloads the cover
+        of a title whose file is gone, or use the per-title
+        \textbf{Re-download metadata} button.
   \item \textbf{The first boot may take a few minutes.} A jump
         that runs 20+ migrations against a large catalog is
         silent at the UX level — wait for \texttt{/health} to

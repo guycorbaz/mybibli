@@ -88,8 +88,8 @@ pub struct BulkCoverFetchStatus {
     /// #419 — completion-summary counters. Reset by [`try_start`],
     /// bumped per title via [`record_outcome`], kept after
     /// [`mark_complete`] so the Health panel can render "what happened
-    /// last time". Invariant: recovered + provider_failed + not_found
-    /// == processed once the run completes.
+    /// last time". They do not add up to processed: a title that
+    /// keeps the cover it has is in none of them (#851).
     pub recovered: usize,
     pub provider_failed: usize,
     pub not_found: usize,
@@ -145,6 +145,8 @@ pub fn record_outcome(status: &Arc<RwLock<BulkCoverFetchStatus>>, outcome: Fetch
             FetchOutcome::CoverRecovered => {
                 guard.recovered = guard.recovered.saturating_add(1)
             }
+            // Neither recovered nor missing.
+            FetchOutcome::CoverKept => {}
             FetchOutcome::Throttled | FetchOutcome::Failed => {
                 guard.provider_failed = guard.provider_failed.saturating_add(1)
             }
@@ -281,6 +283,7 @@ mod tests {
         record_outcome(&s, FetchOutcome::Throttled);
         record_outcome(&s, FetchOutcome::Failed);
         record_outcome(&s, FetchOutcome::NotFound);
+        record_outcome(&s, FetchOutcome::CoverKept);
 
         let snap = snapshot(&s);
         assert_eq!(snap.recovered, 1);
