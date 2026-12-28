@@ -82,6 +82,18 @@ pub fn push_back(attempts_before: u32) -> Option<(u32, u64)> {
     retry_delay_secs(attempts).map(|d| (attempts, d.max(TICK_INTERVAL_SECS)))
 }
 
+/// Push-back of a row that failed with `error`. An expected outage (pool
+/// timeout) is the database's failure, not the title's (#643 item 3): the
+/// row is due again at the next tick and keeps its attempts, so it is never
+/// dropped for it. Anything else goes through [`push_back`].
+fn push_back_after(error: &AppError, attempts_before: u32) -> Option<(u32, u64)> {
+    if is_expected_outage(error) {
+        Some((attempts_before, TICK_INTERVAL_SECS))
+    } else {
+        push_back(attempts_before)
+    }
+}
+
 /// What the end of a lookup does to the queue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QueueAction {
@@ -288,7 +300,8 @@ pub async fn tick(state: &AppState) -> Result<TickStats, AppError> {
             Ok(RowResult::GaveUp) => stats.given_up += 1,
             Err(e) => {
                 // One failing row neither stops the batch nor stays due (it
-                // would block the head of the queue); it burns an attempt.
+                // would block the head of the queue); it burns an attempt,
+                // unless the database itself was unavailable.
                 stats.errors += 1;
                 push_back_failed_row(&state.pool, &row, &e).await;
             }
@@ -304,7 +317,7 @@ fn bulk_run_in_progress(state: &AppState) -> bool {
 
 /// Push back (or, schedule exhausted, drop) a row whose processing failed.
 async fn push_back_failed_row(pool: &DbPool, row: &DueRetry, error: &AppError) {
-    let written = match push_back(row.attempts) {
+    let written = match push_back_after(error, row.attempts) {
         Some((attempts, delay_secs)) => {
             tracing::warn!(
                 title_id = row.title_id,
@@ -529,6 +542,19 @@ mod tests {
         assert_eq!(push_back(3), Some((4, 86_400)));
         assert_eq!(push_back(4), None, "a row that always fails is dropped");
         assert!(RETRY_SCHEDULE_SECS.iter().all(|d| *d >= TICK_INTERVAL_SECS));
+    }
+
+    /// #643 item 3 — a database outage neither burns an attempt nor drops
+    /// the title, even on its last attempt.
+    #[test]
+    fn a_database_outage_never_costs_an_attempt() {
+        let outage = AppError::Database(sqlx::Error::PoolTimedOut);
+        for attempts in [0, 4, 9] {
+            assert_eq!(push_back_after(&outage, attempts), Some((attempts, TICK_INTERVAL_SECS)));
+        }
+        let other = AppError::Database(sqlx::Error::RowNotFound);
+        assert_eq!(push_back_after(&other, 0), push_back(0));
+        assert_eq!(push_back_after(&other, 4), None);
     }
 
     #[test]

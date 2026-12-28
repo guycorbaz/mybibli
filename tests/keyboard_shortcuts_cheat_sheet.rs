@@ -89,6 +89,10 @@ async fn cheat_sheet_dialog_renders_with_correct_id_and_aria(pool: MySqlPool) {
         "dialog must link to its title via aria-labelledby"
     );
     assert!(
+        html.contains(r#"class="m-auto rounded-lg"#),
+        "#850: Tailwind's reset removes the browser's own centring"
+    );
+    assert!(
         html.contains(r#"id="shortcuts-cheat-sheet-title""#),
         "dialog title element must carry the matching id"
     );

@@ -48,6 +48,16 @@ impl Coverage {
             self.valued * 100 / self.volumes
         }
     }
+
+    /// The share as the page shows it, without the percent sign: `< 1` when
+    /// something is valued but the share rounds down to 0 (#632 item 1), so
+    /// "0" means nothing is valued. No-break space after `<`.
+    pub fn share_label(&self) -> String {
+        match self.share_percent() {
+            0 if self.volumes > 0 && self.valued > 0 => "<\u{a0}1".to_string(),
+            share => share.to_string(),
+        }
+    }
 }
 
 /// The aggregate columns shared by every coverage query.
@@ -297,6 +307,15 @@ mod tests {
         assert_eq!(cov("a", 3, 2).share_percent(), 66);
         assert_eq!(cov("a", 200, 199).share_percent(), 99);
         assert_eq!(cov("a", 4, 4).share_percent(), 100);
+    }
+
+    #[test]
+    fn a_share_reads_zero_only_when_nothing_is_valued() {
+        assert_eq!(cov("a", 0, 0).share_label(), "0");
+        assert_eq!(cov("a", 1000, 0).share_label(), "0");
+        assert_eq!(cov("a", 1000, 9).share_label(), "<\u{a0}1");
+        assert_eq!(cov("a", 1000, 10).share_label(), "1");
+        assert_eq!(cov("a", 4, 4).share_label(), "100");
     }
 
     #[test]
