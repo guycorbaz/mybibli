@@ -6,7 +6,7 @@ use crate::common;
 use axum::Router;
 use axum::http::StatusCode;
 use common::mcp::router;
-use common::web::{Browser, seed_admin};
+use common::web::{Browser, seed_admin, seed_librarian};
 use mybibli::db::DbPool;
 use mybibli::metadata::provider::{MetadataError, MetadataProvider, MetadataResult};
 use mybibli::metadata::registry::ProviderRegistry;
@@ -222,6 +222,13 @@ async fn a_failed_lookup_names_the_issn(pool: DbPool) {
     // Any HTMX answer of the catalog page carries the result.
     let body = scan(&app, &who, "V0001").await;
     assert!(body.contains("ISSN 03785955") && !body.contains("ISBN"), "{body}");
+    // Shown once; the home page still counts the title without metadata.
+    let body = scan(&app, &who, "V0002").await;
+    assert!(!body.contains("ISSN 03785955"), "{body}");
+    seed_librarian(&pool, "mg-librarian").await;
+    let librarian = Browser::login(&app, "mg-librarian").await;
+    let (_, home) = librarian.get(&app, "/").await;
+    assert!(home.contains("metadata-error-count"));
 }
 
 /// A source that knows the magazine by its ISSN, with no publisher (the

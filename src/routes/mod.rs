@@ -209,8 +209,10 @@ pub fn build_router_with_mcp(state: AppState, mcp_config: crate::mcp::McpConfig)
             "/catalog/volume/{id}",
             axum::routing::delete(catalog_volumes::delete_volume),
         )
-        .layer(axum::Extension(pool))
-        .layer(axum::middleware::from_fn(pending_updates_middleware));
+        // The last layer added runs first: the pool must be there when
+        // `pending_updates_middleware` reads it.
+        .layer(axum::middleware::from_fn(pending_updates_middleware))
+        .layer(axum::Extension(pool));
 
     // CSP + hardening headers — wrapped outermost so EVERY response (incl.
     // /static/*, /covers/*, /health, redirects, 4xx/5xx) carries the

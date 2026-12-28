@@ -56,6 +56,14 @@ pub async fn pending_updates_middleware(request: Request, next: Next) -> Respons
 
     let response = next.run(request).await;
 
+    // htmx shows nothing of these answers: keep the messages for the next one.
+    if !response.status().is_success()
+        || response.status() == axum::http::StatusCode::NO_CONTENT
+        || response.headers().contains_key("hx-redirect")
+    {
+        return response;
+    }
+
     // If no session or pool, return response as-is
     let (Some(token), Some(pool)) = (session_token, pool) else {
         return response;
@@ -284,6 +292,41 @@ async fn append_oob_to_response(response: Response, oob_html: &str) -> Response 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #828 — the message names the code that was looked up.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_failed_lookup_names_its_code(pool: DbPool) {
+        for (isbn, upc, issn, expected) in [
+            (None, None, Some("03785955"), "ISSN 03785955"),
+            (None, Some("0093624738626"), None, "UPC 0093624738626"),
+            (Some("9782070360246"), None, None, "ISBN 9782070360246"),
+            (None, None, None, "ISBN ?"),
+        ] {
+            let id = sqlx::query(
+                "INSERT INTO titles (title, language, media_type, genre_id, isbn, upc, issn) \
+                 VALUES ('T', 'fr', 'book', 1, ?, ?, ?)",
+            )
+            .bind(isbn)
+            .bind(upc)
+            .bind(issn)
+            .execute(&pool)
+            .await
+            .unwrap()
+            .last_insert_id();
+            sqlx::query(
+                "INSERT INTO pending_metadata_updates (title_id, session_token, status, resolved_at) \
+                 VALUES (?, ?, 'failed', NOW())",
+            )
+            .bind(id)
+            .bind(expected)
+            .execute(&pool)
+            .await
+            .unwrap();
+            let updates = fetch_resolved_updates(&pool, expected).await.unwrap();
+            assert_eq!(updates.len(), 1, "{expected}");
+            assert!(render_oob_updates(&updates, "en").contains(expected), "{expected}");
+        }
+    }
 
     #[test]
     fn test_extract_session_token() {

@@ -65,3 +65,22 @@ test("a second issue of a magazine is asked about, never mistaken for the first"
     await expect(page.locator("h1")).toContainText(`Test Title ${code.slice(3, 10)}`);
   }).toPass({ timeout: 30000 });
 });
+
+test("the result of the lookup replaces the waiting line at a later scan", async ({ page }) => {
+  await page.context().clearCookies();
+  await loginAs(page, "librarian");
+  await page.goto("/catalog");
+  const code = magazineBarcode();
+  await scan(page, code);
+  const id = await titleIdFromSkeleton(page);
+
+  // The lookup runs in the background: scan again until it has ended. The
+  // same magazine only brings its question back, nothing is created.
+  await expect(async () => {
+    await scan(page, code);
+    await expect(page.locator(`#feedback-entry-${id}`)).toContainText(
+      /(Metadata found|Métadonnées trouvées).*Test Title/,
+      { timeout: 3000 },
+    );
+  }).toPass({ timeout: 30000 });
+});

@@ -789,7 +789,11 @@ pub async fn home(
     // badge is best-effort), but warn so the failure is observable.
     let metadata_error_count: u64 = if session.role == Role::Librarian {
         match sqlx::query_scalar::<_, i64>(
-            "SELECT COUNT(DISTINCT title_id) FROM pending_metadata_updates WHERE status = 'failed' AND deleted_at IS NULL"
+            // A failure already shown on the catalog page (its row is then
+            // soft-deleted) still leaves the title without metadata.
+            "SELECT COUNT(DISTINCT p.title_id) FROM pending_metadata_updates p \
+             JOIN titles t ON t.id = p.title_id AND t.deleted_at IS NULL \
+             WHERE p.status = 'failed'"
         )
         .fetch_one(pool)
         .await
