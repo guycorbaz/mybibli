@@ -38,8 +38,8 @@ to prevent accidental use.
 \textbf{mybibli is not built to face the open
 internet.}\index{security!network exposure} It is designed for one
 household on one local network, and several deliberate choices follow
-from that: there is no limit on login attempts, no second
-authentication factor, the session cookie carries no \texttt{Secure}
+from that: repeated login failures are slowed down but
+never blocked, there is no second authentication factor, the session cookie carries no \texttt{Secure}
 attribute unless you set one (section~\ref{sec:env-vars}), and the
 catalogue is readable without signing in --- that last one is a
 feature, not an oversight.

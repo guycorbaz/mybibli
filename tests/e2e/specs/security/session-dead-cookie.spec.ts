@@ -103,7 +103,7 @@ test.describe("Story 21-7 — a session cookie naming no row", () => {
       await page.click("#login-submit");
       await expect(
         page.getByText(/Invalid username or password|Nom d'utilisateur ou mot de passe invalide/),
-      ).toBeVisible();
+      ).toBeVisible({ timeout: 15000 });
       expect(await sessionCookie(page), variant).toBeTruthy();
 
       // #703 — the next form on that page passes CSRF: the language changes.

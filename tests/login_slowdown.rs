@@ -48,16 +48,17 @@ async fn failures_are_held_back_and_the_right_password_is_not(pool: DbPool) {
     let (_, _, took) = log_in(&router, "slow_anna", "wrong").await;
     assert!(took >= Duration::from_secs(2), "{took:?}");
 
-    // The next failure would wait 4 s: a right password, sent while a
-    // failure is being held back, does not.
+    log_in(&router, "slow_anna", "wrong").await;
+
+    // The next failure waits 8 s: a right password, sent once that failure is
+    // counted and held back, is answered before it.
     let held = tokio::spawn({
         let router = router.clone();
         async move { log_in(&router, "slow_anna", "wrong").await }
     });
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    let (status, _, took) = log_in(&router, "slow_anna", "librarian").await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let (status, _, _) = log_in(&router, "slow_anna", "librarian").await;
     assert_eq!(status, StatusCode::SEE_OTHER);
-    assert!(took < Duration::from_secs(3), "{took:?}");
     assert!(!held.is_finished(), "the failure is still held back");
     held.abort();
 

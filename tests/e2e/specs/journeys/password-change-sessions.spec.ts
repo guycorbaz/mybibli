@@ -54,6 +54,7 @@ test("a new password signs the user out elsewhere", async ({ page, browser }) =>
     await signIn("first-password");
     await expect(theirs.getByRole("alert")).toContainText(
       /Invalid username or password|Nom d'utilisateur ou mot de passe invalide/i,
+      { timeout: 15000 },
     );
     await signIn("second-password");
     await expect(theirs).not.toHaveURL(/\/login/);

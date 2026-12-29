@@ -56,7 +56,7 @@ test.describe("Login/Logout & Epic 1 Smoke Test (Story 1-9)", () => {
   test("invalid credentials show error message", async ({ page }) => {
     await page.goto("/login");
 
-    await page.locator("#username").fill("wrong_user");
+    await page.locator("#username").fill(slotName("wrong_user LS"));
     await page.locator("#password").fill("wrong_pass");
     await page.locator("#login-submit").click();
 
@@ -66,7 +66,7 @@ test.describe("Login/Logout & Epic 1 Smoke Test (Story 1-9)", () => {
     // (also `role="alert"`, sibling of <main> in base.html) doesn't
     // shadow this assertion.
     const errorMsg = page.locator('main [role="alert"]');
-    await expect(errorMsg).toBeVisible({ timeout: 5000 });
+    await expect(errorMsg).toBeVisible({ timeout: 15000 });
   });
 
   // #830: failures are answered more slowly, the right password never is.

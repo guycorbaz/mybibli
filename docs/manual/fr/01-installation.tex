@@ -46,8 +46,8 @@ utilisation accidentelle.
 \textbf{mybibli n'est pas conçu pour être exposé directement sur
 Internet.}\index{sécurité!exposition réseau} L'application est prévue
 pour une maisonnée sur un réseau local, et plusieurs choix assumés en
-découlent : les tentatives de connexion ne sont pas limitées, il n'y a
-pas de second facteur d'authentification, le cookie de session ne porte
+découlent : les échecs de connexion répétés sont ralentis mais
+jamais bloqués, il n'y a pas de second facteur d'authentification, le cookie de session ne porte
 l'attribut \texttt{Secure} que si vous le demandez
 (section~\ref{sec:env-vars}), et le catalogue se consulte sans
 s'identifier --- ce dernier point étant une fonctionnalité et non un

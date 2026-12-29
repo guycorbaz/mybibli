@@ -135,8 +135,8 @@ pub async fn login(
     // SYSTEM user (role = 'system', see migration 20260513000001) MUST
     // NOT be reachable through this query even if `active` is ever
     // flipped on its row by an operator who doesn't know what it is.
-    let user_row: Option<(u64, String, String, Option<String>)> = sqlx::query_as(
-        "SELECT id, password_hash, role, preferred_language FROM users \
+    let user_row: Option<(u64, String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT id, username, password_hash, role, preferred_language FROM users \
          WHERE username = ? AND active = TRUE AND deleted_at IS NULL \
            AND role IN ('admin', 'librarian')",
     )
@@ -144,15 +144,16 @@ pub async fn login(
     .fetch_optional(pool)
     .await?;
 
-    let Some((user_id, password_hash, role, preferred_language)) = user_row else {
+    // Verify password with Argon2 (for an unknown name too: same time).
+    let hash = user_row.as_ref().map(|u| u.2.clone());
+    let right = login_slowdown::check_password(client, form.password.clone(), hash).await?;
+    let Some((user_id, stored_name, password_hash, role, preferred_language)) = user_row else {
         tracing::info!(username = %username, "Login failed: user not found");
         return login_failed(client, username, jar, &form.next, &session, locale.0, &uri).await;
     };
-
-    // Verify password with Argon2
-    if !login_slowdown::check_password(form.password.clone(), password_hash.clone()).await? {
+    if !right {
         tracing::info!(username = %username, "Login failed: invalid password");
-        return login_failed(client, username, jar, &form.next, &session, locale.0, &uri).await;
+        return login_failed(client, &stored_name, jar, &form.next, &session, locale.0, &uri).await;
     }
 
     // Generate session + CSRF tokens. Story 8-2: CSRF token rotates on
@@ -166,7 +167,7 @@ pub async fn login(
         return render_login_error("login.error_invalid", jar, &form.next, &session, locale.0, &uri);
     }
 
-    login_slowdown::succeeded(client, username);
+    login_slowdown::succeeded(client, &stored_name);
 
     // Soft-delete the anonymous-session row the resolver middleware
     // created for this browser on its first hit (if any). The cookie

@@ -10,15 +10,16 @@
 //! all of them. A success forgets its address and its account. The counts live
 //! in memory: a restart forgets them.
 //!
-//! Attempts sent side by side are each held, but not one after the other;
-//! what bounds them is [`check_password`]: two checks at a time.
+//! The wait slows people and simple tools. A client that hangs up instead of
+//! waiting, or sends attempts side by side, is bounded by [`check_password`]:
+//! two checks at a time, one for all the addresses past the free failures.
 
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::error::AppError;
 
@@ -31,6 +32,8 @@ pub const FORGET_AFTER: Duration = Duration::from_secs(15 * 60);
 /// Counts kept at most; the oldest ones leave first.
 const MAX_COUNTS: usize = 2048;
 /// Passwords checked at the same time (each takes about 20 MiB and a core).
+/// Addresses with too many failures take at most one of these places, so that
+/// a flood from one of them leaves the other place to everyone else.
 const CHECKS_AT_ONCE: usize = 2;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -51,7 +54,8 @@ fn network_of(ip: IpAddr) -> IpAddr {
 }
 
 fn counted(client: Option<IpAddr>, account: &str) -> impl Iterator<Item = Counted> {
-    // The column compares names without case; a name is at most 255 characters.
+    // A known account comes as stored, whatever the spelling typed; a name is
+    // at most 255 characters.
     let account: String = account.trim().to_lowercase().chars().take(255).collect();
     client
         .map(|ip| Counted::Address(network_of(ip)))
@@ -90,6 +94,13 @@ impl Failures {
         wait_after(highest)
     }
 
+    /// Whether `client` has used its free failures.
+    fn suspect(&self, client: Option<IpAddr>, now: Instant) -> bool {
+        client.and_then(|ip| self.0.get(&Counted::Address(network_of(ip)))).is_some_and(|(count, at)| {
+            *count >= FREE_FAILURES && now.saturating_duration_since(*at) < FORGET_AFTER
+        })
+    }
+
     fn succeeded(&mut self, client: Option<IpAddr>, account: &str) {
         for key in counted(client, account) {
             self.0.remove(&key);
@@ -99,6 +110,12 @@ impl Failures {
 
 static FAILURES: LazyLock<Mutex<Failures>> = LazyLock::new(Default::default);
 static CHECKS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| Arc::new(Semaphore::new(CHECKS_AT_ONCE)));
+static SUSPECTS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| Arc::new(Semaphore::new(1)));
+/// Checked when no account has the name typed, so that the answer takes as
+/// long as for a known one.
+static NO_ACCOUNT_HASH: LazyLock<String> = LazyLock::new(|| {
+    crate::services::password::hash_password(&crate::utils::generate_session_token()).unwrap_or_default()
+});
 
 fn failures() -> MutexGuard<'static, Failures> {
     FAILURES.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -114,16 +131,36 @@ pub fn succeeded(client: Option<IpAddr>, account: &str) {
     failures().succeeded(client, account);
 }
 
-/// Check a password away from the async workers, two at a time.
-pub async fn check_password(password: String, hash: String) -> Result<bool, AppError> {
-    let permit = CHECKS
-        .clone()
-        .acquire_owned()
-        .await
-        .map_err(|e| AppError::Internal(format!("password checks closed: {e}")))?;
+type Place = (Option<OwnedSemaphorePermit>, OwnedSemaphorePermit);
+
+async fn place(client: Option<IpAddr>) -> Result<Place, AppError> {
+    let closed = |e| AppError::Internal(format!("password checks closed: {e}"));
+    let suspect = || failures().suspect(client, Instant::now());
+    loop {
+        let turn = match suspect() {
+            true => Some(SUSPECTS.clone().acquire_owned().await.map_err(closed)?),
+            false => None,
+        };
+        let permit = CHECKS.clone().acquire_owned().await.map_err(closed)?;
+        // Attempts queued before their address failed too often change queue.
+        if turn.is_some() || !suspect() {
+            return Ok((turn, permit));
+        }
+    }
+}
+
+/// Check a password away from the async workers; `hash` is `None` when no
+/// account has the name typed.
+pub async fn check_password(
+    client: Option<IpAddr>,
+    password: String,
+    hash: Option<String>,
+) -> Result<bool, AppError> {
+    let place = place(client).await?;
     tokio::task::spawn_blocking(move || {
-        let _permit = permit;
-        crate::services::password::verify_password(&password, &hash)
+        let _place = place;
+        let known = hash.is_some();
+        crate::services::password::verify_password(&password, hash.as_ref().unwrap_or(&NO_ACCOUNT_HASH)) && known
     })
     .await
     .map_err(|e| AppError::Internal(format!("password check ended abnormally: {e}")))
@@ -205,7 +242,38 @@ mod tests {
     #[tokio::test]
     async fn passwords_are_checked() {
         let hash = crate::services::password::hash_password("right").unwrap();
-        assert!(check_password("right".into(), hash.clone()).await.unwrap());
-        assert!(!check_password("wrong".into(), hash).await.unwrap());
+        assert!(check_password(None, "right".into(), Some(hash.clone())).await.unwrap());
+        assert!(!check_password(None, "wrong".into(), Some(hash)).await.unwrap());
+        assert!(!check_password(None, "right".into(), None).await.unwrap());
+        assert!(!NO_ACCOUNT_HASH.is_empty());
+    }
+
+    #[test]
+    fn an_address_is_suspect_from_the_third_failure_until_forgotten() {
+        let now = Instant::now();
+        let mut f = Failures::default();
+        for i in 0..3 {
+            assert!(!f.suspect(ip("10.0.0.1"), now), "after {i} failures");
+            f.failed(ip("10.0.0.1"), "anna", now);
+        }
+        assert!(f.suspect(ip("10.0.0.1"), now));
+        assert!(!f.suspect(ip("10.0.0.2"), now), "another address trying the same account");
+        assert!(!f.suspect(None, now));
+        assert!(!f.suspect(ip("10.0.0.1"), now + FORGET_AFTER));
+    }
+
+    #[tokio::test]
+    async fn a_flooding_address_leaves_a_place_to_the_others() {
+        let flood = ip("192.0.2.77");
+        for _ in 0..3 {
+            failed(flood, "flooded");
+        }
+        let first = place(flood).await.unwrap();
+        let second = tokio::time::timeout(Duration::from_millis(100), place(flood)).await;
+        assert!(second.is_err(), "one place for all such addresses");
+        let other = tokio::time::timeout(Duration::from_secs(20), place(ip("192.0.2.78"))).await;
+        assert!(other.is_ok(), "the other place is free for the rest");
+        drop(first);
+        succeeded(flood, "flooded");
     }
 }
