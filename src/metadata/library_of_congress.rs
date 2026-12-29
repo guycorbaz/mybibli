@@ -582,7 +582,7 @@ impl LibraryOfCongressProvider {
             .or_else(|| {
                 field_264
                     .iter()
-                    .find(|df| !matches!(indicator2(df), Some('2' | '3' | '4')))
+                    .find(|df| !matches!(indicator2(df), Some('2'..='4')))
             })
             .copied();
         let publisher = publication

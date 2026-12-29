@@ -9,7 +9,7 @@
 # Bump them deliberately, together; see CLAUDE.md "Where versions live".
 
 # Stage 1: Build Rust binary
-FROM rust:1.99.1-alpine3.24 AS builder
+FROM rust:1.101.0-alpine3.24 AS builder
 RUN apk add musl-dev pkgconf openssl-dev openssl-libs-static
 WORKDIR /app
 COPY Cargo.toml Cargo.lock* ./
@@ -44,7 +44,7 @@ RUN --mount=type=cache,id=mybibli-cargo-registry,target=/usr/local/cargo/registr
     && cp target/x86_64-unknown-linux-musl/release/mybibli /app/mybibli
 
 # Stage 2: Generate CSS
-FROM node:24.22.3-alpine3.24 AS css
+FROM node:24.24.0-alpine3.24 AS css
 WORKDIR /app
 # #506 — Tailwind at the exact version of the tracked root package.json
 # + package-lock.json, never "whatever npm resolves today".
