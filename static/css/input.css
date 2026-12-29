@@ -205,3 +205,17 @@
         scroll-behavior: auto !important;
     }
 }
+
+/* #509 — a viewport too low for a bar that stays (approved 2026-12-29). */
+@custom-variant short (@media (max-height: 399.98px));
+
+/*
+ * #826 — Safari on iOS zooms the page when a field whose text is under 16 px
+ * takes the focus. On a touch screen every field is at least that size, over
+ * the `text-xs` / `text-sm` utilities (this rule is in no layer).
+ */
+@media (pointer: coarse) {
+    :is(input, select, textarea):not(.text-lg, .text-xl) {
+        font-size: 1rem;
+    }
+}

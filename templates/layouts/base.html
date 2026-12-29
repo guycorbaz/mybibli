@@ -64,7 +64,7 @@
        scroll-m*/scroll-p* utility on an element inside <main> (keep none);
        scroll-margin applies to every scroll container, so inner vertical
        scrollers reset it with `**:scroll-mt-0!`. #}
-    <main id="main-content" class="scroll-mt-12 md:scroll-mt-14 lg:scroll-mt-0 **:scroll-mt-12 md:**:scroll-mt-14 lg:**:scroll-mt-0">
+    <main id="main-content" class="scroll-mt-12 md:scroll-mt-14 lg:scroll-mt-0 **:scroll-mt-12 md:**:scroll-mt-14 lg:**:scroll-mt-0 short:scroll-mt-0 short:**:scroll-mt-0">
         {# Story 18-5 (#526) — the default feedback region. Every AppError
            and the CSRF rejection retarget to #feedback-list; a page without
            one made every failed HTMX action silent. A page that places its
@@ -80,7 +80,7 @@
         {% block content %}{% endblock %}
     </main>
     <footer class="text-center text-xs text-stone-600 dark:text-stone-400 py-3">
-        <a href="#" data-shortcuts-help-link class="hover:text-stone-900 dark:hover:text-stone-100 underline-offset-2 hover:underline">{{ base.shortcuts_cheat_sheet.footer_link }}</a>
+        <a href="#" data-shortcuts-help-link class="pointer-coarse:hidden hover:text-stone-900 dark:hover:text-stone-100 underline-offset-2 hover:underline">{{ base.shortcuts_cheat_sheet.footer_link }}</a>
     </footer>
     </div>
     </div>

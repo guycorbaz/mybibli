@@ -1312,6 +1312,9 @@ fn scroll_offset_utilities_stay_on_main_and_inner_scrollers() {
         "**:scroll-mt-12",
         "md:**:scroll-mt-14",
         "lg:**:scroll-mt-0",
+        // #509 — no bar stays above the content on a low viewport.
+        "short:scroll-mt-0",
+        "short:**:scroll-mt-0",
     ];
     let mut violations: Vec<String> = Vec::new();
     visit(&root.join("templates"), &mut |path| {

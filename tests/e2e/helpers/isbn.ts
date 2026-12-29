@@ -88,6 +88,7 @@ export const ISBN_SPECS = {
   PC: ["mcp-cover-proposal"],
   PE: ["series-proposal-edit"],
   PG: ["purge-removes-cover"],
+  PW: ["phone-comfort"],
   PH: ["mcp-proposal-history"],
   PR: ["proposals-review"],
   PV: ["catalog-phantom-volume-confirm"],

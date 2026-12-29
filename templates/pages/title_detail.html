@@ -36,7 +36,7 @@
                     hx-get="/title/{{ title.id }}/cover/upload-modal"
                     hx-target="#modal-slot"
                     hx-swap="innerHTML"
-                    class="text-xs text-indigo-600 dark:text-indigo-400 hover:underline">
+                    class="inline-flex items-center min-h-[44px] md:pointer-fine:min-h-0 text-xs text-indigo-600 dark:text-indigo-400 hover:underline">
                 {{ label_upload_cover }}
             </button>
             {% endif %}
@@ -203,7 +203,7 @@
                             <input type="hidden" name="_csrf_token" value="{{ base.csrf_token|e }}">
                             <input type="hidden" name="junction_id" value="{{ tc.id }}">
                             <input type="hidden" name="title_id" value="{{ title.id }}">
-                            <button class="text-xs text-red-600 dark:text-red-400 hover:underline"
+                            <button class="inline-flex items-center min-h-[44px] md:pointer-fine:min-h-0 px-2 md:px-0 text-xs text-red-600 dark:text-red-400 hover:underline"
                                     aria-label="{{ label_contributor_remove_aria }} — {{ tc.contributor_name }}">
                                 {{ label_contributor_remove }}
                             </button>
@@ -245,7 +245,7 @@
                         {% if !sa.is_omnibus %}
                         {# Story 13-10 (AC5) — edit the position in place. #}
                         <details class="inline-block" data-position-edit="{{ sa.id }}">
-                            <summary class="cursor-pointer text-xs text-indigo-600 dark:text-indigo-400 hover:underline">{{ tome.label_change }}</summary>
+                            <summary class="cursor-pointer py-3.5 md:pointer-fine:py-0 text-xs text-indigo-600 dark:text-indigo-400 hover:underline">{{ tome.label_change }}</summary>
                             <form method="POST" action="/title/{{ title.id }}/series/{{ sa.id }}/position"
                                   hx-post="/title/{{ title.id }}/series/{{ sa.id }}/position"
                                   class="mt-1 inline-flex items-end gap-2">
@@ -254,7 +254,7 @@
                                 <label for="position-edit-{{ sa.id }}" class="sr-only">{{ tome.label_new_position }} — {{ sa.series_name }}</label>
                                 <input type="number" id="position-edit-{{ sa.id }}" name="position_number" min="1" required
                                        value="{{ sa.position_start }}"
-                                       class="w-20 rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-700 dark:text-stone-100 text-sm">
+                                       class="w-20 rounded-md border px-2 py-1 border-stone-300 dark:border-stone-600 dark:bg-stone-700 dark:text-stone-100 text-sm">
                                 <button type="submit"
                                         class="px-2 py-1 text-xs font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700">{{ tome.label_save }}</button>
                             </form>
@@ -265,13 +265,13 @@
                             <input type="hidden" name="_csrf_token" value="{{ base.csrf_token|e }}">
                             <input type="hidden" name="series_id" value="{{ sa.series_id }}">
                             <button type="submit"
-                                    class="text-red-400 hover:text-red-600 text-xs" aria-label="{{ label_unassign }} {{ sa.series_name }}">&times;</button>
+                                    class="inline-flex items-center justify-center min-w-[44px] min-h-[44px] md:pointer-fine:min-w-0 md:pointer-fine:min-h-0 text-red-400 hover:text-red-600 text-xs" aria-label="{{ label_unassign }} {{ sa.series_name }}">&times;</button>
                         </form>
                         {% else %}
                         <form method="POST" action="/title/{{ title.id }}/series/{{ sa.id }}/remove" class="inline">
                             <input type="hidden" name="_csrf_token" value="{{ base.csrf_token|e }}">
                             <button type="submit"
-                                    class="text-red-400 hover:text-red-600 text-xs" aria-label="{{ label_unassign }} {{ sa.series_name }}">&times;</button>
+                                    class="inline-flex items-center justify-center min-w-[44px] min-h-[44px] md:pointer-fine:min-w-0 md:pointer-fine:min-h-0 text-red-400 hover:text-red-600 text-xs" aria-label="{{ label_unassign }} {{ sa.series_name }}">&times;</button>
                         </form>
                         {% endif %}
                         {% endif %}
@@ -303,7 +303,7 @@
                                data-autocomplete-create-url="/title/{{ title.id }}/series/create"
                                data-autocomplete-created-event="series-created"
                                data-autocomplete-created-focus="assign-position"
-                               class="mt-1 w-64 rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-700 dark:text-stone-100 text-sm">
+                               class="mt-1 w-64 rounded-md border px-2 py-1 border-stone-300 dark:border-stone-600 dark:bg-stone-700 dark:text-stone-100 text-sm">
                         <div id="assign-series-listbox" role="listbox" aria-label="{{ label_series }}"
                              class="hidden absolute z-10 w-64 mt-1 bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-600 rounded-md shadow-lg max-h-60 overflow-y-auto **:scroll-mt-0!"></div>
                         <p id="assign-series-status" role="status" class="mt-1 text-xs text-stone-500 dark:text-stone-400"></p>
@@ -313,12 +313,12 @@
                         <label for="assign-position" class="block text-xs text-stone-600 dark:text-stone-400">{{ label_position }}</label>
                         <input type="number" id="assign-position" name="position_number" min="1" required
                                {% if let Some(n) = tome.prefill %}value="{{ n }}"{% endif %}
-                               class="mt-1 w-20 rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-700 dark:text-stone-100 text-sm">
+                               class="mt-1 w-20 rounded-md border px-2 py-1 border-stone-300 dark:border-stone-600 dark:bg-stone-700 dark:text-stone-100 text-sm">
                     </div>
                     <div class="relative flex items-center gap-2">
                         <input type="checkbox" id="assign-omnibus" name="omnibus"
-                               class="rounded border-stone-300 dark:border-stone-600">
-                        <label for="assign-omnibus" class="text-xs text-stone-600 dark:text-stone-400">{{ label_omnibus }}</label>
+                               class="w-6 h-6 md:pointer-fine:w-4 md:pointer-fine:h-4 rounded border-stone-300 dark:border-stone-600">
+                        <label for="assign-omnibus" class="inline-flex items-center min-h-[44px] md:pointer-fine:min-h-0 text-xs text-stone-600 dark:text-stone-400">{{ label_omnibus }}</label>
                         {# CR #259 — discoverability tooltip: the Omnibus checkbox
                            was opaque to a user in production (v1.3.0) — they had
                            to ask out loud what it does. Hoist the help-icon out
@@ -329,7 +329,7 @@
                     <div id="end-position-group" class="hidden">
                         <label for="assign-end-position" class="block text-xs text-stone-600 dark:text-stone-400">{{ label_end_position }}</label>
                         <input type="number" id="assign-end-position" name="end_position" min="1"
-                               class="mt-1 w-20 rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-700 dark:text-stone-100 text-sm">
+                               class="mt-1 w-20 rounded-md border px-2 py-1 border-stone-300 dark:border-stone-600 dark:bg-stone-700 dark:text-stone-100 text-sm">
                     </div>
                     <button type="submit" id="assign-series-submit"
                             class="px-3 py-1.5 text-sm font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700">{{ label_assign }}</button>

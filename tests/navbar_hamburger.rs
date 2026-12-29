@@ -150,7 +150,7 @@ async fn mobile_menu_button_renders_with_correct_attributes(pool: MySqlPool) {
     // The guard did its job: it forced the change to be stated rather than
     // slipped in. Keep it locked to whatever the current decision is.
     assert!(
-        html.contains(r#"<header class="sticky top-0 z-40 print:static lg:hidden"#),
+        html.contains(r#"<header class="sticky top-0 z-40 short:static print:static lg:hidden"#),
         "the bar (and its trigger) must keep the lg:hidden visibility gate; got: {html}"
     );
     // Stable drawer id (the trigger's aria-controls target); the story 9-17

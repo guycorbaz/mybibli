@@ -60,7 +60,7 @@ pub(crate) fn context_banner_html(
         r##"<div class="flex items-center gap-2 px-3 py-2 bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-800 rounded-md text-sm">
   <img src="/static/icons/{}.svg" alt="" class="w-5 h-5" aria-hidden="true">
   <span class="text-stone-700 dark:text-stone-300">
-    <a href="#" class="font-medium text-indigo-600 dark:text-indigo-400 hover:underline">{}</a>
+    <a href="#" class="inline-flex items-center min-h-[44px] md:pointer-fine:min-h-0 font-medium text-indigo-600 dark:text-indigo-400 hover:underline">{}</a>
   </span>
 </div>"##,
         html_escape(media_type),

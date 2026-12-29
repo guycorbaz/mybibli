@@ -26,7 +26,7 @@
                hx-swap="innerHTML"
                hx-include="this"
                name="code"
-               class="w-full rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-700 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm min-h-[44px] md:min-h-[36px]"
+               class="w-full rounded-md border px-2 py-1 border-stone-300 dark:border-stone-600 dark:bg-stone-700 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm min-h-[44px] md:min-h-[36px]"
                autocomplete="off">
     </div>
     <div id="scan-result" class="mb-4" aria-live="polite">
@@ -52,7 +52,7 @@
                     <label for="loan-volume-label" class="block text-sm font-medium text-stone-700 dark:text-stone-300">{{ volume_label_label }} *</label>
                     <input type="text" id="loan-volume-label" name="volume_label" required
                            pattern="V[0-9]{4}" placeholder="V0001"
-                           class="mt-1 block w-full rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-700 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+                           class="mt-1 block w-full rounded-md border px-2 py-1 border-stone-300 dark:border-stone-600 dark:bg-stone-700 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
                 </div>
                 <div>
                     <label for="loan-borrower-search" class="block text-sm font-medium text-stone-700 dark:text-stone-300">{{ borrower_label }} *</label>
@@ -60,7 +60,7 @@
                         <input type="text" id="loan-borrower-search"
                                placeholder="{{ borrower_search_label }}"
                                autocomplete="off"
-                               class="mt-1 block w-full rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-700 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+                               class="mt-1 block w-full rounded-md border px-2 py-1 border-stone-300 dark:border-stone-600 dark:bg-stone-700 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
                         <input type="hidden" id="loan-borrower-id" name="borrower_id" required>
                         <div id="borrower-dropdown" class="hidden absolute z-10 mt-1 w-full bg-white dark:bg-stone-700 border border-stone-200 dark:border-stone-600 rounded-md shadow-lg max-h-48 overflow-auto **:scroll-mt-0!"></div>
                     </div>
