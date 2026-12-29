@@ -13,7 +13,7 @@ use sqlx::Row;
 use crate::db::DbPool;
 use crate::error::AppError;
 use crate::models::{DEFAULT_PAGE_SIZE, PaginatedList};
-use crate::models::volume_value::{Amount, VolumeValueState};
+use crate::models::volume_value::{STATE_COLUMNS, VolumeValueState, state_of};
 
 /// An estimate older than this many days is "old" (D2).
 pub const OLD_ESTIMATE_DAYS: i64 = 365;
@@ -219,14 +219,9 @@ impl ValueCoverageModel {
         let total = count.fetch_one(pool).await?;
 
         let list_sql = format!(
-            "SELECT v.id, v.title_id, CAST(v.label AS CHAR) AS label, v.version, \
+            "SELECT {STATE_COLUMNS}, \
                     CAST(t.title AS CHAR) AS title, CAST(vs.name AS CHAR) AS condition_name, \
-                    CAST(v.edition_comment AS CHAR) AS edition_comment, \
-                    CAST(ROUND(v.purchase_price * 100) AS SIGNED) AS purchase_cents, \
-                    CAST(v.purchase_currency AS CHAR) AS purchase_currency, \
-                    CAST(ROUND(v.current_value * 100) AS SIGNED) AS value_cents, \
-                    CAST(v.current_value_currency AS CHAR) AS value_currency, \
-                    CAST(v.current_value_updated_at AS DATETIME) AS value_updated_at \
+                    CAST(v.edition_comment AS CHAR) AS edition_comment \
              {from} \
              LEFT JOIN volume_states vs ON vs.id = v.condition_state_id AND vs.deleted_at IS NULL \
              WHERE {where_sql} \
@@ -249,28 +244,11 @@ impl ValueCoverageModel {
             .bind(offset)
             .fetch_all(pool)
             .await?;
-        let amount = |cents: Option<i64>, currency: Option<String>| {
-            cents.map(|cents| Amount { cents, currency })
-        };
         let items = rows
             .iter()
             .map(|r| {
                 Ok(VolumeToValue {
-                    state: VolumeValueState {
-                        id: r.try_get("id")?,
-                        title_id: r.try_get("title_id")?,
-                        label: r.try_get("label")?,
-                        version: r.try_get("version")?,
-                        purchase_price: amount(
-                            r.try_get("purchase_cents")?,
-                            r.try_get("purchase_currency")?,
-                        ),
-                        current_value: amount(
-                            r.try_get("value_cents")?,
-                            r.try_get("value_currency")?,
-                        ),
-                        current_value_updated_at: r.try_get("value_updated_at")?,
-                    },
+                    state: state_of(r)?,
                     title: r.try_get("title")?,
                     condition_name: r.try_get("condition_name")?,
                     edition_comment: r.try_get("edition_comment")?,

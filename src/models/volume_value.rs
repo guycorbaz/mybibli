@@ -25,6 +25,9 @@ pub struct VolumeValueState {
     pub label: String,
     pub version: i32,
     pub purchase_price: Option<Amount>,
+    /// The purchase currency as stored: it may be there without an amount
+    /// (#630 item 6).
+    pub purchase_currency: Option<String>,
     pub current_value: Option<Amount>,
     pub current_value_updated_at: Option<chrono::NaiveDateTime>,
 }
@@ -39,6 +42,29 @@ fn amount(cents: Option<i64>, currency: Option<String>) -> Option<Amount> {
     cents.map(|cents| Amount { cents, currency })
 }
 
+/// The columns [`state_of`] reads, on the alias `v` of `volumes`.
+pub(crate) const STATE_COLUMNS: &str = "v.id, v.title_id, CAST(v.label AS CHAR) AS label, v.version, \
+     CAST(ROUND(v.purchase_price * 100) AS SIGNED) AS purchase_cents, \
+     CAST(v.purchase_currency AS CHAR) AS purchase_currency, \
+     CAST(ROUND(v.current_value * 100) AS SIGNED) AS value_cents, \
+     CAST(v.current_value_currency AS CHAR) AS value_currency, \
+     CAST(v.current_value_updated_at AS DATETIME) AS value_updated_at";
+
+/// A volume's amounts from a row selecting [`STATE_COLUMNS`].
+pub(crate) fn state_of(r: &sqlx::mysql::MySqlRow) -> Result<VolumeValueState, sqlx::Error> {
+    let purchase_currency: Option<String> = r.try_get("purchase_currency")?;
+    Ok(VolumeValueState {
+        id: r.try_get("id")?,
+        title_id: r.try_get("title_id")?,
+        label: r.try_get("label")?,
+        version: r.try_get("version")?,
+        purchase_price: amount(r.try_get("purchase_cents")?, purchase_currency.clone()),
+        purchase_currency,
+        current_value: amount(r.try_get("value_cents")?, r.try_get("value_currency")?),
+        current_value_updated_at: r.try_get("value_updated_at")?,
+    })
+}
+
 pub struct VolumeValueModel;
 
 impl VolumeValueModel {
@@ -46,19 +72,15 @@ impl VolumeValueModel {
     /// deleted. `for_update` locks the volume row **alone**, by primary
     /// key (acceptance; lock order proposal → items → volume — review
     /// round 1: a locking read joined to `titles` also locked the title
-    /// row); the title's liveness is then a plain read.
+    /// row); the title's liveness is then a plain read, repeated as a
+    /// share-locking one (by primary key) only when it finds no live title.
     pub async fn find_in(
         conn: &mut MySqlConnection,
         id: u64,
         for_update: bool,
     ) -> Result<Option<VolumeValueState>, AppError> {
         let sql = format!(
-            "SELECT v.id, v.title_id, CAST(v.label AS CHAR) AS label, v.version, \
-                    CAST(ROUND(v.purchase_price * 100) AS SIGNED) AS purchase_cents, \
-                    CAST(v.purchase_currency AS CHAR) AS purchase_currency, \
-                    CAST(ROUND(v.current_value * 100) AS SIGNED) AS value_cents, \
-                    CAST(v.current_value_currency AS CHAR) AS value_currency, \
-                    CAST(v.current_value_updated_at AS DATETIME) AS value_updated_at \
+            "SELECT {STATE_COLUMNS} \
              FROM volumes v WHERE v.id = ? AND v.deleted_at IS NULL{}",
             if for_update { " FOR UPDATE" } else { "" }
         );
@@ -71,44 +93,39 @@ impl VolumeValueModel {
                 .bind(title_id)
                 .fetch_optional(&mut *conn)
                 .await?;
-        if title_live.is_none() {
+        // #630 item 8 — under the volume's lock, the plain read may still see
+        // the snapshot from before a move to a title created since: only a
+        // locking read of that one title tells it from a deleted one.
+        if title_live.is_none()
+            && !(for_update && crate::models::volume_move::title_is_live_in(conn, title_id).await?)
+        {
             return Ok(None);
         }
-        Ok(Some(VolumeValueState {
-            id: r.try_get("id")?,
-            title_id: r.try_get("title_id")?,
-            label: r.try_get("label")?,
-            version: r.try_get("version")?,
-            purchase_price: amount(r.try_get("purchase_cents")?, r.try_get("purchase_currency")?),
-            current_value: amount(r.try_get("value_cents")?, r.try_get("value_currency")?),
-            current_value_updated_at: r.try_get("value_updated_at")?,
-        }))
+        Ok(Some(state_of(&r)?))
     }
 
-    /// What the review screen shows of a live volume: its condition name
-    /// and edition note, beside [`Self::find_in`]'s amounts (plain read).
+    /// What the review screen shows of a live volume of a live title: its
+    /// amounts, its condition name and its edition note (one plain read).
     pub async fn review_facts_in(
         conn: &mut MySqlConnection,
         id: u64,
     ) -> Result<Option<(VolumeValueState, Option<String>, Option<String>)>, AppError> {
-        let Some(state) = Self::find_in(conn, id, false).await? else {
-            return Ok(None);
-        };
-        let row = sqlx::query(
-            "SELECT CAST(vs.name AS CHAR) AS condition_name, \
+        let sql = format!(
+            "SELECT {STATE_COLUMNS}, CAST(vs.name AS CHAR) AS condition_name, \
                     CAST(v.edition_comment AS CHAR) AS edition_comment \
              FROM volumes v \
+             JOIN titles t ON t.id = v.title_id AND t.deleted_at IS NULL \
              LEFT JOIN volume_states vs ON vs.id = v.condition_state_id AND vs.deleted_at IS NULL \
-             WHERE v.id = ? AND v.deleted_at IS NULL",
-        )
-        .bind(id)
-        .fetch_optional(&mut *conn)
-        .await?;
-        let (condition, comment) = match row {
-            Some(r) => (r.try_get("condition_name")?, r.try_get("edition_comment")?),
-            None => (None, None),
+             WHERE v.id = ? AND v.deleted_at IS NULL"
+        );
+        let Some(r) = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(id).fetch_optional(&mut *conn).await? else {
+            return Ok(None);
         };
-        Ok(Some((state, condition, comment)))
+        Ok(Some((
+            state_of(&r)?,
+            r.try_get("condition_name")?,
+            r.try_get("edition_comment")?,
+        )))
     }
 
     /// Story 15-5 (D8) — the amounts and edition note of a title's live
@@ -117,33 +134,14 @@ impl VolumeValueModel {
         pool: &crate::db::DbPool,
         title_id: u64,
     ) -> Result<std::collections::HashMap<u64, (VolumeValueState, Option<String>)>, AppError> {
-        let rows = sqlx::query(
-            "SELECT v.id, v.title_id, CAST(v.label AS CHAR) AS label, v.version, \
-                    CAST(ROUND(v.purchase_price * 100) AS SIGNED) AS purchase_cents, \
-                    CAST(v.purchase_currency AS CHAR) AS purchase_currency, \
-                    CAST(ROUND(v.current_value * 100) AS SIGNED) AS value_cents, \
-                    CAST(v.current_value_currency AS CHAR) AS value_currency, \
-                    CAST(v.current_value_updated_at AS DATETIME) AS value_updated_at, \
-                    CAST(v.edition_comment AS CHAR) AS edition_comment \
-             FROM volumes v WHERE v.title_id = ? AND v.deleted_at IS NULL",
-        )
-        .bind(title_id)
-        .fetch_all(pool)
-        .await?;
+        let sql = format!(
+            "SELECT {STATE_COLUMNS}, CAST(v.edition_comment AS CHAR) AS edition_comment \
+             FROM volumes v WHERE v.title_id = ? AND v.deleted_at IS NULL"
+        );
+        let rows = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(title_id).fetch_all(pool).await?;
         rows.iter()
             .map(|r| {
-                let state = VolumeValueState {
-                    id: r.try_get("id")?,
-                    title_id: r.try_get("title_id")?,
-                    label: r.try_get("label")?,
-                    version: r.try_get("version")?,
-                    purchase_price: amount(
-                        r.try_get("purchase_cents")?,
-                        r.try_get("purchase_currency")?,
-                    ),
-                    current_value: amount(r.try_get("value_cents")?, r.try_get("value_currency")?),
-                    current_value_updated_at: r.try_get("value_updated_at")?,
-                };
+                let state = state_of(r)?;
                 Ok((state.id, (state, r.try_get("edition_comment")?)))
             })
             .collect()

@@ -439,22 +439,36 @@ pub fn feedback_html_entry(
     )
 }
 
+/// A number already written with a decimal point, in the convention of
+/// `locale` (#630 item 2): a comma in French, German and Italian (also for
+/// Switzerland, decided 2026-12-29), the point otherwise. The one place that
+/// knows the separator.
+pub fn localize_decimal(number: &str, locale: &str) -> String {
+    match locale {
+        "fr" | "de" | "it" => number.replace('.', ","),
+        _ => number.to_string(),
+    }
+}
+
+/// An amount with two decimals, in the convention of `locale`.
+pub fn format_amount(value: f64, locale: &str) -> String {
+    localize_decimal(&format!("{value:.2}"), locale)
+}
+
 /// Locale-aware percentage formatter (story 9-3).
 ///
-/// EN: `"33.3%"` — period decimal, no space before `%`.
-/// FR: `"33,3 %"` with a non-breaking space (`U+00A0`) before the `%` —
-/// French typography requires NBSP between a number and any unit, not a
-/// regular space (which would allow a line break between the number and
-/// the unit). The `_uses_nbsp` test guards against that silent regression.
+/// EN: `"33.3%"`; IT: `"33,3%"`; FR and DE: `"33,3 %"` with a non-breaking
+/// space (`U+00A0`) before the `%`, so no line break falls between the number
+/// and the sign. The `_uses_nbsp` test guards against a regular space.
 ///
 /// One decimal is always emitted (`100.0%`, never `100%`) for visual row
 /// alignment; the dashboard rows scan more cleanly when the decimals line
-/// up. Other locales fall back to the EN format until v2 broadens i18n.
+/// up. Unknown locales read like EN.
 pub fn format_percent(value: f64, locale: &str) -> String {
-    let s = format!("{:.1}", value);
+    let number = localize_decimal(&format!("{value:.1}"), locale);
     match locale {
-        "fr" => format!("{}\u{00A0}%", s.replace('.', ",")),
-        _ => format!("{}%", s),
+        "fr" | "de" => format!("{number}\u{00A0}%"),
+        _ => format!("{number}%"),
     }
 }
 
@@ -1297,8 +1311,23 @@ mod tests {
 
     #[test]
     fn format_percent_unknown_locale_falls_back_to_en() {
-        assert_eq!(format_percent(42.5, "de"), "42.5%");
+        assert_eq!(format_percent(42.5, "xx"), "42.5%");
         assert_eq!(format_percent(42.5, ""), "42.5%");
+    }
+
+    /// #630 item 2 — a decimal comma in German and Italian, as in French.
+    #[test]
+    fn decimals_follow_the_reader_language() {
+        assert_eq!(format_percent(42.5, "de"), "42,5\u{00A0}%");
+        assert_eq!(format_percent(42.5, "it"), "42,5%");
+        for loc in ["fr", "de", "it"] {
+            assert_eq!(format_amount(123.4, loc), "123,40");
+            assert_eq!(format_amount(1_234_567.89, loc), "1234567,89");
+        }
+        for loc in ["en", "xx"] {
+            assert_eq!(format_amount(123.4, loc), "123.40");
+            assert_eq!(format_amount(0.0, loc), "0.00");
+        }
     }
 
     // ─── #35 slice — base_context helper coverage ──────────────────

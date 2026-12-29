@@ -72,7 +72,7 @@ pub const MAX_AMOUNT_CENTS: i64 = 9_999_999_999;
 /// Longest note the agent may attach, in characters.
 pub const MAX_NOTE_CHARS: usize = 500;
 /// The `settings` key of the instance currency (CR #243).
-const KEY_DEFAULT_CURRENCY: &str = "default_currency";
+pub const KEY_DEFAULT_CURRENCY: &str = "default_currency";
 /// The default currency when the setting is missing or unreadable (the
 /// same fallback as `AppSettings`).
 const FALLBACK_CURRENCY: &str = "CHF";
@@ -853,6 +853,7 @@ mod tests {
             label: "V0004".into(),
             version: 3,
             purchase_price: None,
+            purchase_currency: None,
             current_value: current,
             current_value_updated_at: None,
         }

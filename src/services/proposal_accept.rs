@@ -1163,6 +1163,7 @@ mod tests {
             purchase_price: Some(chf(2400)),
             previous_value: None,
             previous_purchase: Some(chf(240000)),
+            previous_purchase_currency: Some("CHF".into()),
         };
         let m = volume_value_message(9, &applied, "en");
         assert!(m.contains("V0004 — Titre") && m.contains("24.00 CHF"), "{m}");

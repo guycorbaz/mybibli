@@ -31,13 +31,15 @@ export async function revokeProposeKey(page: Page, label: string) {
 
 /** Scan `specIsbn(specId, seq)` and wait for its background metadata
  *  fetch (it bumps the title's version, which would make a proposal
- *  filed before it outdated). Returns the title id. */
+ *  filed before it outdated). With `vcode`, a volume is added too.
+ *  Returns the title id. */
 export async function scanSettledTitle(
   page: Page,
   agent: APIRequestContext,
   key: string,
   specId: IsbnSpecId,
   seq: number,
+  vcode?: string,
 ): Promise<number> {
   await page.goto("/catalog");
   const scanField = page.locator("#scan-field");
@@ -45,6 +47,13 @@ export async function scanSettledTitle(
   await scanField.press("Enter");
   const titleId = Number(await titleIdFromSkeleton(page));
   expect(titleId).toBeGreaterThan(0);
+  if (vcode) {
+    await scanField.fill(vcode);
+    await scanField.press("Enter");
+    await expect(page.locator(".feedback-entry").filter({ hasText: vcode }).first()).toBeVisible({
+      timeout: 10000,
+    });
+  }
   await expect
     .poll(
       async () =>

@@ -1459,9 +1459,10 @@ async fn render_health_panel(state: &AppState, loc: &'static str) -> Result<Stri
         // backup. Until then, a dash.
         .unwrap_or_else(|| "—".to_string());
 
-    let disk_usage_value = match admin_health::format_disk_usage(admin_health::disk_usage(
-        &state.covers_dir,
-    )) {
+    let disk_usage_value = match admin_health::format_disk_usage(
+        admin_health::disk_usage(&state.covers_dir),
+        loc,
+    ) {
         Some((used, total, pct)) => rust_i18n::t!(
             "admin.health.disk_usage_format",
             locale = loc,

@@ -18,6 +18,7 @@ use crate::models::value_coverage::{Coverage, ValueCoverageModel, old_before};
 use crate::models::volume::{
     ValueByGenreRow, ValueBySeriesRow, ValueTotalRow, VolumeModel,
 };
+use crate::utils::format_amount;
 use crate::utils::local_time::format_local_date;
 
 #[derive(Template)]
@@ -123,18 +124,6 @@ struct SeriesRowDisplay {
     currency: String,
     total: String,
     volume_count: i64,
-}
-
-/// Format an amount with 2 decimals, locale-aware separator. Mirrors
-/// the home-dashboard percent formatter's locale split (FR uses
-/// comma + NBSP grouping; EN uses dot + comma grouping).
-pub(crate) fn format_amount(value: f64, loc: &str) -> String {
-    let raw = format!("{value:.2}");
-    if loc == "fr" {
-        raw.replace('.', ",")
-    } else {
-        raw
-    }
 }
 
 /// `GET /stats/value` — Librarian+. Anonymous gets 303 to /login.
@@ -276,22 +265,4 @@ pub async fn stats_value_page(
         .render()
         .map(|html| Html(html).into_response())
         .map_err(|e| AppError::Internal(format!("stats value page render: {e}")))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn format_amount_en_uses_dot() {
-        assert_eq!(format_amount(123.4, "en"), "123.40");
-        assert_eq!(format_amount(0.0, "en"), "0.00");
-        assert_eq!(format_amount(1_234_567.89, "en"), "1234567.89");
-    }
-
-    #[test]
-    fn format_amount_fr_uses_comma() {
-        assert_eq!(format_amount(123.4, "fr"), "123,40");
-        assert_eq!(format_amount(0.0, "fr"), "0,00");
-    }
 }

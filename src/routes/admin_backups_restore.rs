@@ -134,7 +134,7 @@ pub fn build_rows(
                 name: f.name.clone(),
                 when,
                 origin: origin(id, local_id, loc),
-                size: format_bytes(f.size),
+                size: format_bytes(f.size, loc),
                 notes: notes.join(" · "),
             }
         })
@@ -249,7 +249,7 @@ pub fn modal_body_html(v: &Verified, local_id: Option<&str>, now: &NowCounts, tz
         when = when(v.stamp, tz),
         origin = origin(&v.instance_id, local_id, loc),
         version = v.manifest.mybibli_version.as_str(),
-        size = format_bytes(v.size)
+        size = format_bytes(v.size, loc)
     )
     .to_string();
     let counts = rust_i18n::t!(

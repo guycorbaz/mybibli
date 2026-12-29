@@ -389,6 +389,8 @@ impl ContributorView {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LineView {
     pub line: &'static str,
+    /// The currency of a value or list-price line, as filed.
+    pub currency: Option<String>,
     /// Story 11-19 — the item this line shows (0 for a line built from
     /// a trail value).
     pub item_id: u64,

@@ -1885,6 +1885,7 @@ proposals:
   stale_why_volume_gone: "the volume or its title was deleted after the proposal was filed."
   stale_why_currency_changed: "the library now records values in %{currency}, not in the currency of the proposal."
   value_changed_since: "Changed since the proposal was filed — accepting will only mark it outdated. Now:"
+  value_currency_changed: "The library now records values in %{currency}: accepting this proposal will only mark it outdated."
   stale_why_value_changed: "the volume's current value changed after the proposal was filed."
   stale_why_purchase_price_set: "the volume's purchase price changed after the proposal was filed."
   accept_modal_list_price_alone: "Accepting sets the purchase price of %{target} to the list price at publication, %{amount}."
