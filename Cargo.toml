@@ -31,7 +31,6 @@ tower-http = { version = "0.6", features = ["fs", "cors", "compression-gzip", "t
 reqwest = { version = "0.12", features = ["json"] }
 argon2 = "0.5"
 image = "0.25"
-barcoders = "2"
 rand = "0.8"
 rust-i18n = "3.1.5"
 axum-extra = { version = "0.10", features = ["cookie"] }
