@@ -43,7 +43,7 @@ wishlist:
   # Story 20-1 (#714) — "Remove" without buying; a removed entry cannot be restored.
   remove_modal_title: "Remove “%{title}” from the wish list?"
   remove_modal_body: "The entry leaves the wish list. It cannot be restored: add it again if you change your mind."
-  already_removed: "This entry is no longer on the wish list. It was probably removed in another tab or by another librarian. Reload the list to see it as it is now."
+  already_removed: "This entry is no longer on the wish list. It was probably removed in another tab or by another librarian. Go back to the wish list to see it as it is now."
   print_title: "My wish list"
   print_count_one: "%{count} book"
   print_count_other: "%{count} books"
@@ -560,7 +560,6 @@ error:
     last_admin: At least one active admin must remain
     last_admin_demote: "You are the only active admin — create another before changing your role"
     not_found: User not found
-    version_mismatch: "Your change was not saved: another administrator changed this account meanwhile. Reload the page, then make your change again."
   reference_data:
     name_empty: Name is required
     name_too_long: Name must be at most 255 characters

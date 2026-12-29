@@ -43,7 +43,7 @@ wishlist:
   # Story 20-1 (#714) — "Remove" without buying; a removed entry cannot be restored.
   remove_modal_title: "„%{title}“ von der Wunschliste entfernen?"
   remove_modal_body: "Der Eintrag verlässt die Wunschliste. Er kann nicht wiederhergestellt werden: Fügen Sie ihn erneut hinzu, wenn Sie es sich anders überlegen."
-  already_removed: "Dieser Eintrag steht nicht mehr auf der Wunschliste. Er wurde wahrscheinlich in einem anderen Tab oder von einer anderen Person entfernt. Laden Sie die Liste neu, um den aktuellen Stand zu sehen."
+  already_removed: "Dieser Eintrag steht nicht mehr auf der Wunschliste. Er wurde wahrscheinlich in einem anderen Tab oder von einer anderen Person entfernt. Gehen Sie zurück zur Wunschliste, um den aktuellen Stand zu sehen."
   print_title: "Meine Wunschliste"
   print_count_one: "%{count} Buch"
   print_count_other: "%{count} Bücher"
@@ -553,7 +553,6 @@ error:
     last_admin: Mindestens ein aktiver Administrator muss verbleiben
     last_admin_demote: "Sie sind der einzige aktive Administrator — erstellen Sie einen weiteren, bevor Sie Ihre Rolle ändern"
     not_found: Benutzer nicht gefunden
-    version_mismatch: "Ihre Änderung wurde nicht gespeichert: Ein anderer Administrator hat dieses Konto inzwischen geändert. Laden Sie die Seite neu und nehmen Sie Ihre Änderung dann erneut vor."
   reference_data:
     name_empty: Name ist erforderlich
     name_too_long: Der Name darf höchstens 255 Zeichen lang sein

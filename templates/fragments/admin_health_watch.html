@@ -15,18 +15,18 @@
         <tbody class="divide-y divide-stone-100 dark:divide-stone-800">
             {% for r in watch.rows %}
             <tr id="{{ r.id }}">
-                <th scope="row" class="px-3 py-2 text-left text-sm text-stone-500 dark:text-stone-400 font-normal">{{ r.label }}</th>
+                <th scope="row" id="{{ r.id }}-label" class="px-3 py-2 text-left text-sm text-stone-500 dark:text-stone-400 font-normal">{{ r.label }}</th>
                 <td id="{{ r.id }}-24h" class="px-3 py-2 text-right text-sm font-mono {% if r.above %}text-amber-800 dark:text-amber-300 font-semibold{% else %}text-stone-900 dark:text-stone-100{% endif %}"><span data-watch-count>{{ r.last_24h }}</span>{% if r.above %} — <span data-watch-marker class="font-sans">{{ r.marker }}</span>{% endif %}</td>
                 <td id="{{ r.id }}-total" class="px-3 py-2 text-right text-sm font-mono text-stone-900 dark:text-stone-100"><span data-watch-count>{{ r.since_start }}</span></td>
             </tr>
             {% if r.tracks_addresses %}
             <tr id="{{ r.id }}-addresses">
-                <td colspan="3" class="px-3 pb-3 pt-0 text-sm text-stone-600 dark:text-stone-400">
+                <td colspan="3" headers="{{ r.id }}-label" class="px-3 pb-3 pt-0 text-sm text-stone-600 dark:text-stone-400">
                     {{ watch.addresses_label }}
                     {% if r.addresses.is_empty() %}
                     <span>{{ r.none_label }}</span>
                     {% else %}
-                    <ul class="inline">
+                    <ul role="list" class="inline">
                         {% for a in r.addresses %}
                         <li class="inline mr-3"><span class="font-mono">{{ a.address }}</span> ({{ a.count }})</li>
                         {% endfor %}

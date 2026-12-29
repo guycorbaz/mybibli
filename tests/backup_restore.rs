@@ -197,6 +197,16 @@ async fn schema_of(pool: &DbPool) -> Vec<String> {
         "SELECT CAST(CONCAT_WS(' | ', 'foreign key', TABLE_NAME, CONSTRAINT_NAME, \
                 REFERENCED_TABLE_NAME, UPDATE_RULE, DELETE_RULE) AS CHAR) \
            FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE()",
+        "SELECT CAST(CONCAT_WS(' | ', 'key column', TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION, \
+                COLUMN_NAME, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME) AS CHAR) \
+           FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE()",
+        "SELECT CAST(CONCAT_WS(' | ', 'check', TABLE_NAME, CONSTRAINT_NAME, CHECK_CLAUSE) AS CHAR) \
+           FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE()",
+        "SELECT CAST(CONCAT_WS(' | ', 'trigger', TRIGGER_NAME, EVENT_OBJECT_TABLE, ACTION_TIMING, \
+                EVENT_MANIPULATION, ACTION_STATEMENT) AS CHAR) \
+           FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE()",
+        "SELECT CAST(CONCAT_WS(' | ', 'view', TABLE_NAME, VIEW_DEFINITION) AS CHAR) \
+           FROM information_schema.VIEWS WHERE TABLE_SCHEMA = DATABASE()",
     ] {
         let rows: Vec<(String,)> = sqlx::query_as(query).fetch_all(pool).await.unwrap();
         lines.extend(rows.into_iter().map(|(l,)| l));

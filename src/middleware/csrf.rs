@@ -677,11 +677,19 @@ mod tests {
         let session = Session::anonymous_with_token("stored-xxx".to_string());
         let app = build_app(state, session);
 
+        // #727 item 4: the refusal is counted (other tests count too, so
+        // "at least one more").
+        let counted = || {
+            use crate::services::watch::{WatchKind, snapshot};
+            snapshot().kind(WatchKind::CsrfRefusal).since_start
+        };
+        let before = counted();
         let req = HttpRequest::post("/echo")
             .body(AxumBody::from(""))
             .unwrap();
         let res = app.oneshot(req).await.unwrap();
         assert_eq!(res.status(), StatusCode::FORBIDDEN);
+        assert!(counted() > before);
         for h in ["HX-Trigger", "HX-Retarget", "HX-Reswap"] {
             assert!(res.headers().contains_key(h), "missing {h} header");
         }

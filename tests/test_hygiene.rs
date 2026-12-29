@@ -9,13 +9,15 @@
 use std::path::{Path, PathBuf};
 
 /// #757 — the database filters an `information_schema` query may carry
-/// (compared lowercased, blanks collapsed). Each keeps the query on the
+/// (compared as [`query_text`] writes it). Each keeps the query on the
 /// test's own database (`DATABASE()`) or on a schema the test names (`?`).
 const ACCEPTED_SCHEMA_FILTERS: &[&str] = &[
-    "table_schema = database()",
-    "table_schema = ?",
-    "constraint_schema = database()",
-    "db = database()",
+    "table_schema=database()",
+    "table_schema=?",
+    "constraint_schema=database()",
+    "trigger_schema=database()",
+    "schema_name=database()",
+    "db=database()",
 ];
 
 /// #757 — deliberate exceptions: `(file under tests/, a fragment of the
@@ -68,20 +70,29 @@ fn lex(src: &str) -> (String, Vec<(usize, String)>) {
                 i += 1;
             }
         } else if ch == '/' && c.get(i + 1) == Some(&'*') {
+            // Block comments nest in Rust.
             i += 2;
-            while i < c.len() && !(c[i] == '*' && c.get(i + 1) == Some(&'/')) {
-                if c[i] == '\n' {
-                    line += 1;
-                    code.push('\n');
+            let mut depth = 1;
+            while i < c.len() && depth > 0 {
+                if c[i] == '/' && c.get(i + 1) == Some(&'*') {
+                    depth += 1;
+                    i += 2;
+                } else if c[i] == '*' && c.get(i + 1) == Some(&'/') {
+                    depth -= 1;
+                    i += 2;
+                } else {
+                    if c[i] == '\n' {
+                        line += 1;
+                        code.push('\n');
+                    }
+                    i += 1;
                 }
-                i += 1;
             }
-            i += 2;
         } else if ch == 'r'
-            && (i == 0 || !ident(c[i - 1]) || (c[i - 1] == 'b' && (i < 2 || !ident(c[i - 2]))))
+            && (i == 0 || !ident(c[i - 1]) || (matches!(c[i - 1], 'b' | 'c') && (i < 2 || !ident(c[i - 2]))))
             && matches!(c.get(i + 1), Some('"') | Some('#'))
         {
-            // A raw string `r"…"` / `r#"…"#` (or the `r` of `br"…"`).
+            // A raw string `r"…"` / `r#"…"#` (or the `r` of `br"…"`, `cr"…"`).
             let mut j = i + 1;
             let mut hashes = 0;
             while c.get(j) == Some(&'#') {
@@ -170,6 +181,133 @@ fn normalized(text: &str) -> String {
         .join(" ")
 }
 
+/// [`normalized`], without backquotes nor blanks around `=` and `.`.
+fn query_text(text: &str) -> String {
+    let mut q = normalized(text).replace('`', "");
+    for sign in ["=", "."] {
+        q = q.replace(&format!(" {sign}"), sign).replace(&format!("{sign} "), sign);
+    }
+    q
+}
+
+/// #757 — whether a query (one literal) reads other databases: a server-wide
+/// view, or more `information_schema` tables than database filters (#767: a
+/// joined table needs its own).
+fn reads_other_databases(literal: &str) -> bool {
+    let q = query_text(literal);
+    let tables = q.matches(concat!("information", "_schema.")).count();
+    let filters: usize = ACCEPTED_SCHEMA_FILTERS.iter().map(|f| q.matches(f).count()).sum();
+    tables > filters
+        || q.contains(concat!("performance", "_schema."))
+        || q.contains(concat!("show ", "processlist"))
+        || q.contains(concat!("show full ", "processlist"))
+}
+
+/// #758 — whether `code` or a literal names the migration `newest`, `_`
+/// separators and an integer suffix included (#767).
+fn names_migration(code: &str, literals: &[(usize, String)], newest: &str) -> bool {
+    let in_code = code.split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_').any(|token| {
+        let token = token.replace('_', "");
+        ["", "i64", "u64", "i128", "u128"].iter().any(|t| token.strip_suffix(t) == Some(newest))
+    });
+    in_code
+        || literals
+            .iter()
+            .any(|(_, t)| t.split(|ch: char| !ch.is_ascii_digit()).any(|token| token == newest))
+}
+
+/// #697 — how many `AppState` values `code` writes out: `AppState {` with
+/// any blanks, a path in front included, and `Self {` in an `impl AppState`.
+fn app_states_built(code: &str) -> usize {
+    let word = |ch: char| ch.is_alphanumeric() || ch == '_';
+    let opens = |at: usize| code[at..].trim_start().starts_with('{');
+    let mut built = 0;
+    for (at, name) in code.match_indices("AppState") {
+        let end = at + name.len();
+        if code[..at].ends_with(word) || !opens(end) {
+            continue;
+        }
+        let before = code[..at].trim_end_matches(|ch: char| word(ch) || ch == ':').trim_end();
+        let keyword = ["->", "for", "struct", "impl"].iter().find(|kw| {
+            before.strip_suffix(**kw).is_some_and(|rest| **kw == "->" || !rest.ends_with(word))
+        });
+        match keyword {
+            None => built += 1,
+            Some(&"impl") | Some(&"for") => {
+                let body = &code[end + code[end..].find('{').unwrap_or(0)..];
+                let mut depth = 0;
+                let stop = body
+                    .char_indices()
+                    .find(|(_, ch)| {
+                        depth += match ch {
+                            '{' => 1,
+                            '}' => -1,
+                            _ => 0,
+                        };
+                        depth == 0
+                    })
+                    .map_or(body.len(), |(k, _)| k);
+                let body = &body[..stop];
+                built += body
+                    .match_indices("Self")
+                    .filter(|(k, _)| {
+                        !body[..*k].ends_with(word)
+                            && !body[..*k].trim_end().ends_with("->")
+                            && body[k + 4..].trim_start().starts_with('{')
+                    })
+                    .count();
+            }
+            Some(_) => {}
+        }
+    }
+    built
+}
+
+/// #767 — the shapes each check must see, and those it must let through.
+#[test]
+fn the_checks_see_the_known_blind_spots() {
+    let view = |rest: &str| format!("SELECT 1 FROM {}{rest}", concat!("information", "_schema"));
+    for refused in [
+        view(".TABLES"),
+        view("`.`TABLES` t"),
+        view(&format!(
+            ".TABLES t JOIN {}.COLUMNS c ON 1 WHERE t.TABLE_SCHEMA = DATABASE()",
+            concat!("information", "_schema")
+        )),
+        concat!("SHOW FULL ", "PROCESSLIST").to_string(),
+        concat!("SELECT * FROM performance", "_schema.threads").to_string(),
+    ] {
+        assert!(reads_other_databases(&refused), "{refused}");
+    }
+    for accepted in [
+        view(".TABLES WHERE TABLE_SCHEMA=DATABASE()"),
+        view(".SCHEMATA WHERE SCHEMA_NAME = DATABASE()"),
+        view(".TABLES WHERE `TABLE_SCHEMA` = ?"),
+        "SELECT 1".to_string(),
+    ] {
+        assert!(!reads_other_databases(&accepted), "{accepted}");
+    }
+
+    let named = |src: &str| {
+        let (code, literals) = lex(src);
+        names_migration(&code, &literals, "20260102000003")
+    };
+    for src in ["let v = 20260102000003;", "20260102000003i64", "20_260_102_000_003_i64", "\"20260102000003_x.sql\""] {
+        assert!(named(src), "{src}");
+    }
+    assert!(!named("20260102000004i64 // 20260102000003"));
+
+    assert_eq!(app_states_built("let s = AppState{ pool };"), 1);
+    assert_eq!(app_states_built("let s = mybibli::AppState {\n pool };"), 1);
+    assert_eq!(app_states_built("fn f() -> mybibli::AppState { g() }"), 0);
+    assert_eq!(app_states_built("struct MyAppState { a: u8 } pub struct AppState { a: u8 }"), 0);
+    assert_eq!(app_states_built("impl AppState { fn n() -> Self { Self { a: 1 } } } fn x() -> Self { Self {} }"), 1);
+    assert_eq!(app_states_built("impl Ext for AppState { fn n(self) -> Self { self } }"), 0);
+
+    let (code, literals) = lex("/* a /* b */ \"no\" */ let x = cr\"yes\";");
+    assert!(!code.contains("no") && literals.len() == 1 && literals[0].1 == "yes", "{code}");
+}
+
 #[test]
 fn the_lexer_reads_literals_and_skips_comments() {
     let src = "// \"not a literal\"\nlet a = '\"'; let b: &'static str = \"x\\\"y\";\n/* \"no\" */ let r = r#\"a \"q\" b\"#; let s = \"one \\\n  two\";";
@@ -190,12 +328,10 @@ fn the_lexer_reads_literals_and_skips_comments() {
 /// locks. The query text (one string literal) must carry a filter.
 #[test]
 fn every_information_schema_query_names_its_database() {
-    let needle = concat!("information", "_schema.");
     let mut offenders = Vec::new();
     for (file, text) in test_sources() {
         for (line, literal) in lex(&text).1 {
-            let query = normalized(&literal);
-            if !query.contains(needle) || ACCEPTED_SCHEMA_FILTERS.iter().any(|f| query.contains(f)) {
+            if !reads_other_databases(&literal) {
                 continue;
             }
             let excepted = INFORMATION_SCHEMA_EXCEPTIONS
@@ -220,16 +356,12 @@ fn every_information_schema_query_names_its_database() {
 fn no_test_names_the_newest_migration_by_hand() {
     let newest = mybibli::db::newest_known_migration().expect("migrations are embedded").to_string();
     let mut offenders = Vec::new();
-    for (file, text) in test_sources() {
-        let (code, literals) = lex(&text);
-        let in_code = code
-            .split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_')
-            .any(|token| token.trim_end_matches("_i64") == newest);
-        let in_literal = literals.iter().any(|(_, t)| {
-            t.split(|ch: char| !ch.is_ascii_digit()).any(|token| token == newest)
-        });
-        if in_code || in_literal {
-            offenders.push(format!("tests/{file}"));
+    for dir in ["tests", "src"] {
+        for (file, text) in sources_under(dir) {
+            let (code, literals) = lex(&text);
+            if names_migration(&code, &literals, &newest) {
+                offenders.push(format!("{dir}/{file}"));
+            }
         }
     }
     assert!(
@@ -251,17 +383,7 @@ fn app_state_is_built_in_one_place_per_side() {
     for dir in ["src", "tests"] {
         for (file, text) in sources_under(dir) {
             let code = lex(&text).0;
-            let literals = code
-                .match_indices("AppState {")
-                .filter(|(at, _)| {
-                    let before = code[..*at].trim_end();
-                    !["->", "for", "struct", "impl"].iter().any(|kw| {
-                        before.ends_with(kw)
-                            && !before[..before.len() - kw.len()]
-                                .ends_with(|ch: char| ch.is_alphanumeric() || ch == '_')
-                    })
-                })
-                .count();
+            let literals = app_states_built(&code);
             if literals > 0 {
                 found.push((format!("{dir}/{file}"), literals));
             }

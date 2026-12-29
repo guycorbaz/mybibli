@@ -135,9 +135,6 @@ pub struct KindSnapshot {
     pub since_start: u64,
     /// Most refusals first, then address ascending; at most [`TOP_ADDRESSES`].
     pub top_addresses: Vec<(String, u64)>,
-    /// Refusals over the last 24 hours whose address fell outside a full
-    /// bucket's [`MAX_ADDRESSES_PER_BUCKET`].
-    pub other_addresses: u64,
     /// Addresses of the last 24 hours not in [`Self::top_addresses`]: the
     /// distinct kept addresses beyond the top three, plus one per refusal
     /// whose address was not kept (an upper bound, reached only past the
@@ -247,7 +244,6 @@ impl WatchStore {
                     last_24h,
                     since_start: counts.total,
                     top_addresses: top,
-                    other_addresses,
                     unlisted_addresses,
                 }
             })
@@ -541,7 +537,6 @@ mod tests {
         let snap = s.snapshot_at(now);
         let csrf = snap.kind(WatchKind::CsrfRefusal);
         assert_eq!(csrf.top_addresses.len(), 3);
-        assert_eq!(csrf.other_addresses, 0);
         assert_eq!(csrf.unlisted_addresses, 7);
         // Three addresses or fewer: nothing unlisted.
         let mut s = store();
@@ -564,7 +559,6 @@ mod tests {
         let snap = s.snapshot_at(now);
         let api = snap.kind(WatchKind::ApiKeyRefusal);
         assert_eq!(api.last_24h, MAX_ADDRESSES_PER_BUCKET as u64 + 4);
-        assert_eq!(api.other_addresses, 3);
         // 64 kept addresses, 3 listed, plus the 3 refusals not kept.
         assert_eq!(api.unlisted_addresses, MAX_ADDRESSES_PER_BUCKET as u64 - 3 + 3);
         assert_eq!(api.top_addresses[0], ("10.0.0.1".to_string(), 2));
@@ -702,6 +696,33 @@ mod tests {
         assert!(!text.contains("second info line"), "{text}");
         assert!(text.contains("a warn line"), "{text}");
         assert!(text.contains("\"level\":\"WARN\""), "{text}");
+    }
+
+    /// #727 item 3 — a reload also reaches a call site already met, in both
+    /// directions: `tracing` caches each site's interest.
+    #[test]
+    fn a_reload_reaches_a_call_site_already_met() {
+        fn say(n: u32) {
+            tracing::info!(target: "mybibli", "info line {n}");
+            tracing::debug!(target: "mybibli", "debug line {n}");
+        }
+        let (subscriber, handle, captured, _watch) = test_subscriber("info");
+        let set = |level: &str| {
+            handle.modify(|f| *f = tracing_subscriber::EnvFilter::new(level)).unwrap();
+        };
+        tracing::subscriber::with_default(subscriber, || {
+            say(1);
+            set("warn");
+            say(2);
+            set("debug");
+            say(3);
+        });
+        let text = captured.text();
+        let shown: Vec<&str> = ["info line 1", "debug line 1", "info line 2", "debug line 2", "info line 3", "debug line 3"]
+            .into_iter()
+            .filter(|l| text.contains(l))
+            .collect();
+        assert_eq!(shown, ["info line 1", "info line 3", "debug line 3"], "{text}");
     }
 
     #[test]

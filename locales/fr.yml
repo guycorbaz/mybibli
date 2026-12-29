@@ -43,7 +43,7 @@ wishlist:
   # Story 20-1 (#714) — "Remove" without buying; a removed entry cannot be restored.
   remove_modal_title: "Retirer « %{title} » de la wish list ?"
   remove_modal_body: "L’entrée quitte la wish list. Elle ne peut pas être restaurée : ajoutez-la à nouveau si vous changez d’avis."
-  already_removed: "Cette entrée n’est plus dans la wish list. Elle a sans doute été retirée dans un autre onglet ou par un autre bibliothécaire. Rechargez la liste pour la voir à jour."
+  already_removed: "Cette entrée n’est plus dans la wish list. Elle a sans doute été retirée dans un autre onglet ou par un autre bibliothécaire. Revenez à la liste de souhaits pour voir son état actuel."
   print_title: "Ma wish list"
   print_count_one: "%{count} livre"
   print_count_other: "%{count} livres"
@@ -556,7 +556,6 @@ error:
     last_admin: "Au moins un administrateur actif doit rester"
     last_admin_demote: "Vous êtes le seul administrateur actif — créez-en un autre avant de changer votre rôle"
     not_found: "Utilisateur introuvable"
-    version_mismatch: "Votre modification n'a pas été enregistrée : un autre administrateur a modifié ce compte entre-temps. Rechargez la page, puis refaites votre modification."
   reference_data:
     name_empty: "Le nom est requis"
     name_too_long: "Le nom ne peut dépasser 255 caractères"

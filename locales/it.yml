@@ -43,7 +43,7 @@ wishlist:
   # Story 20-1 (#714) — "Remove" without buying; a removed entry cannot be restored.
   remove_modal_title: "Rimuovere «%{title}» dalla lista dei desideri?"
   remove_modal_body: "La voce lascia la lista dei desideri. Non può essere ripristinata: aggiungila di nuovo se cambi idea."
-  already_removed: "Questa voce non è più nella lista dei desideri. Probabilmente è stata rimossa in un'altra scheda o da un altro bibliotecario. Ricarica la lista per vederla aggiornata."
+  already_removed: "Questa voce non è più nella lista dei desideri. Probabilmente è stata rimossa in un'altra scheda o da un altro bibliotecario. Torna alla lista dei desideri per vederla aggiornata."
   print_title: "La mia lista dei desideri"
   print_count_one: "%{count} libro"
   print_count_other: "%{count} libri"
@@ -547,7 +547,6 @@ error:
     last_admin: Deve restare almeno un amministratore attivo
     last_admin_demote: "Sei l'unico amministratore attivo — creane un altro prima di cambiare ruolo"
     not_found: Utente non trovato
-    version_mismatch: "La modifica non è stata salvata: un altro amministratore ha modificato questo account nel frattempo. Ricarica la pagina, poi rifai la modifica."
   reference_data:
     name_empty: Il nome è obbligatorio
     name_too_long: Il nome deve avere al massimo 255 caratteri

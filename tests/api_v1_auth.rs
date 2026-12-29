@@ -72,9 +72,17 @@ async fn seed_title(pool: &DbPool, title: &str) -> u64 {
     result.last_insert_id()
 }
 
+/// #727 item 4 — the API-key refusals counted so far. Tests running beside
+/// this one count too: compare with "more than".
+fn refusals() -> u64 {
+    use mybibli::services::watch::{WatchKind, snapshot};
+    snapshot().kind(WatchKind::ApiKeyRefusal).since_start
+}
+
 #[sqlx::test(migrations = "./migrations")]
 async fn missing_key_returns_401(pool: DbPool) {
     let router = app(state_with_pool(pool));
+    let before = refusals();
     let res = router
         .oneshot(
             Request::get("/api/v1/titles").body(Body::empty()).unwrap(),
@@ -82,6 +90,7 @@ async fn missing_key_returns_401(pool: DbPool) {
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+    assert!(refusals() > before);
     let bytes = axum::body::to_bytes(res.into_body(), 4096).await.unwrap();
     let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(body["error"], "unauthorized");
@@ -164,6 +173,7 @@ async fn read_key_cannot_patch_returns_403(pool: DbPool) {
     let router = app(state_with_pool(pool));
 
     let body = serde_json::json!({"version": 0, "subtitle": "nope"}).to_string();
+    let before = refusals();
     let res = router
         .oneshot(
             Request::builder()
@@ -177,6 +187,7 @@ async fn read_key_cannot_patch_returns_403(pool: DbPool) {
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    assert!(refusals() > before);
     let bytes = axum::body::to_bytes(res.into_body(), 4096).await.unwrap();
     let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(body["error"], "forbidden");
