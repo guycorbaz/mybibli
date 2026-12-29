@@ -262,7 +262,7 @@ async fn anonymous_sees_no_action_and_is_bounced_from_the_modal(pool: DbPool) {
     let res = anonymous
         .send(&router, "DELETE", &format!("/wishlist/{id}?action=remove"), "", true)
         .await;
-    assert_ne!(res.status(), StatusCode::OK);
+    assert_eq!(res.status(), StatusCode::SEE_OTHER);
     assert!(is_live(&pool, id).await, "nothing removed");
     assert!(audit_rows(&pool).await.is_empty());
 }

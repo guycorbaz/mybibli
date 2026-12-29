@@ -147,47 +147,10 @@ impl SeriesModel {
         }
     }
 
-    pub async fn active_list(
-        pool: &DbPool,
-        page: u32,
-    ) -> Result<PaginatedList<SeriesModel>, AppError> {
-        let offset = (page.saturating_sub(1)) * DEFAULT_PAGE_SIZE;
-
-        let count_row: (i64,) =
-            sqlx::query_as("SELECT COUNT(*) FROM series WHERE deleted_at IS NULL")
-                .fetch_one(pool)
-                .await?;
-
-        let rows = sqlx::query(
-            concat!(
-                series_select!(),
-                "WHERE deleted_at IS NULL ORDER BY name ASC LIMIT ? OFFSET ?"
-            ),
-        )
-        .bind(DEFAULT_PAGE_SIZE)
-        .bind(offset)
-        .fetch_all(pool)
-        .await?;
-
-        let items: Vec<SeriesModel> = rows
-            .into_iter()
-            .map(row_to_series)
-            .collect::<Result<Vec<_>, _>>()?;
-
-        Ok(PaginatedList::new(
-            items,
-            page,
-            count_row.0 as u64,
-            None,
-            None,
-            None,
-        ))
-    }
-
     /// Every live series, ordered by name then id, unpaginated (#599,
     /// story 18-4): the `/api/v1/series` reference list, like the genres
-    /// and locations endpoints. `active_list` stays the paginated read
-    /// behind the `/series` page.
+    /// and locations endpoints. The `/series` page reads
+    /// [`Self::list_summaries`], one query per page, never one per row.
     pub async fn list_active_all(pool: &DbPool) -> Result<Vec<SeriesModel>, AppError> {
         let rows = sqlx::query(
             concat!(

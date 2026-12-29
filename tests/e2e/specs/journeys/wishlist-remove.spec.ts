@@ -113,6 +113,16 @@ test.describe("Story 20-1 — remove an entry from the wish list", () => {
       /no longer on the wish list|n’est plus dans la wish list/i,
     );
     await expect(dialog).toBeVisible();
+
+    // The list of page A is out of date: opening Remove again is refused in
+    // the page, with the way back to the list (#734 items 1 and 3).
+    await dialog.locator("[data-modal-cancel]").click();
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+    await removeButton(page, title).click();
+    const refusal = page.locator("#feedback-list .feedback-entry").first();
+    await expect(refusal).toContainText(/no longer on the wish list|n’est plus dans la wish list/i);
+    await expect(refusal).toContainText(/Go back to the wish list|Revenez à la wish list/i);
+    await expect(page.locator(DIALOG)).toHaveCount(0);
   });
 
   test("Bought still opens the bought modal", async ({ page }) => {
