@@ -17,12 +17,15 @@
  */
 import { test, expect, request as playwrightRequest, Page } from "@playwright/test";
 import { loginAs } from "../../helpers/auth";
-import { specIsbn } from "../../helpers/isbn";
-import { scanTitleAndVolume } from "../../helpers/loans";
 import { volumeIdByLabel } from "../../helpers/catalog";
 import { checkAccessibility } from "../../helpers/accessibility";
 import { mcpCallTool } from "../../helpers/mcp";
-import { acceptFromDetail, newProposeKey, revokeProposeKey } from "../../helpers/proposals";
+import {
+  acceptFromDetail,
+  newProposeKey,
+  revokeProposeKey,
+  scanSettledTitle,
+} from "../../helpers/proposals";
 import { specVcode } from "../../helpers/vcode";
 
 const SOURCE = "https://example.org/serie-vc";
@@ -44,27 +47,10 @@ test.describe("Story 15-6 — value coverage", () => {
       await page.context().clearCookies();
       await loginAs(page, "librarian");
 
-      const isbn = specIsbn("VC", 1 + Math.floor(Math.random() * 89999));
       const vcode = specVcode("VC", 0);
-      await scanTitleAndVolume(page, isbn, vcode);
-      await page.goto(`/?q=${isbn}`);
-      await page
-        .locator('#browse-results table.browse-table tbody tr td a[href^="/title/"]')
-        .first()
-        .click();
-      await expect(page).toHaveURL(/\/title\/\d+/);
-      const titleId = Number(/\/title\/(\d+)/.exec(page.url())![1]);
+      const seq = 1 + Math.floor(Math.random() * 89999);
+      const titleId = await scanSettledTitle(page, agent, key.plaintext, "VC", seq, vcode);
       const volumeId = Number(await volumeIdByLabel(page, String(titleId), vcode));
-      // The background metadata fetch bumps the title's version: wait for
-      // it, or the series proposal filed now would go stale.
-      await expect
-        .poll(
-          async () =>
-            (await mcpCallTool(agent, key.plaintext, "get_title", { id: titleId }))
-              .structuredContent.publisher,
-          { timeout: 15000 },
-        )
-        .toBe("Test Publisher");
 
       // A series of our own, holding the title.
       const series = `VC-Série-${Date.now()}`;

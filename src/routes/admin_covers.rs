@@ -104,11 +104,11 @@ fn modified_at(f: &CoverFile) -> Option<DateTime<Utc>> {
     DateTime::from_timestamp(secs, nanos)
 }
 
-fn orphan_row(f: &CoverFile, tz: Tz) -> String {
+fn orphan_row(f: &CoverFile, tz: Tz, loc: &str) -> String {
     let when = modified_at(f)
         .map(|at| crate::utils::local_time::format_utc_date_time(at, tz))
         .unwrap_or_else(|| "—".to_string());
-    format!("{} · {} · {}", f.name(), format_bytes(f.size), when)
+    format!("{} · {} · {}", f.name(), format_bytes(f.size, loc), when)
 }
 
 fn more(total: usize, loc: &str) -> String {
@@ -161,7 +161,7 @@ pub fn build_view(plan: &CoverPlan, path: &str, tz: Tz, csrf_token: &str, loc: &
         match_line,
         orphans_heading: rust_i18n::t!("admin.covers.orphans_heading", locale = loc, count = plan.orphans.len())
             .to_string(),
-        orphan_rows: plan.orphans.iter().take(LIST_LIMIT).map(|f| orphan_row(f, tz)).collect(),
+        orphan_rows: plan.orphans.iter().take(LIST_LIMIT).map(|f| orphan_row(f, tz, loc)).collect(),
         orphans_more: more(plan.orphans.len(), loc),
         missing_heading: rust_i18n::t!("admin.covers.missing_heading", locale = loc, count = plan.missing.len())
             .to_string(),

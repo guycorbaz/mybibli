@@ -139,6 +139,50 @@ async fn coverage_counts_live_volumes_and_old_estimates(pool: DbPool) {
     assert_eq!(totals[0].volume_count, 3, "{totals:?}");
 }
 
+/// #632 item 3 — an estimate dated exactly on the bound is not old; one
+/// second earlier it is.
+#[sqlx::test(migrations = "./migrations")]
+async fn an_estimate_of_exactly_365_days_is_not_old(pool: DbPool) {
+    let title = add_title(&pool, "Bord", "book", "Roman", None).await;
+    let vol = add_volume(&pool, title, "V0611", None).await;
+    value(&pool, vol, "10", Some(0)).await;
+    let now = chrono::NaiveDate::from_ymd_opt(2026, 6, 15)
+        .unwrap()
+        .and_hms_opt(12, 0, 0)
+        .unwrap();
+    let bound = old_before(now);
+    for (at, old) in [(bound, 0), (bound - chrono::Duration::seconds(1), 1)] {
+        sqlx::query("UPDATE volumes SET current_value_updated_at = ? WHERE id = ?")
+            .bind(at)
+            .bind(vol)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let all = ValueCoverageModel::overall(&pool, bound).await.unwrap();
+        assert_eq!((all.valued, all.old), (1, old), "{at}");
+    }
+}
+
+/// #632 item 6 — a title taken out of a series leaves the series' total.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_detached_title_does_not_count_in_the_series_total(pool: DbPool) {
+    let c = catalog(&pool).await;
+    value(&pool, c.bd1[0], "120", Some(1)).await;
+    value(&pool, c.bd2, "80", Some(1)).await;
+    let totals = || mybibli::models::volume::VolumeModel::value_by_series(&pool);
+    let before = totals().await.unwrap();
+    assert_eq!((before[0].volume_count, before[0].total_current_value), (2, 200.0));
+    sqlx::query(
+        "UPDATE title_series SET deleted_at = NOW() WHERE series_id = ? AND position_number = 2",
+    )
+    .bind(c.series)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let after = totals().await.unwrap();
+    assert_eq!((after[0].volume_count, after[0].total_current_value), (1, 120.0));
+}
+
 #[sqlx::test(migrations = "./migrations")]
 async fn the_page_shows_coverage_even_without_values(pool: DbPool) {
     let agent = Agent::new(&pool).await;

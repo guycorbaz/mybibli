@@ -10,3 +10,6 @@
                     <dd data-value-purchase class="text-stone-900 dark:text-stone-100">{% if let Some(p) = f.purchase_price %}{{ p }}{% else %}<span class="text-stone-500 dark:text-stone-400">{{ l.t("empty_value") }}</span>{% endif %}</dd>
                     {% endif %}
                 </dl>
+                {% if let Some(f) = line.volume_facts %}{% if let Some(c) = f.currency_changed %}{% if body.can_reject %}
+                <p data-currency-changed class="mt-2 font-medium text-amber-800 dark:text-amber-300">{{ l.currency_changed(c) }}</p>
+                {% endif %}{% endif %}{% endif %}

@@ -627,11 +627,8 @@ pub async fn home(
         match crate::models::volume::VolumeModel::value_totals_by_currency(pool).await {
             Ok(rows) if !rows.is_empty() => {
                 let top = &rows[0];
-                let amount = if loc == "fr" {
-                    format!("{} {:.2}", top.currency, top.total_current_value).replace('.', ",")
-                } else {
-                    format!("{} {:.2}", top.currency, top.total_current_value)
-                };
+                let number = crate::utils::format_amount(top.total_current_value, loc);
+                let amount = format!("{} {number}", top.currency);
                 (true, amount)
             }
             Ok(_) => (false, String::new()),

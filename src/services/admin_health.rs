@@ -172,18 +172,18 @@ pub fn disk_usage(path: &Path) -> Option<(u64, u64)> {
 
 /// Render `(used, total)` bytes as a human-readable "used / total (pct%)"
 /// string. Pre-formatted Rust-side so the template stays trivial. The i18n
-/// layer owns the surrounding label; only the numbers are locale-neutral here.
-pub fn format_disk_usage(bytes: Option<(u64, u64)>) -> Option<(String, String, u32)> {
+/// layer owns the surrounding label; `locale` gives the decimal separator.
+pub fn format_disk_usage(bytes: Option<(u64, u64)>, locale: &str) -> Option<(String, String, u32)> {
     let (used, total) = bytes?;
     if total == 0 {
         return None;
     }
     let pct = ((used as f64 / total as f64) * 100.0).round() as u32;
-    Some((format_bytes(used), format_bytes(total), pct))
+    Some((format_bytes(used, locale), format_bytes(total, locale), pct))
 }
 
 /// IEC binary units (KiB/MiB/GiB/TiB). Keeps the Health display compact.
-pub fn format_bytes(n: u64) -> String {
+pub fn format_bytes(n: u64, locale: &str) -> String {
     const UNITS: &[&str] = &["B", "KiB", "MiB", "GiB", "TiB"];
     let mut val = n as f64;
     let mut unit = 0;
@@ -194,7 +194,7 @@ pub fn format_bytes(n: u64) -> String {
     if unit == 0 {
         format!("{} {}", n, UNITS[0])
     } else {
-        format!("{:.1} {}", val, UNITS[unit])
+        format!("{} {}", crate::utils::localize_decimal(&format!("{val:.1}"), locale), UNITS[unit])
     }
 }
 
@@ -204,11 +204,12 @@ mod tests {
 
     #[test]
     fn format_bytes_scales_through_units() {
-        assert_eq!(format_bytes(0), "0 B");
-        assert_eq!(format_bytes(512), "512 B");
-        assert_eq!(format_bytes(2048), "2.0 KiB");
-        assert_eq!(format_bytes(1024 * 1024 * 3), "3.0 MiB");
-        assert_eq!(format_bytes(5_368_709_120), "5.0 GiB");
+        assert_eq!(format_bytes(0, "en"), "0 B");
+        assert_eq!(format_bytes(512, "en"), "512 B");
+        assert_eq!(format_bytes(2048, "en"), "2.0 KiB");
+        assert_eq!(format_bytes(1024 * 1024 * 3, "en"), "3.0 MiB");
+        assert_eq!(format_bytes(5_368_709_120, "en"), "5.0 GiB");
+        assert_eq!(format_bytes(1536, "fr"), "1,5 KiB");
     }
 
     #[test]
@@ -216,12 +217,12 @@ mod tests {
         // A zero-byte volume (or a statvfs returning zeroed-out stats) must
         // not produce a `NaN%` in the template — return None so the view
         // shows the i18n "unknown" fallback instead.
-        assert!(format_disk_usage(Some((0, 0))).is_none());
+        assert!(format_disk_usage(Some((0, 0)), "en").is_none());
     }
 
     #[test]
     fn format_disk_usage_rounds_percentage_half_up() {
-        let (used, total, pct) = format_disk_usage(Some((525, 1000))).unwrap();
+        let (used, total, pct) = format_disk_usage(Some((525, 1000)), "en").unwrap();
         assert_eq!(used, "525 B");
         assert_eq!(total, "1000 B");
         assert_eq!(pct, 53); // 52.5 → rounds to 53 via round()

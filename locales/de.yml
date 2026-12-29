@@ -1869,6 +1869,7 @@ proposals:
   stale_why_volume_gone: "Das Exemplar oder sein Titel wurde nach dem Einreichen des Vorschlags gelöscht."
   stale_why_currency_changed: "Die Bibliothek erfasst Werte jetzt in %{currency}, nicht in der Währung des Vorschlags."
   value_changed_since: "Seit dem Einreichen des Vorschlags geändert — beim Annehmen wird er nur als veraltet markiert. Jetzt:"
+  value_currency_changed: "Die Bibliothek erfasst Werte jetzt in %{currency}: Beim Annehmen wird dieser Vorschlag nur als veraltet markiert."
   stale_why_value_changed: "Der aktuelle Wert des Exemplars hat sich nach dem Einreichen des Vorschlags geändert."
   stale_why_purchase_price_set: "Der Kaufpreis des Exemplars hat sich nach dem Einreichen des Vorschlags geändert."
   accept_modal_list_price_alone: "Beim Annehmen wird der Kaufpreis von %{target} auf den Listenpreis bei Erscheinen gesetzt, %{amount}."

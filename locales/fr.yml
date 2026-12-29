@@ -1881,6 +1881,7 @@ proposals:
   stale_why_volume_gone: "le volume ou son titre a été supprimé après le dépôt de la proposition."
   stale_why_currency_changed: "la bibliothèque enregistre maintenant les valeurs en %{currency}, et non dans la devise de la proposition."
   value_changed_since: "Modifiée depuis le dépôt de la proposition — l'accepter la marquera seulement comme périmée. Maintenant :"
+  value_currency_changed: "La bibliothèque enregistre maintenant les valeurs en %{currency} : accepter cette proposition la marquera seulement comme périmée."
   stale_why_value_changed: "la valeur actuelle du volume a changé après le dépôt de la proposition."
   stale_why_purchase_price_set: "le prix d'achat du volume a changé après le dépôt de la proposition."
   accept_modal_list_price_alone: "Accepter fixe le prix d'achat de %{target} au prix catalogue à la parution, %{amount}."

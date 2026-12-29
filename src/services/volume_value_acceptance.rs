@@ -119,6 +119,8 @@ pub struct AppliedVolumeValue {
     pub previous_value: Option<Amount>,
     /// The purchase price before (story 16-3, for the audit row).
     pub previous_purchase: Option<Amount>,
+    /// The purchase currency before, which may have had no amount (#630).
+    pub previous_purchase_currency: Option<String>,
 }
 
 impl AppliedVolumeValue {
@@ -166,10 +168,10 @@ async fn audit(pool: &DbPool, user_id: u64, applied: &AppliedVolumeValue) {
         details["new"]["current_value_currency"] = json!(new_cv_cur);
     }
     if let Some(p) = &applied.purchase_price {
-        let (old_pp, old_pp_cur) = audit_amount(applied.previous_purchase.as_ref());
+        let (old_pp, _) = audit_amount(applied.previous_purchase.as_ref());
         let (pp, pp_cur) = audit_amount(Some(p));
         details["old"]["purchase_price"] = json!(old_pp);
-        details["old"]["purchase_currency"] = json!(old_pp_cur);
+        details["old"]["purchase_currency"] = json!(applied.previous_purchase_currency);
         details["new"]["purchase_price"] = json!(pp);
         details["new"]["purchase_currency"] = json!(pp_cur);
     }
@@ -286,6 +288,7 @@ pub async fn accept_in(
         purchase_price: list_amount,
         previous_value: live.current_value,
         previous_purchase: live.purchase_price,
+        previous_purchase_currency: live.purchase_currency,
     }))
 }
 
@@ -314,6 +317,7 @@ mod tests {
             label: "V0004".into(),
             version: 1,
             purchase_price: None,
+            purchase_currency: None,
             current_value: None,
             current_value_updated_at: None,
         }

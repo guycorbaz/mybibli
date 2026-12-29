@@ -13,9 +13,12 @@ use serde_json::Value;
 
 use crate::db::DbPool;
 use crate::error::AppError;
+use crate::models::proposal::ProposalModel;
 use crate::models::volume_value::{Amount, VolumeValueModel};
 use crate::services::proposal_review::{LineView, ReviewDetail};
-use crate::services::volume_value_proposals::{parse_list_price_line, parse_value_line};
+use crate::services::volume_value_proposals::{
+    KEY_DEFAULT_CURRENCY, parse_default_currency, parse_list_price_line, parse_value_line,
+};
 use crate::utils::local_time::format_local_date;
 
 /// The live volume beside a value line.
@@ -33,13 +36,18 @@ pub struct VolumeFacts {
     /// The live value differs from the one filed: accepting will only
     /// mark the proposal outdated.
     pub value_changed: bool,
+    /// #630 item 9 — the library's currency, when it is no longer the one of
+    /// the proposal: accepting will only mark it outdated.
+    pub currency_changed: Option<String>,
 }
 
-/// An amount as the page shows it (pure): two decimals, a comma in
-/// French (the `/stats/value` convention), then the currency.
+/// An amount as the page shows it (pure): two decimals in the reader's
+/// convention, as on `/stats/value`, then the currency.
 pub fn amount_text(a: &Amount, loc: &str) -> String {
-    let raw = crate::models::volume_value::cents_to_decimal(a.cents);
-    let number = if loc == "fr" { raw.replace('.', ",") } else { raw };
+    let number = crate::utils::localize_decimal(
+        &crate::models::volume_value::cents_to_decimal(a.cents),
+        loc,
+    );
     match &a.currency {
         Some(c) => format!("{number} {c}"),
         None => number,
@@ -53,6 +61,7 @@ pub fn value_view(volume_id: u64, values: &Value, loc: &str) -> Option<LineView>
         line: "current_value",
         target_id: Some(volume_id),
         on_volume: true,
+        currency: line.amount.currency.clone(),
         proposed: amount_text(&line.amount, loc),
         current: line.current.as_ref().map(|a| amount_text(a, loc)),
         // The filed date (RFC 3339 UTC); `with_volume_facts` shows it in
@@ -74,6 +83,7 @@ pub fn list_price_view(volume_id: u64, values: &Value, loc: &str) -> Option<Line
         line: "list_price",
         target_id: Some(volume_id),
         on_volume: true,
+        currency: line.amount.currency.clone(),
         proposed: amount_text(&line.amount, loc),
         // Story 16-3 — the purchase price this line replaces, as filed.
         current: line.replaces.as_ref().map(|a| amount_text(a, loc)),
@@ -122,10 +132,18 @@ pub async fn with_volume_facts(
             _ => {}
         }
     }
-    let facts = {
+    let (facts, library_currency) = {
         let mut conn = pool.acquire().await?;
-        VolumeValueModel::review_facts_in(&mut conn, volume_id).await?
+        let raw = ProposalModel::setting_value(&mut conn, KEY_DEFAULT_CURRENCY).await?;
+        (
+            VolumeValueModel::review_facts_in(&mut conn, volume_id).await?,
+            parse_default_currency(raw.as_deref()),
+        )
     };
+    let filed_in = |currency: &String| {
+        detail.lines.iter().filter_map(|l| l.currency.as_ref()).all(|c| c == currency)
+    };
+    let currency_changed = Some(library_currency).filter(|c| !filed_in(c));
     let Some((state, condition, edition_comment)) = facts else {
         return Ok(detail);
     };
@@ -141,6 +159,7 @@ pub async fn with_volume_facts(
     }
     let facts = VolumeFacts {
         value_changed: live_value != filed_value,
+        currency_changed,
         condition,
         edition_comment: edition_comment.filter(|c| !c.trim().is_empty()),
         purchase_price: state.purchase_price.as_ref().map(|a| amount_text(a, loc)),
@@ -171,7 +190,9 @@ mod tests {
             currency: Some("CHF".into()),
         };
         assert_eq!(amount_text(&a, "en"), "18.50 CHF");
-        assert_eq!(amount_text(&a, "fr"), "18,50 CHF");
+        for loc in ["fr", "de", "it"] {
+            assert_eq!(amount_text(&a, loc), "18,50 CHF");
+        }
     }
 
     #[test]

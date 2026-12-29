@@ -211,6 +211,7 @@ async fn refusals_write_nothing_and_say_why(pool: DbPool) {
         (json!({"volume_id": gone, "current_value": value(json!(5))}), "No volume"),
         (json!({"volume_id": vol, "current_value": value(json!(5.555))}), "at most two decimals"),
         (json!({"volume_id": vol, "current_value": value(json!(0))}), "positive amount"),
+        (json!({"volume_id": vol, "current_value": value(json!(100_000_000))}), "99999999.99"),
         (
             json!({"volume_id": vol, "current_value": {"amount": 5, "currency": "EUR"}}),
             "records values in CHF",
@@ -227,6 +228,15 @@ async fn refusals_write_nothing_and_say_why(pool: DbPool) {
         let msg = f.agent.err("propose_volume_value", args.clone()).await;
         assert!(msg.contains(needle), "{args}: {msg}");
     }
+    // #630 item 4: a source that is not a web address.
+    let msg = f
+        .agent
+        .err(
+            "propose_volume_value",
+            json!({"volume_id": vol, "current_value": value(json!(5)), "sources": ["a friend"]}),
+        )
+        .await;
+    assert!(msg.contains("Source 1 was refused"), "{msg}");
     assert_eq!(proposal_count(&pool).await, before);
 
     // One pending value proposal per volume; a rejection blocks the same
@@ -325,7 +335,9 @@ async fn acceptance_goes_stale_when_an_amount_changed(pool: DbPool) {
     soft_delete(&pool, "volumes", c).await;
     // The review warns that the value changed since filing.
     let (_, page) = f.lib.get(&f.agent.app, &format!("/proposals/{on_a}")).await;
-    assert!(text(page).contains("data-value-changed"));
+    let page = text(page);
+    assert!(page.contains("data-value-changed"));
+    assert!(!page.contains("data-currency-changed"));
     for (id, needle_en, needle_fr) in [
         (on_a, "current value changed", "valeur actuelle du volume a changé"),
         (on_b, "purchase price changed", "prix d'achat du volume a changé"),
@@ -346,6 +358,11 @@ async fn acceptance_goes_stale_when_an_amount_changed(pool: DbPool) {
         .execute(&pool)
         .await
         .unwrap();
+    // #630 item 9: the page says so before the decision.
+    let (_, page) = f.lib.get(&f.agent.app, &format!("/proposals/{on_d}")).await;
+    let page = text(page);
+    let notice = page.split("data-currency-changed").nth(1).expect("a currency notice");
+    assert!(notice.chars().take(300).collect::<String>().contains("EUR"), "{page}");
     let (status, body) = accept(&f, &pool, on_d).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body.contains("EUR"), "{body}");
@@ -848,3 +865,115 @@ async fn the_thresholds_are_set_by_an_admin_and_apply_at_once(pool: DbPool) {
     assert_eq!(items(&pool, id).await[0].1["inconsistent"], "gap");
 }
 
+/// #630 item 4 — the same amount in another currency is another value.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_currency_only_change_outdates_the_proposal(pool: DbPool) {
+    let f = fx(&pool).await;
+    let (_, vol) = volume(&pool, "Même montant", "V0530").await;
+    let set = |currency: &'static str| {
+        sqlx::query(
+            "UPDATE volumes SET current_value = 10.00, current_value_currency = ? WHERE id = ?",
+        )
+        .bind(currency)
+        .bind(vol)
+        .execute(&pool)
+    };
+    set("CHF").await.unwrap();
+    let id = file(&f, json!({"volume_id": vol, "current_value": value(json!(12)), "sources": [SRC]})).await;
+    set("EUR").await.unwrap();
+    let (status, body) = accept(&f, &pool, id).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(status_of(&pool, id).await, "stale");
+    let now = amounts(&pool, vol).await;
+    assert_eq!((now.0.as_deref(), now.1.as_deref()), (Some("10.00"), Some("EUR")));
+}
+
+/// #630 item 6 — a purchase currency stored without an amount is in the
+/// audit row of the acceptance that replaces it.
+#[sqlx::test(migrations = "./migrations")]
+async fn the_audit_keeps_a_purchase_currency_without_amount(pool: DbPool) {
+    let f = fx(&pool).await;
+    let (_, vol) = volume(&pool, "Devise seule", "V0531").await;
+    sqlx::query("UPDATE volumes SET purchase_currency = 'EUR' WHERE id = ?")
+        .bind(vol)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let id = file(
+        &f,
+        json!({"volume_id": vol, "current_value": value(json!(12)),
+               "list_price": value(json!(9.9)), "sources": [SRC]}),
+    )
+    .await;
+    let (status, body) = accept(&f, &pool, id).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(status_of(&pool, id).await, "accepted");
+    let details: String = sqlx::query_scalar(
+        "SELECT CAST(details AS CHAR) FROM admin_audit \
+         WHERE action = 'volume_value_update' AND entity_id = ?",
+    )
+    .bind(vol)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let details: Value = serde_json::from_str(&details).unwrap();
+    assert_eq!(details["old"]["purchase_price"], Value::Null);
+    assert_eq!(details["old"]["purchase_currency"], "EUR");
+    assert_eq!(details["new"]["purchase_currency"], "CHF");
+}
+
+/// #630 item 4 — the amounts are for the agent (`get_title`): the title
+/// document of the API carries none of them.
+#[sqlx::test(migrations = "./migrations")]
+async fn the_api_title_document_has_no_amounts(pool: DbPool) {
+    use tower::ServiceExt;
+    let f = fx(&pool).await;
+    let (title, vol) = volume(&pool, "Sans montant", "V0532").await;
+    sqlx::query(
+        "UPDATE volumes SET current_value = 10.00, current_value_currency = 'CHF', \
+         purchase_price = 5.00, purchase_currency = 'CHF', edition_comment = 'EO' WHERE id = ?",
+    )
+    .bind(vol)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let key = seed_key(&pool, mybibli::models::api_key::ApiKeyScope::Propose).await;
+    let request = axum::http::Request::get(format!("/api/v1/titles/{title}"))
+        .header("authorization", format!("Bearer {key}"))
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let response = f.agent.app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    let body = String::from_utf8(bytes.to_vec()).unwrap();
+    assert!(body.contains("Sans montant"), "{body}");
+    for field in ["current_value", "purchase_price", "edition_comment", "default_currency"] {
+        assert!(!body.contains(field), "{field}: {body}");
+    }
+}
+
+/// #630 item 8 — a volume moved, while its proposal is being accepted, to a
+/// title created since the transaction's snapshot is not a deleted one.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_volume_moved_to_a_new_title_is_not_read_as_deleted(pool: DbPool) {
+    use mybibli::models::volume_value::VolumeValueModel;
+    let (_, vol) = volume(&pool, "Avant", "V0533").await;
+    let mut tx = pool.begin().await.unwrap();
+    // The first plain read fixes the snapshot.
+    assert!(VolumeValueModel::find_in(&mut tx, vol, false).await.unwrap().is_some());
+    let after = seed_title(&pool, "Après").await;
+    sqlx::query("UPDATE volumes SET title_id = ? WHERE id = ?")
+        .bind(after)
+        .bind(vol)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let live = VolumeValueModel::find_in(&mut tx, vol, true).await.unwrap();
+    assert_eq!(live.map(|v| v.title_id), Some(after));
+    tx.rollback().await.unwrap();
+
+    // A title really deleted meanwhile still reads as gone.
+    soft_delete(&pool, "titles", after).await;
+    let mut tx = pool.begin().await.unwrap();
+    assert!(VolumeValueModel::find_in(&mut tx, vol, true).await.unwrap().is_none());
+}

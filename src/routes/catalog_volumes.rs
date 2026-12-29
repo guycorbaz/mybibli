@@ -224,7 +224,7 @@ pub struct VolumeAmounts {
 
 /// An amount and its optional currency, as `/stats/value` writes it (pure).
 fn amount_with_currency(amount: Option<f64>, currency: Option<&str>, loc: &str) -> Option<String> {
-    let number = crate::routes::stats::format_amount(amount?, loc);
+    let number = crate::utils::format_amount(amount?, loc);
     Some(match currency {
         Some(c) => format!("{number} {c}"),
         None => number,

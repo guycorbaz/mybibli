@@ -68,7 +68,7 @@ pub(crate) fn success_message(w: &BackupWritten, loc: &str) -> String {
         "admin.backups.written",
         locale = loc,
         file = w.file_name.as_str(),
-        size = format_bytes(w.bytes),
+        size = format_bytes(w.bytes, loc),
         titles = w.titles,
         covers = w.covers
     )

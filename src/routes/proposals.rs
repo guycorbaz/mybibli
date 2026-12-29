@@ -44,6 +44,16 @@ impl ProposalLabels {
         let full = format!("proposals.{key}");
         rust_i18n::t!(&full, locale = self.loc).to_string()
     }
+
+    /// #630 item 9 — the library's currency is no longer the proposal's.
+    pub fn currency_changed(&self, currency: &str) -> String {
+        rust_i18n::t!(
+            "proposals.value_currency_changed",
+            locale = self.loc,
+            currency = currency
+        )
+        .to_string()
+    }
 }
 
 // ─── List ───────────────────────────────────────────────
