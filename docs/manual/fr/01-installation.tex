@@ -46,8 +46,8 @@ utilisation accidentelle.
 \textbf{mybibli n'est pas conçu pour être exposé directement sur
 Internet.}\index{sécurité!exposition réseau} L'application est prévue
 pour une maisonnée sur un réseau local, et plusieurs choix assumés en
-découlent : les tentatives de connexion ne sont pas limitées, il n'y a
-pas de second facteur d'authentification, le cookie de session ne porte
+découlent : les échecs de connexion répétés sont ralentis mais
+jamais bloqués, il n'y a pas de second facteur d'authentification, le cookie de session ne porte
 l'attribut \texttt{Secure} que si vous le demandez
 (section~\ref{sec:env-vars}), et le catalogue se consulte sans
 s'identifier --- ce dernier point étant une fonctionnalité et non un
@@ -422,7 +422,7 @@ se lit comme « positionnée » et bascule silencieusement un opt-out.
 \midrule
 \multicolumn{3}{l}{\emph{Durcissement}} \\
 \texttt{MYBIBLI\_COOKIE\_SECURE} & \texttt{false} & Mettre à \texttt{true} uniquement derrière HTTPS. \\
-\texttt{MYBIBLI\_TRUSTED\_PROXIES} & --- & v1.28.1+. Proxys inverses dont les en-têtes de transfert sont crus (IP ou réseaux CIDR séparés par des virgules, ex.\ \texttt{172.18.0.0/16}), pour que les journaux montrent l'adresse du client. Vide : l'adresse du pair direct est journalisée et aucun en-tête n'est cru. Depuis la v1.30.0, un pair dont l'adresse arrive sous forme IPv6 « IPv4-mapped » (\texttt{::ffff:172.18.0.5}) correspond aux réseaux IPv6 listés comme aux réseaux IPv4 ; la ligne de démarrage \emph{client address resolution configured} du journal liste les réseaux tels que compris. \\
+\texttt{MYBIBLI\_TRUSTED\_PROXIES} & --- & v1.28.1+. Proxys inverses dont les en-têtes de transfert sont crus (IP ou réseaux CIDR séparés par des virgules, ex.\ \texttt{172.18.0.0/16}), pour que les journaux montrent l'adresse du client. Vide : l'adresse du pair direct est journalisée et aucun en-tête n'est cru. Depuis la v1.34.0, les échecs de connexion répétés sont aussi ralentis selon cette adresse : listez votre proxy, sinon tous ceux qui passent par lui partagent le même compteur. Depuis la v1.30.0, un pair dont l'adresse arrive sous forme IPv6 « IPv4-mapped » (\texttt{::ffff:172.18.0.5}) correspond aux réseaux IPv6 listés comme aux réseaux IPv4 ; la ligne de démarrage \emph{client address resolution configured} du journal liste les réseaux tels que compris. \\
 \texttt{CSP\_REPORT\_ONLY}     & \texttt{false} & Bascule l'en-tête CSP en mode report-only. \\
 \texttt{MYBIBLI\_MCP\_ALLOWED\_HOSTS} & boucle locale & Valeurs de \texttt{Host} auxquelles répond le point d'entrée des agents IA \texttt{/api/mcp} (\texttt{hôte} ou \texttt{hôte:port}, séparés par des virgules). Par défaut \texttt{localhost,127.0.0.1,::1} ; une valeur définie la remplace. Voir section~\ref{sec:agents-hosts}. \\
 \texttt{MYBIBLI\_MCP\_ALLOWED\_ORIGINS} & --- & Valeurs d'\texttt{Origin} acceptées sur \texttt{/api/mcp} ; vide, toute requête qui en porte une est refusée. \\

@@ -38,8 +38,8 @@ to prevent accidental use.
 \textbf{mybibli is not built to face the open
 internet.}\index{security!network exposure} It is designed for one
 household on one local network, and several deliberate choices follow
-from that: there is no limit on login attempts, no second
-authentication factor, the session cookie carries no \texttt{Secure}
+from that: repeated login failures are slowed down but
+never blocked, there is no second authentication factor, the session cookie carries no \texttt{Secure}
 attribute unless you set one (section~\ref{sec:env-vars}), and the
 catalogue is readable without signing in --- that last one is a
 feature, not an oversight.
@@ -391,7 +391,7 @@ and silently flips an opt-out.
 \midrule
 \multicolumn{3}{l}{\emph{Hardening}} \\
 \texttt{MYBIBLI\_COOKIE\_SECURE} & \texttt{false} & Set to \texttt{true} only behind HTTPS. \\
-\texttt{MYBIBLI\_TRUSTED\_PROXIES} & --- & v1.28.1+. Reverse proxies whose forwarding headers are believed (comma-separated IPs or CIDR networks, e.g.\ \texttt{172.18.0.0/16}), so the logs show the client's address. Empty: the direct peer's address is logged and no header is trusted. Since v1.30.0 a peer whose address arrives as an IPv4-mapped IPv6 address (\texttt{::ffff:172.18.0.5}) matches the IPv6 networks listed as well as the IPv4 ones; the startup log line \emph{client address resolution configured} lists the networks as understood. \\
+\texttt{MYBIBLI\_TRUSTED\_PROXIES} & --- & v1.28.1+. Reverse proxies whose forwarding headers are believed (comma-separated IPs or CIDR networks, e.g.\ \texttt{172.18.0.0/16}), so the logs show the client's address. Empty: the direct peer's address is logged and no header is trusted. Since v1.34.0 repeated login failures are also slowed down by this address: list your proxy, or everyone behind it shares one count. Since v1.30.0 a peer whose address arrives as an IPv4-mapped IPv6 address (\texttt{::ffff:172.18.0.5}) matches the IPv6 networks listed as well as the IPv4 ones; the startup log line \emph{client address resolution configured} lists the networks as understood. \\
 \texttt{CSP\_REPORT\_ONLY}     & \texttt{false} & Switch CSP header to report-only mode. \\
 \texttt{MYBIBLI\_MCP\_ALLOWED\_HOSTS} & loopback & \texttt{Host} values the AI-agent endpoint \texttt{/api/mcp} answers (comma-separated \texttt{host} or \texttt{host:port}). Default \texttt{localhost,127.0.0.1,::1}; a set value replaces it. See section~\ref{sec:agents-hosts}. \\
 \texttt{MYBIBLI\_MCP\_ALLOWED\_ORIGINS} & --- & \texttt{Origin} values accepted on \texttt{/api/mcp}; empty refuses any request carrying one. \\

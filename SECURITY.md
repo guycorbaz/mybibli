@@ -94,7 +94,7 @@ is known:
 
 - `MYBIBLI_COOKIE_SECURE=false` by default (§5.1), so that auth works on a NAS without HTTPS;
 - no per-user authorization scope — any Admin can act on any other Admin (§5.3);
-- no application-side login rate limit; argon2id parameters carry that load (§5.4);
+- repeated login failures are slowed down, never refused, so that nobody can lock the household out; a flood of attempts is left to the reverse proxy (§5.4);
 - a persistent `Max-Age` session cookie bounded by the inactivity timeout (§5.5);
 - `POST /login` exempt from CSRF, as the bootstrap of the token chain (§5.6);
 - `MYBIBLI_RESET_ADMIN` writing the recovery password to the log, by design (§5.7).

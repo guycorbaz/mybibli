@@ -699,6 +699,7 @@ login:
   password_label: Passwort
   submit: Anmelden
   error_invalid: "Ungültiger Benutzername oder ungültiges Passwort."
+  error_invalid_slowed: "Ungültiger Benutzername oder ungültiges Passwort. Nach mehreren Fehlversuchen dauert die Antwort einige Sekunden; mit dem richtigen Passwort werden Sie weiterhin sofort angemeldet."
   back_to_home: Zurück zur Startseite
 metadata:
   no_code: "Dieser Titel hat keine ISBN, ISSN oder UPC für die Suche. Ergänzen Sie eine beim Titel und versuchen Sie es erneut."

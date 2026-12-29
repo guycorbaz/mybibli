@@ -706,6 +706,7 @@ login:
   password_label: Password
   submit: Log in
   error_invalid: "Invalid username or password."
+  error_invalid_slowed: "Invalid username or password. After several failed attempts, the answer takes a few seconds; the right password still signs you in at once."
   back_to_home: Back to home
 metadata:
   no_code: "This title has no ISBN, ISSN or UPC to search with. Add one to the title, then try again."

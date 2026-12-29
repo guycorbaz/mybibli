@@ -7,7 +7,8 @@
 //! `X-Forwarded-For` is walked right to left and the first address that is
 //! not a trusted proxy is the client; without it, `X-Real-IP`. Anything a
 //! client could forge is ignored when the variable is unset. The result is
-//! for logs only — never for an access decision.
+//! for logs, and for how long a failed login is held back (#830) — never for
+//! an access decision.
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::OnceLock;
@@ -166,12 +167,17 @@ fn parse_hop(entry: &str) -> Option<IpAddr> {
     Some(ip)
 }
 
-/// The client address of a request, as a log field (`unknown` without a peer).
-pub fn client_addr(extensions: &Extensions, headers: &HeaderMap) -> String {
+/// The client address of a request, `None` without a peer.
+pub fn client_ip(extensions: &Extensions, headers: &HeaderMap) -> Option<IpAddr> {
     let peer = extensions
         .get::<ConnectInfo<SocketAddr>>()
         .map(|ConnectInfo(addr)| addr.ip());
     resolve(peer, headers, trusted_proxies())
+}
+
+/// The client address of a request, as a log field (`unknown` without a peer).
+pub fn client_addr(extensions: &Extensions, headers: &HeaderMap) -> String {
+    client_ip(extensions, headers)
         .map(|ip| ip.to_string())
         .unwrap_or_else(|| "unknown".to_string())
 }

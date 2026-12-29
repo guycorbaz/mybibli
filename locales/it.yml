@@ -690,6 +690,7 @@ login:
   password_label: Password
   submit: Accedi
   error_invalid: "Nome utente o password non validi."
+  error_invalid_slowed: "Nome utente o password non validi. Dopo diversi tentativi falliti la risposta richiede alcuni secondi; con la password corretta l'accesso resta immediato."
   back_to_home: Torna alla home
 metadata:
   no_code: "Questo titolo non ha ISBN, ISSN o UPC con cui cercare. Aggiungine uno al titolo, poi riprova."

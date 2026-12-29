@@ -33,6 +33,7 @@ pub mod maintenance;
 pub mod mcp_skills;
 pub mod locations;
 pub mod locking;
+pub mod login_slowdown;
 pub mod merge_proposals;
 pub mod metadata_acceptance;
 pub mod metadata_diagnosis;
