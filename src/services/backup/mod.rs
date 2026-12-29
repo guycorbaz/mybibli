@@ -259,6 +259,23 @@ pub(crate) fn create_private(path: &Path) -> std::io::Result<std::fs::File> {
         .open(path)
 }
 
+/// Open a regular file for reading; `None` when there is none at `path`
+/// (missing, a symbolic link, a directory, a FIFO…). `O_NOFOLLOW`: a link
+/// swapped in after a listing is not followed (ELOOP); `O_NONBLOCK`: a FIFO
+/// never blocks the open.
+pub(crate) fn open_regular(path: &Path) -> std::io::Result<Option<std::fs::File>> {
+    let opened = OpenOptions::new()
+        .read(true)
+        .custom_flags(nix::libc::O_NOFOLLOW | nix::libc::O_NONBLOCK)
+        .open(path);
+    match opened {
+        Ok(file) => Ok(file.metadata()?.is_file().then_some(file)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) if e.raw_os_error() == Some(nix::libc::ELOOP) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
 /// Removes the listed files when dropped, unless disarmed: a failed or
 /// abandoned backup leaves nothing in the folder.
 struct Cleanup(Vec<PathBuf>);
@@ -481,8 +498,7 @@ async fn run(
     drop(conn);
     let (buffered, sql_digest) = sql_out.finish();
     let sql_file = buffered.into_inner().map_err(|e| BackupError::Io(e.to_string()))?;
-    sql_file.sync_all()?;
-    drop(sql_file);
+    blocking("dump sync", move || Ok(sql_file.sync_all()?)).await?;
 
     // 2. Covers are listed after the dump (D3), in a blocking task (one
     //    `stat` per cover; story 19-7 review, #729 L3). Story 21-2 (D3):
@@ -500,7 +516,8 @@ async fn run(
     }
     let fingerprint = fingerprint::Fingerprint::new(sql_digest.sha256.clone(), &cover_list);
 
-    // 3. The archive, in a blocking task (tar + gzip are synchronous).
+    // 3. The archive (tar + gzip are synchronous), then 4. its rename and the
+    //    sidecar's: one blocking task (#729 L3).
     let head = archive::ManifestHead {
         instance_id: instance_id.clone(),
         mybibli_version: env!("CARGO_PKG_VERSION").to_string(),
@@ -509,26 +526,25 @@ async fn run(
         mtime: created_at.timestamp().max(0) as u64,
         tables: stats.rows.clone(),
     };
-    let archive_file = create_private(&tmp_archive).map_err(|e| folder_error(&cfg.dir, e))?;
-    let sql_path = tmp_sql.clone();
-    let outcome = tokio::task::spawn_blocking(move || {
-        archive::write_archive(archive_file, &sql_path, sql_digest, &cover_list, head)
+    let (dir, name) = (cfg.dir.clone(), file_name.clone());
+    let outcome = blocking("archive", move || {
+        let archive_file = create_private(&tmp_archive).map_err(|e| folder_error(&dir, e))?;
+        let outcome =
+            archive::write_archive(archive_file, &tmp_sql, sql_digest, &cover_list, head)?;
+        let _ = std::fs::remove_file(&tmp_sql);
+        std::fs::rename(&tmp_archive, &final_path)?;
+        let sidecar = write_sidecar(&tmp_sidecar, &outcome.archive_sha256, &name)
+            .and_then(|()| std::fs::rename(&tmp_sidecar, sidecar_path(&dir, &name)));
+        if let Err(e) = sidecar {
+            let _ = std::fs::remove_file(&final_path);
+            return Err(e.into());
+        }
+        if let Ok(d) = std::fs::File::open(&dir) {
+            let _ = d.sync_all();
+        }
+        Ok(outcome)
     })
-    .await
-    .map_err(|e| BackupError::Io(format!("archive task ended abnormally: {e}")))??;
-    let _ = std::fs::remove_file(&tmp_sql);
-
-    // 4. Rename the archive, then write and rename the sidecar.
-    std::fs::rename(&tmp_archive, &final_path)?;
-    let sidecar = write_sidecar(&tmp_sidecar, &outcome.archive_sha256, &file_name)
-        .and_then(|()| std::fs::rename(&tmp_sidecar, sidecar_path(&cfg.dir, &file_name)));
-    if let Err(e) = sidecar {
-        let _ = std::fs::remove_file(&final_path);
-        return Err(e.into());
-    }
-    if let Ok(d) = std::fs::File::open(&cfg.dir) {
-        let _ = d.sync_all();
-    }
+    .await?;
     cleanup.0.clear();
 
     let rows = stats.rows.values().sum();

@@ -182,7 +182,7 @@ pub fn write_archive(
 
     // 2. Covers: read whole (they are small), so the size in the header
     //    and the bytes hashed are the bytes written. One that vanished
-    //    since the listing is skipped.
+    //    or was replaced by a link since the listing is skipped.
     let mut summary = CoverSummary {
         count: 0,
         bytes: 0,
@@ -190,14 +190,13 @@ pub fn write_archive(
     };
     for cover in &covers.files {
         let (name, path) = (&cover.name, &cover.path);
-        let bytes = match std::fs::read(path) {
-            Ok(b) => b,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                summary.skipped += 1;
-                continue;
-            }
-            Err(e) => return Err(e.into()),
+        // #729 L4: never through a link put there since the listing.
+        let Some(mut file) = super::open_regular(path)? else {
+            summary.skipped += 1;
+            continue;
         };
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)?;
         let member = format!("{COVERS_PREFIX}{name}");
         append(&mut builder, &member, bytes.len() as u64, head.mtime, bytes.as_slice())?;
         members.push(MemberEntry {
@@ -266,8 +265,16 @@ mod tests {
         std::fs::write(&sql_path, &sql).unwrap();
         let covers_dir = tmp.path().join("covers");
         std::fs::create_dir(&covers_dir).unwrap();
-        std::fs::write(covers_dir.join("7.jpg"), b"jpeg").unwrap();
+        for name in ["7.jpg", "8.jpg", "9.jpg"] {
+            std::fs::write(covers_dir.join(name), b"jpeg").unwrap();
+        }
         let covers = super::super::covers::list_covers(&covers_dir).unwrap();
+        // #729 L4: since the listing, one is gone and one became a link to a
+        // file outside the covers folder.
+        std::fs::remove_file(covers_dir.join("8.jpg")).unwrap();
+        std::fs::remove_file(covers_dir.join("9.jpg")).unwrap();
+        std::fs::write(tmp.path().join("secret"), b"secret").unwrap();
+        std::os::unix::fs::symlink(tmp.path().join("secret"), covers_dir.join("9.jpg")).unwrap();
         let out = tmp.path().join("a.tar.gz");
         let head = ManifestHead {
             instance_id: "0123456789abcdef".into(),
@@ -311,6 +318,7 @@ mod tests {
         assert_eq!(m.last_migration, Some(42));
         assert_eq!(m.covers.count, 1);
         assert_eq!(m.covers.bytes, 4);
+        assert_eq!(m.covers.skipped, 2, "the missing one and the link");
         assert_eq!(m.members[0].sha256, sql_digest.sha256);
         assert_eq!(m.members[1].sha256, hex(&Sha256::digest(b"jpeg")));
     }

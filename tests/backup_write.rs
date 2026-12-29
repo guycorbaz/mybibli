@@ -218,6 +218,67 @@ async fn the_dump_is_its_snapshot_and_does_not_block_writers(pool: DbPool) {
     assert!(!sql.contains("Snapshot inserted later"), "a row inserted after is not in it");
 }
 
+/// A dump target that, at the first bytes of the `titles` rows, commits an
+/// edit and an insert on another connection, then goes on.
+struct WritesMeanwhile {
+    out: Vec<u8>,
+    options: Option<sqlx::mysql::MySqlConnectOptions>,
+    kept: u64,
+}
+
+impl std::io::Write for WritesMeanwhile {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.out.extend_from_slice(bytes);
+        let marker = b"INSERT INTO `titles`";
+        if self.options.is_some() && self.out.windows(marker.len()).any(|w| w == marker) {
+            let (options, kept) = (self.options.take().unwrap(), self.kept);
+            // Off this runtime: the dump's own fetch stays open meanwhile.
+            std::thread::spawn(move || {
+                tokio::runtime::Runtime::new().unwrap().block_on(async {
+                    let pool = sqlx::MySqlPool::connect_with(options).await.unwrap();
+                    tokio::time::timeout(Duration::from_secs(5), async {
+                        sqlx::query("UPDATE titles SET title = 'Edited meanwhile' WHERE id = ?")
+                            .bind(kept)
+                            .execute(&pool)
+                            .await
+                            .unwrap();
+                        seed_title(&pool, "Inserted meanwhile").await;
+                    })
+                    .await
+                    .expect("writers do not wait for the open fetch");
+                    pool.close().await;
+                });
+            })
+            .join()
+            .expect("the write commits");
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// #729 L6 — the same with the write committed while the rows of `titles`
+/// are being read.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_write_during_the_fetch_neither_waits_nor_enters_the_dump(pool: DbPool) {
+    let mut kept = 0;
+    for n in 0..1200 {
+        kept = seed_title(&pool, &format!("Fetched {n:04}")).await;
+    }
+    let mut conn = pool.acquire().await.unwrap();
+    conn.close_on_drop();
+    let options = (*pool.connect_options()).clone();
+    let mut out = WritesMeanwhile { out: Vec::new(), options: Some(options), kept };
+    dump::write_dump(&mut conn, &mut out).await.unwrap();
+    assert!(out.options.is_none(), "the write happened");
+    let sql = String::from_utf8(out.out).unwrap();
+    assert!(sql.contains("'Fetched 1199'"), "the last row, as at the snapshot");
+    assert!(!sql.contains("meanwhile"), "nothing written since");
+}
+
 // ─── Routes (AC3, AC6, AC7) ──────────────────────────────────────
 
 fn router_with_backups(pool: &DbPool, cfg: BackupConfig) -> axum::Router {
