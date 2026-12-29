@@ -1,6 +1,6 @@
-// feedback-shape.js — what modal.js and mybibli.js share when a request
-// fails (story 22-9, #710): the positive shape of a server feedback entry,
-// and the generic line's text and dismiss name. Loaded before both.
+// feedback-shape.js — what the other scripts share about feedback entries
+// (story 22-9, #710; #701): the positive shape of a server entry, the entry
+// a script shows by itself, and the generic line's text. Loaded before them.
 // Strings come from the #i18n-bundle data island (request locale); no
 // English text lives here. CSP-clean.
 (function () {
@@ -47,15 +47,26 @@
         return template ? template.replace("%{status}", shown) : shown;
     }
 
-    // The accessible name of a JS-built entry's dismiss button; "" when
-    // the bundle is unreadable (the button then keeps its visible text).
-    function dismissName() {
-        return (bundle().feedback || {}).dismiss_aria || "";
+    // An entry the browser shows by itself (#701): a copy of the server's own
+    // markup (`variant` "error" or "warning"), with `message` as plain text.
+    // Without a readable bundle: the text alone.
+    function entry(variant, message) {
+        var el = entryOf((bundle().feedback || {})[variant]);
+        var text = el && el.querySelector("[data-feedback-message]");
+        if (!text) {
+            el = document.createElement("div");
+            el.className = "feedback-entry";
+            el.setAttribute("role", "status");
+            el.setAttribute("data-feedback-variant", variant);
+            text = el;
+        }
+        text.textContent = message;
+        return el;
     }
 
     window.mybibliFeedback = {
         entryOf: entryOf,
         genericErrorText: genericErrorText,
-        dismissName: dismissName,
+        entry: entry,
     };
 })();

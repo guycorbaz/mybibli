@@ -318,7 +318,14 @@ pub fn message_with_link_html(message: &str, href: &str, link_text: &str) -> Str
 /// record as a link, inline (see [`message_with_link_html`]): the manual
 /// title form's ISBN refusal names the title that holds the ISBN.
 pub fn feedback_html_with_inline_link(variant: &str, message: &str, href: &str, link_text: &str) -> String {
-    feedback_html_entry(variant, &message_with_link_html(message, href, link_text), "", "")
+    feedback_html_entry(
+        "",
+        variant,
+        &message_with_link_html(message, href, link_text),
+        "",
+        "",
+        crate::i18n::current_locale(),
+    )
 }
 
 /// Shared renderer behind [`feedback_html`] and [`feedback_html_undoable`].
@@ -331,16 +338,30 @@ fn feedback_html_action(
     suggestion: &str,
     extra_action_html: &str,
 ) -> String {
-    feedback_html_entry(variant, &html_escape(message), suggestion, extra_action_html)
+    feedback_html_entry(
+        "",
+        variant,
+        &html_escape(message),
+        suggestion,
+        extra_action_html,
+        crate::i18n::current_locale(),
+    )
 }
 
-/// The entry markup; `message_html` is inserted verbatim — callers pass
-/// it escaped ([`feedback_html_action`], [`message_with_link_html`]).
-fn feedback_html_entry(
+/// The entry markup, written here (#701; the wish list's "you now own this"
+/// panel, `routes/wishlist.rs`, has its own frame): the entries the
+/// browser builds are copies of [`build_js_i18n_bundle`]'s, rendered here.
+///
+/// `attrs` (attributes of the root element, e.g. an id and `hx-swap-oob`),
+/// `message_html` and `extra_action_html` are inserted verbatim: callers
+/// escape what they put in them. `loc` names the dismiss button.
+pub fn feedback_html_entry(
+    attrs: &str,
     variant: &str,
     message_html: &str,
     suggestion: &str,
     extra_action_html: &str,
+    loc: &str,
 ) -> String {
     let (border_color, bg_color, icon_color, icon_path) = match variant {
         "success" => (
@@ -381,7 +402,7 @@ fn feedback_html_entry(
     let dismiss_html = if variant == "warning" || variant == "error" {
         let name = html_escape(&rust_i18n::t!(
             "feedback.dismiss_aria",
-            locale = crate::i18n::current_locale()
+            locale = loc
         ));
         format!(r#"<button type="button" class="text-stone-500 dark:text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 p-1 min-w-[44px] min-h-[44px] md:min-w-[36px] md:min-h-[36px] flex items-center justify-center" aria-label="{name}" data-action="dismiss-feedback"><svg class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" /></svg></button>"#)
     } else {
@@ -389,17 +410,18 @@ fn feedback_html_entry(
     };
 
     format!(
-        r#"<div class="p-3 border-l-4 {} {} rounded-r feedback-entry" role="status" data-feedback-variant="{}">
+        r#"<div {}class="p-3 border-l-4 {} {} rounded-r feedback-entry" role="status" data-feedback-variant="{}">
   <div class="flex items-start gap-2">
     <svg class="{} w-5 h-5 shrink-0 mt-0.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">{}</svg>
     <div class="flex-1">
-      <p class="text-stone-700 dark:text-stone-300">{}</p>
+      <p data-feedback-message class="text-stone-700 dark:text-stone-300">{}</p>
       {}
       {}
     </div>
     {}
   </div>
 </div>"#,
+        if attrs.is_empty() { String::new() } else { format!("{attrs} ") },
         border_color,
         bg_color,
         variant,
@@ -734,10 +756,11 @@ pub fn build_js_i18n_bundle(locale: &str) -> String {
             "search_session_expired": rust_i18n::t!("error.search_session_expired", locale = locale).to_string(),
             "log_in_again": rust_i18n::t!("error.log_in_again", locale = locale).to_string(),
         },
-        // Story 22-9 (#710 item 4) — the dismiss name of the generic error
-        // line `static/js/mybibli.js` builds.
+        // #701 — the entries the browser shows by itself: the server's own
+        // markup with an empty message, filled by `feedback-shape.js`.
         "feedback": {
-            "dismiss_aria": rust_i18n::t!("feedback.dismiss_aria", locale = locale).to_string(),
+            "error": feedback_html_entry("", "error", "", "", "", locale),
+            "warning": feedback_html_entry("", "warning", "", "", "", locale),
         },
         // Camera scan — the button, dialog and status lines that
         // `static/js/camera-scan.js` builds.
@@ -1449,24 +1472,45 @@ mod tests {
         }
     }
 
-    /// Story 22-9 (#710 item 4) — the generic error line's dismiss name
-    /// travels in the bundle, in the request locale.
+    /// #701 — the entries the browser shows by itself are the server's own
+    /// markup, dismiss name included, in the request locale.
     #[test]
-    fn js_i18n_bundle_carries_the_feedback_dismiss_name_in_each_locale() {
+    fn js_i18n_bundle_carries_the_empty_feedback_entries_in_each_locale() {
         for loc in ["en", "fr", "de", "it"] {
             let v: serde_json::Value = serde_json::from_str(&build_js_i18n_bundle(loc)).unwrap();
-            assert_eq!(
-                v["feedback"]["dismiss_aria"].as_str().unwrap(),
-                rust_i18n::t!("feedback.dismiss_aria", locale = loc).as_ref(),
-                "{loc}"
-            );
+            let name = rust_i18n::t!("feedback.dismiss_aria", locale = loc).to_string();
+            for variant in ["error", "warning"] {
+                let entry = v["feedback"][variant].as_str().unwrap();
+                assert_eq!(entry, feedback_html_entry("", variant, "", "", "", loc));
+                assert!(entry.contains(&format!("aria-label=\"{}\"", html_escape(&name))), "{loc}: {entry}");
+                assert_eq!(entry.matches("data-feedback-message").count(), 1);
+            }
         }
-        let name = |loc: &str| {
-            let v: serde_json::Value = serde_json::from_str(&build_js_i18n_bundle(loc)).unwrap();
-            v["feedback"]["dismiss_aria"].as_str().unwrap().to_string()
-        };
-        assert_eq!(name("en"), "Dismiss");
-        assert_ne!(name("fr"), name("en"));
+    }
+
+    /// #701 — the markup is written once: no other source file, template or
+    /// script builds an entry's frame by hand.
+    #[test]
+    fn the_feedback_entry_markup_is_written_once() {
+        fn walk(dir: &std::path::Path, found: &mut Vec<String>) {
+            for entry in std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()) {
+                if entry.is_dir() {
+                    if !entry.ends_with("vendor") {
+                        walk(&entry, found);
+                    }
+                } else if let Ok(text) = std::fs::read_to_string(&entry)
+                    && text.contains(concat!("rounded-r", " feedback-entry"))
+                {
+                    found.push(entry.display().to_string());
+                }
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut found = Vec::new();
+        for dir in ["src", "templates", "static/js"] {
+            walk(&root.join(dir), &mut found);
+        }
+        assert_eq!(found, [root.join("src/utils.rs").display().to_string()]);
     }
 
     /// Camera scan — every string `camera-scan.js` reads travels in the

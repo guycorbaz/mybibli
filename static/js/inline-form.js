@@ -84,14 +84,7 @@
         evt.preventDefault();
         var fbList = document.getElementById("feedback-list");
         if (!fbList) return;
-        var entry = document.createElement("div");
-        entry.className = "feedback-entry p-3 border-l-4 border-amber-500 bg-amber-50 dark:bg-amber-900/20 rounded-r";
-        entry.setAttribute("role", "status");
-        entry.setAttribute("data-feedback-variant", "warning");
-        var msg = document.createElement("p");
-        msg.className = "text-stone-700 dark:text-stone-300";
-        msg.textContent = getModalBusyMessage();
-        entry.appendChild(msg);
+        var entry = window.mybibliFeedback.entry("warning", getModalBusyMessage());
         fbList.appendChild(entry);
         setTimeout(function () {
             if (entry.parentNode) entry.parentNode.removeChild(entry);

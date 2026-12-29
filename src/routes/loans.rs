@@ -793,7 +793,9 @@ mod tests {
         };
         let at = build_loans_template_for_test(loan(30)).render().unwrap();
         assert!(!at.contains(">Overdue<"), "30 days at threshold 30 is not overdue");
-        assert!(!at.contains("text-red-600"));
+        // The page itself: its head carries the red error entry for the scripts.
+        let (_, page) = at.split_once("</head>").unwrap();
+        assert!(!page.contains("text-red-600"));
         let above = build_loans_template_for_test(loan(31)).render().unwrap();
         assert_eq!(above.matches(">Overdue<").count(), 2, "card and row");
     }

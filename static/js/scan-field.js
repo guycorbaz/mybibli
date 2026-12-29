@@ -57,39 +57,11 @@
         var feedbackList = document.querySelector(targetSelector || "#feedback-list");
         if (!feedbackList) return;
 
-        var colors = {
-            error: {
-                border: "border-red-500",
-                bg: "bg-red-50 dark:bg-red-900/20",
-                icon: "text-red-600 dark:text-red-400",
-                svg: '<path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.28 7.22a.75.75 0 00-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 101.06 1.06L10 11.06l1.72 1.72a.75.75 0 101.06-1.06L11.06 10l1.72-1.72a.75.75 0 00-1.06-1.06L10 8.94 8.28 7.22z" clip-rule="evenodd" />'
-            }
-        };
-
-        var c = colors[variant] || colors.error;
-        var escapedMessage = message
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;")
-            .replace(/'/g, "&#x27;");
-
-        var dismissName = window.mybibliFeedback.dismissName().replace(/&/g, "&amp;").replace(/"/g, "&quot;");
-        var html = '<div class="p-3 border-l-4 ' + c.border + " " + c.bg +
-            ' rounded-r feedback-entry" role="status" data-feedback-variant="' + variant + '">' +
-            '<div class="flex items-start gap-2">' +
-            '<svg class="' + c.icon + ' w-5 h-5 shrink-0 mt-0.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">' +
-            c.svg + '</svg>' +
-            '<div class="flex-1"><p class="text-stone-700 dark:text-stone-300">' +
-            escapedMessage + '</p></div>' +
-            '<button type="button" class="text-stone-500 dark:text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 p-1 min-w-[44px] min-h-[44px] md:min-w-[36px] md:min-h-[36px] flex items-center justify-center" aria-label="' + dismissName + '" data-action="dismiss-feedback">' +
-            '<svg class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" /></svg>' +
-            '</button></div></div>';
-
+        var entry = window.mybibliFeedback.entry(variant, message);
         // Story 17-2: a field whose answers replace each other (the title
         // page) shows only the latest one, as the server's answer would.
-        if (swap === "innerHTML") feedbackList.innerHTML = html;
-        else feedbackList.insertAdjacentHTML("afterbegin", html);
+        if (swap === "innerHTML") feedbackList.textContent = "";
+        feedbackList.insertBefore(entry, feedbackList.firstChild);
     }
 
     // Story 17-2 (Rule #21): when a modal of #modal-slot closes and nothing
