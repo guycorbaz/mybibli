@@ -377,10 +377,7 @@ pub fn check_image_bytes(
 /// 12-2, #535). The re-encode is deterministic for the same pixels.
 pub fn cover_fingerprint(jpeg: &[u8]) -> String {
     use sha2::{Digest, Sha256};
-    Sha256::digest(jpeg)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    crate::utils::hex(&Sha256::digest(jpeg))
 }
 
 /// The proposal item (see the module doc for the contract).

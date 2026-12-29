@@ -26,10 +26,7 @@ pub const MANIFEST_MEMBER: &str = "manifest.json";
 /// Folder of the cover members.
 pub const COVERS_PREFIX: &str = "covers/";
 
-/// Lowercase hex of a byte string.
-pub fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
+pub use crate::utils::hex;
 
 /// SHA-256 (hex) and size of what went through a [`HashingWriter`].
 #[derive(Debug, Clone, PartialEq, Eq)]

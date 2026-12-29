@@ -21,7 +21,7 @@
 //! - `tools/` — one adapter per tool over `services/`.
 //! - `config.rs` — operator configuration (`MYBIBLI_MCP_ALLOWED_HOSTS`,
 //!   `MYBIBLI_MCP_ALLOWED_ORIGINS`, body cap).
-//! - `transport.rs` — the only file naming `rmcp` (pinned `=3.8.0`,
+//! - `transport.rs` — the only file naming `rmcp` (pinned `=3.17.1`,
 //!   NFR46). A hand-written transport would replace it alone.
 
 mod config;

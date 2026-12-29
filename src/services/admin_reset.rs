@@ -48,10 +48,8 @@ pub fn parse_reset_request(raw: Option<String>) -> Option<String> {
 /// never appear; the alphabet is `[A-Za-z0-9_-]`).
 pub fn generate_recovery_password() -> String {
     use base64::Engine;
-    use rand::RngCore;
 
-    let mut bytes = [0u8; RECOVERY_PASSWORD_BYTES];
-    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    let bytes: [u8; RECOVERY_PASSWORD_BYTES] = rand::random();
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
 }
 

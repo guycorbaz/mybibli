@@ -592,7 +592,7 @@ async fn non_object_arguments_are_refused_by_the_transport(pool: DbPool) {
         )
         .await;
         assert!(res["result"].is_null(), "{res}");
-        // rmcp 3.8.0 cannot decode the params and answers -32601.
+        // rmcp 3.17.1 cannot decode the params and answers -32601.
         assert!(res["error"]["code"].is_i64(), "{res}");
     }
 }

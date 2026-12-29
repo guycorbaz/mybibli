@@ -251,7 +251,7 @@ pub fn series_update_fingerprint(
             .collect::<Vec<_>>()
             .join(","),
     );
-    format!("{:x}", Sha256::digest(canonical.as_bytes()))
+    crate::utils::hex(&Sha256::digest(canonical.as_bytes()))
 }
 
 fn target_of(line: &SubjectLine<'_>, table: ProposalTargetTable) -> Option<u64> {
@@ -837,10 +837,7 @@ mod tests {
         // Pinned: a change of this value changes stored keys.
         assert_eq!(
             fp(None, Some("closed"), Some(Some(24)), &[]),
-            format!(
-                "{:x}",
-                <sha2::Sha256 as sha2::Digest>::digest(b"type=closed;total=24;remove=")
-            )
+            crate::utils::hex(&<sha2::Sha256 as sha2::Digest>::digest(b"type=closed;total=24;remove="))
         );
         // The name folds like a creation key; removals are a set.
         assert_eq!(

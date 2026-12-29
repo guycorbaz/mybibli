@@ -8,6 +8,11 @@ pub mod local_time;
 mod isbn;
 pub use isbn::{IsbnError, isbn_lookup_form, normalize_isbn_input, parse_isbn};
 
+/// Lowercase hex of a byte string.
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// Generate a STANDARD-base64-encoded 32-byte session token (44 chars
 /// w/ padding). Canonical implementation for `sessions.token`. Earlier
 /// versions of the codebase duplicated this function across
@@ -1108,6 +1113,12 @@ mod tests {
         assert_eq!(ean13_check_digit("977000000000"), Some(3));
         assert_eq!(ean13_check_digit("97820703602"), None); // too short
         assert_eq!(ean13_check_digit("97820703602A"), None); // non-digit
+    }
+
+    #[test]
+    fn hex_is_lowercase_with_two_digits_per_byte() {
+        assert_eq!(hex(&[0, 9, 10, 255]), "00090aff");
+        assert_eq!(hex(&[]), "");
     }
 
     #[test]
