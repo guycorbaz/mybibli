@@ -7,8 +7,8 @@
 // existing `/?filter=genre:N` filter route. CSP-clean: no inline
 // styles, no inline scripts, no eval.
 //
-// Chart.js vendored at `/static/js/vendor/chart.umd.js` (v4.5.1 UMD
-// build, SHA256 ecc3cd1eeb8c34d2178e3f59fd63ec5a3d84358c11730af0b9958dc886d7652a).
+// Chart.js vendored at `/static/js/vendor/chart.umd.js` (v4.6.4 UMD
+// build, SHA256 00b420295b61f4b3828c7fa0cce0498028597240923b3576d34242ae5a752fb4).
 
 (function () {
     "use strict";
