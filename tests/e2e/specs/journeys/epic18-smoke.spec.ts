@@ -4,7 +4,7 @@
  *
  * Journey:
  *   loginAs(admin) → a title scanned on /catalog, so the dashboard has data
- *   → the dashboard's genre donut is drawn by the vendored Chart.js 4.5.1
+ *   → the dashboard's genre donut is drawn by the vendored Chart.js 4.6.4
  *   (18-1) → two series created; one deleted from a second tab, then
  *   "Delete" on its stale page shows the server's not-found message in the
  *   page's feedback region, focus kept (18-5) → a read key lists the kept
@@ -54,13 +54,13 @@ test.describe("Epic 18 smoke — maintenance", () => {
       timeout: 10000,
     });
 
-    // 18-1 — the donut is drawn by the vendored Chart.js 4.5.1.
+    // 18-1 — the donut is drawn by the vendored Chart.js 4.6.4.
     await page.goto("/");
     const canvas = page.locator("#stats-by-genre-canvas");
     await expect(canvas).toBeVisible({ timeout: 10000 });
     await expect
       .poll(() => page.evaluate(() => (window as unknown as { Chart?: { version: string } }).Chart?.version))
-      .toBe("4.5.1");
+      .toBe("4.6.4");
     const box = await canvas.boundingBox();
     expect(box && box.width > 0 && box.height > 0).toBe(true);
 
