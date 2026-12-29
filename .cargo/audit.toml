@@ -12,16 +12,6 @@
 
 [advisories]
 ignore = [
-    # Marvin attack: timing sidechannel in RSA decryption/signing.
-    # Reached through sqlx-mysql, which uses `rsa` only to ENCRYPT the
-    # password with the server's public key during MySQL auth. The
-    # attack needs a decryption oracle over a private key; the client
-    # holds no private key, so the premise does not exist here. No
-    # patched release exists upstream as of 2026-08 — RustSec lists the
-    # advisory with an empty `patched` set. Revisit when sqlx moves off
-    # `rsa` or a constant-time release lands.
-    "RUSTSEC-2023-0071",
-
     # Stack overflow in lopdf when PARSING deeply nested PDF objects.
     # Reached through genpdf -> printpdf -> lopdf 0.26. mybibli only
     # ever WRITES PDFs (the wish-list export, services/wishlist_pdf.rs);
@@ -29,15 +19,4 @@ ignore = [
     # is ever parsed. The fix is lopdf >= 0.42, which is out of reach
     # without genpdf itself upgrading. Revisit if we ever import PDFs.
     "RUSTSEC-2026-0187",
-
-    # Bundled SQLite CVE in libsqlite3-sys 0.30.1. The crate sits in
-    # Cargo.lock only as sqlx's optional `sqlx-sqlite`; mybibli enables
-    # the `mysql` driver only, and
-    # `cargo tree --target all -i libsqlite3-sys -e all` prints nothing,
-    # so it is never compiled. Remove when sqlx moves to
-    # libsqlite3-sys >= 0.39 or drops it from the lock: the sqlx 0.9
-    # upgrade, planned in the major-upgrade epic after epic 18 (#681).
-    # (RUSTSEC-2026-0462, rmcp's client buffering, left with rmcp 3.9.0
-    # in story 18-3.)
-    "RUSTSEC-2026-0459",
 ]

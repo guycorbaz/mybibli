@@ -893,7 +893,7 @@ impl VolumeModel {
             order_by_clause(sql_col, sort_dir)
         );
 
-        let rows = sqlx::query(&data_sql)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(data_sql))
             .bind(location_id)
             .bind(crate::models::DEFAULT_PAGE_SIZE)
             .bind(offset)

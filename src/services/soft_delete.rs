@@ -62,7 +62,7 @@ impl SoftDeleteService {
             table
         );
 
-        let result = sqlx::query(&query_str).bind(id).execute(&mut *conn).await?;
+        let result = sqlx::query(sqlx::AssertSqlSafe(query_str)).bind(id).execute(&mut *conn).await?;
 
         if result.rows_affected() == 0 {
             return Err(AppError::NotFound(

@@ -73,7 +73,7 @@ pub async fn search_candidates(
          ORDER BY CASE WHEN t.isbn = ? THEN 0 ELSE 1 END, t.title ASC, t.id ASC \
          LIMIT {MOVE_CANDIDATE_LIMIT}"
     );
-    let rows = sqlx::query(&sql)
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(exclude_title_id)
         .bind(crate::utils::like_contains_pattern(trimmed))
         .bind(crate::utils::like_contains_pattern(&compact))
@@ -92,7 +92,7 @@ pub async fn find_candidate(
 ) -> Result<Option<MoveCandidate>, AppError> {
     let sql =
         format!("SELECT {CANDIDATE_COLUMNS} FROM titles t WHERE t.id = ? AND t.deleted_at IS NULL");
-    let row = sqlx::query(&sql)
+    let row = sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(title_id)
         .fetch_optional(pool)
         .await?;

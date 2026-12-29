@@ -463,7 +463,7 @@ impl SeriesModel {
             ),
             gaps
         );
-        let (total,): (i64,) = sqlx::query_as(&count_sql)
+        let (total,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(count_sql))
             .bind(&pattern)
             .fetch_one(pool)
             .await?;
@@ -479,7 +479,7 @@ impl SeriesModel {
             ),
             gaps
         );
-        let rows = sqlx::query(&page_sql)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(page_sql))
             .bind(&pattern)
             .bind(DEFAULT_PAGE_SIZE)
             .bind(offset)

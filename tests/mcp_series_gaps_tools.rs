@@ -61,7 +61,7 @@ async fn complete_title(pool: &DbPool, title: &str) -> u64 {
 
 async fn set(pool: &DbPool, title_id: u64, column: &str, value: Option<&str>) {
     let sql = format!("UPDATE titles SET {column} = ? WHERE id = ?");
-    sqlx::query(&sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(value)
         .bind(title_id)
         .execute(pool)

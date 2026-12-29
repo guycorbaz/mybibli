@@ -65,11 +65,11 @@ impl TrashService {
         // Story 22-4 (#722 item 3, Rule #22): the row by its primary key
         // only, never a range of `idx_*_deleted_at`.
         let result = sqlx::query(
-            &format!(
+            sqlx::AssertSqlSafe(format!(
                 "UPDATE {} FORCE INDEX (PRIMARY) SET {} WHERE id = ? AND deleted_at IS NOT NULL AND version = ?",
                 table,
                 restore_set_clause(table)
-            ),
+            )),
         )
         .bind(id as i64)
         .bind(version)
@@ -79,7 +79,7 @@ impl TrashService {
         // Check if update succeeded
         if result.rows_affected() == 0 {
             // Check if item exists at all (within the same tx snapshot).
-            let exists = sqlx::query(&format!("SELECT id FROM {} WHERE id = ?", table))
+            let exists = sqlx::query(sqlx::AssertSqlSafe(format!("SELECT id FROM {} WHERE id = ?", table)))
                 .bind(id as i64)
                 .fetch_optional(&mut *tx)
                 .await?;
@@ -104,10 +104,10 @@ impl TrashService {
             _ => "name",
         };
 
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT CAST(id AS SIGNED) as id, '{}' as table_name, {} as item_name, CAST(deleted_at AS DATETIME) as deleted_at, version FROM {} WHERE id = ?",
             table, item_col, table
-        ))
+        )))
         .bind(id as i64)
         .fetch_optional(pool)
         .await?
@@ -242,7 +242,7 @@ impl TrashService {
                         "DELETE FROM title_series WHERE series_id = ? AND title_id IN ({})",
                         placeholders
                     );
-                    let mut q = sqlx::query(&query_str).bind(id as i64);
+                    let mut q = sqlx::query(sqlx::AssertSqlSafe(query_str)).bind(id as i64);
                     for tid in &conflict_title_ids {
                         q = q.bind(*tid);
                     }
@@ -256,11 +256,11 @@ impl TrashService {
 
         // Now restore: UPDATE with optimistic locking
         let result = sqlx::query(
-            &format!(
+            sqlx::AssertSqlSafe(format!(
                 "UPDATE {} FORCE INDEX (PRIMARY) SET {} WHERE id = ? AND deleted_at IS NOT NULL AND version = ?",
                 table,
                 restore_set_clause(table)
-            ),
+            )),
         )
         .bind(id as i64)
         .bind(version)
@@ -287,10 +287,10 @@ impl TrashService {
             _ => "name",
         };
 
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT CAST(id AS SIGNED) as id, '{}' as table_name, {} as item_name, CAST(deleted_at AS DATETIME) as deleted_at, version FROM {} WHERE id = ?",
             table, item_col, table
-        ))
+        )))
         .bind(id as i64)
         .fetch_optional(pool)
         .await?
@@ -454,14 +454,14 @@ impl TrashService {
 
         for child in children {
             let sql = format!("DELETE FROM {child} WHERE {fk_column} = ?");
-            sqlx::query(&sql)
+            sqlx::query(sqlx::AssertSqlSafe(sql))
                 .bind(id as i64)
                 .execute(&mut *tx)
                 .await?;
         }
 
         // Hard delete the parent with optimistic locking.
-        let result = sqlx::query(&format!("DELETE FROM {} WHERE id = ? AND version = ?", table))
+        let result = sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {} WHERE id = ? AND version = ?", table)))
             .bind(id as i64)
             .bind(version)
             .execute(&mut *tx)
@@ -472,7 +472,7 @@ impl TrashService {
             // — otherwise the cascade DELETEs we just queued would
             // commit while the parent stayed put.
             tx.rollback().await?;
-            let exists = sqlx::query(&format!("SELECT id FROM {} WHERE id = ?", table))
+            let exists = sqlx::query(sqlx::AssertSqlSafe(format!("SELECT id FROM {} WHERE id = ?", table)))
                 .bind(id as i64)
                 .fetch_optional(pool)
                 .await?;

@@ -137,7 +137,7 @@ Migrations live in `migrations/`. The SQLx offline cache in `.sqlx/` is committe
 stay in sync:
 
 ```bash
-cargo sqlx prepare                   # after any query change
+cargo sqlx prepare                   # after any query change (database named mybibli_rust_test, migrated)
 cargo sqlx prepare --check --workspace -- --all-targets
 ```
 

@@ -78,7 +78,7 @@ pub async fn find_timestamps(
          FROM {} WHERE id = ? AND deleted_at IS NULL",
         table.as_sql()
     );
-    let row = sqlx::query(&sql).bind(id).fetch_optional(pool).await?;
+    let row = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(id).fetch_optional(pool).await?;
     Ok(match row {
         Some(r) => Some(RecordTimestamps {
             created_at: r.try_get("created_at")?,
@@ -99,7 +99,7 @@ pub async fn find_title_added(
         "SELECT CAST(t.created_at AS DATETIME) AS created_at, {LAST_ADDED_AT_SQL} AS last_added_at \
          FROM titles t WHERE t.id = ? AND t.deleted_at IS NULL"
     );
-    let row = sqlx::query(&sql)
+    let row = sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(title_id)
         .fetch_optional(pool)
         .await?;
@@ -120,7 +120,7 @@ pub async fn title_added_since(
         "SELECT COUNT(*) FROM titles t WHERE t.id = ? AND t.deleted_at IS NULL AND {}",
         added_since_predicate("?")
     );
-    let (n,): (i64,) = sqlx::query_as(&sql)
+    let (n,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(title_id)
         .bind(since)
         .bind(since)

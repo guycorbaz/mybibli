@@ -160,11 +160,11 @@ impl TitleMergeModel {
         manually_edited: Option<&str>,
     ) -> Result<(), AppError> {
         let sets: String = columns.iter().map(|c| format!("k.{c} = d.{c}, ")).collect();
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE titles k JOIN titles d ON d.id = ? \
              SET {sets}k.manually_edited_fields = ?, k.version = k.version + 1, k.updated_at = NOW() \
              WHERE k.id = ? AND k.deleted_at IS NULL"
-        ))
+        )))
         .bind(from)
         .bind(manually_edited)
         .bind(to)

@@ -123,7 +123,7 @@ impl ValueCoverageModel {
              JOIN titles t ON t.id = v.title_id AND t.deleted_at IS NULL \
              WHERE v.deleted_at IS NULL"
         );
-        let r = sqlx::query(&sql).bind(old_before).fetch_one(pool).await?;
+        let r = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(old_before).fetch_one(pool).await?;
         Ok(coverage_of(&r, false)?)
     }
 
@@ -141,7 +141,7 @@ impl ValueCoverageModel {
              WHERE v.deleted_at IS NULL \
              GROUP BY g.id, g.name"
         );
-        let mut rows = sqlx::query(&sql)
+        let mut rows = sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(old_before)
             .fetch_all(pool)
             .await?
@@ -169,7 +169,7 @@ impl ValueCoverageModel {
              WHERE v.deleted_at IS NULL \
              GROUP BY s.id, s.name"
         );
-        let mut rows = sqlx::query(&sql)
+        let mut rows = sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(old_before)
             .fetch_all(pool)
             .await?
@@ -209,7 +209,7 @@ impl ValueCoverageModel {
         }
         let from = "FROM volumes v JOIN titles t ON t.id = v.title_id AND t.deleted_at IS NULL";
         let count_sql = format!("SELECT CAST(COUNT(*) AS SIGNED) {from} WHERE {where_sql}");
-        let mut count = sqlx::query_scalar::<_, i64>(&count_sql);
+        let mut count = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(count_sql));
         if let Some(g) = filter.genre_id {
             count = count.bind(g);
         }
@@ -236,7 +236,7 @@ impl ValueCoverageModel {
                       t.title, v.label \
              LIMIT ? OFFSET ?"
         );
-        let mut q = sqlx::query(&list_sql);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(list_sql));
         if let Some(g) = filter.genre_id {
             q = q.bind(g);
         }

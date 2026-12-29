@@ -65,9 +65,9 @@ async fn seed_label(pool: &DbPool, name: &str) -> u64 {
 }
 
 async fn attach_by_hand(pool: &DbPool, table: &str, fk: &str, id: u64, label: u64) {
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO {table} ({fk}, label_id) VALUES (?, ?)"
-    ))
+    )))
     .bind(id)
     .bind(label)
     .execute(pool)

@@ -152,7 +152,7 @@ pub async fn apply_with(pool: &DbPool, seed_enabled: bool) -> Result<u64, sqlx::
           WHERE token = ? \
              OR user_id IN (SELECT id FROM users WHERE {SEEDED_USER_PREDICATE})"
     );
-    let sessions_removed = sqlx::query(&sessions_sql)
+    let sessions_removed = sqlx::query(sqlx::AssertSqlSafe(sessions_sql))
         .bind(DEV_SESSION_TOKEN)
         .bind(ADMIN_SEED_HASH)
         .bind(LIBRARIAN_SEED_HASH)
@@ -161,7 +161,7 @@ pub async fn apply_with(pool: &DbPool, seed_enabled: bool) -> Result<u64, sqlx::
         .rows_affected();
 
     let users_sql = format!("DELETE FROM users WHERE {SEEDED_USER_PREDICATE}");
-    let removed = sqlx::query(&users_sql)
+    let removed = sqlx::query(sqlx::AssertSqlSafe(users_sql))
         .bind(ADMIN_SEED_HASH)
         .bind(LIBRARIAN_SEED_HASH)
         .execute(&mut *tx)

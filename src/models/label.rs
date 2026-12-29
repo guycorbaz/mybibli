@@ -340,12 +340,12 @@ impl LabelModel {
         let fk = target.fk_column();
         // `version` is assigned before `deleted_at`: MariaDB evaluates the
         // assignments left to right, so it still sees the old `deleted_at`.
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "INSERT INTO {table} ({fk}, label_id) VALUES (?, ?) \
              ON DUPLICATE KEY UPDATE \
                  version = IF(deleted_at IS NULL, version, version + 1), \
                  deleted_at = NULL"
-        ))
+        )))
         .bind(target.id())
         .bind(label_id)
         .execute(&mut *conn)
@@ -362,9 +362,9 @@ impl LabelModel {
         lock: bool,
     ) -> Result<Option<LabelModel>, AppError> {
         let lock = if lock { " LOCK IN SHARE MODE" } else { "" };
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT id, name, color, version FROM labels WHERE id = ? AND deleted_at IS NULL{lock}"
-        ))
+        )))
         .bind(id)
         .fetch_optional(&mut *conn)
         .await?;
@@ -396,9 +396,9 @@ impl LabelModel {
     ) -> Result<bool, AppError> {
         let table = target.table();
         let fk = target.fk_column();
-        let found: Option<u64> = sqlx::query_scalar(&format!(
+        let found: Option<u64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT id FROM {table} WHERE {fk} = ? AND label_id = ? AND deleted_at IS NULL LIMIT 1"
-        ))
+        )))
         .bind(target.id())
         .bind(label_id)
         .fetch_optional(&mut *conn)
@@ -424,7 +424,7 @@ impl LabelModel {
              WHERE vl.volume_id IN ({placeholders}) AND vl.deleted_at IS NULL \
              ORDER BY l.name"
         );
-        let mut q = sqlx::query(&sql);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
         for id in volume_ids {
             q = q.bind(id);
         }
@@ -440,10 +440,10 @@ impl LabelModel {
     pub async fn detach(pool: &DbPool, target: LabelTarget, label_id: u64) -> Result<(), AppError> {
         let table = target.table();
         let fk = target.fk_column();
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE {table} SET deleted_at = NOW(), version = version + 1 \
              WHERE {fk} = ? AND label_id = ? AND deleted_at IS NULL"
-        ))
+        )))
         .bind(target.id())
         .bind(label_id)
         .execute(pool)
@@ -455,11 +455,11 @@ impl LabelModel {
     pub async fn list_for(pool: &DbPool, target: LabelTarget) -> Result<Vec<LabelModel>, AppError> {
         let table = target.table();
         let fk = target.fk_column();
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT l.id, l.name, l.color, l.version FROM {table} j \
              JOIN labels l ON l.id = j.label_id AND l.deleted_at IS NULL \
              WHERE j.{fk} = ? AND j.deleted_at IS NULL ORDER BY l.name"
-        ))
+        )))
         .bind(target.id())
         .fetch_all(pool)
         .await?;

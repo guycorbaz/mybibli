@@ -166,7 +166,7 @@ impl ExpectedTomeModel {
              WHERE e.series_id = ? AND e.deleted_at IS NULL \
              ORDER BY e.position ASC, e.id ASC"
         );
-        let rows = sqlx::query(&sql).bind(series_id).fetch_all(pool).await?;
+        let rows = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(series_id).fetch_all(pool).await?;
         rows.iter()
             .map(map_row)
             .collect::<Result<Vec<_>, _>>()
@@ -219,7 +219,7 @@ impl ExpectedTomeModel {
         let sql = format!(
             "SELECT {ROW_COLUMNS} {ROW_JOINS} WHERE e.id = ? AND e.deleted_at IS NULL{lock}"
         );
-        let row = sqlx::query(&sql)
+        let row = sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(id)
             .fetch_optional(&mut *conn)
             .await?;
@@ -417,7 +417,7 @@ impl ExpectedTomeModel {
             "SELECT id, name, series_type, total_volume_count FROM series \
              WHERE id IN ({marks}) AND deleted_at IS NULL ORDER BY id ASC FOR UPDATE"
         );
-        let mut q = sqlx::query(&sql);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
         for id in ids {
             q = q.bind(id);
         }
@@ -447,7 +447,7 @@ impl ExpectedTomeModel {
              ORDER BY e.id ASC FOR UPDATE",
             settled_predicate!()
         );
-        let mut q = sqlx::query(&sql).bind(isbn);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(isbn);
         for id in series_ids {
             q = q.bind(id);
         }
@@ -511,7 +511,7 @@ impl ExpectedTomeModel {
              WHERE id IN ({placeholders}) AND deleted_at IS NULL AND isbn IS NOT NULL \
              LOCK IN SHARE MODE"
         );
-        let mut query = sqlx::query(&sql);
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
         for id in title_ids {
             query = query.bind(id);
         }

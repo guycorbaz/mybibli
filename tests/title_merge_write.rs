@@ -57,7 +57,7 @@ fn merged(outcome: MergeOutcome) -> Merged {
 }
 
 async fn count(pool: &DbPool, sql: &str) -> i64 {
-    sqlx::query_scalar(sql).fetch_one(pool).await.unwrap_or_else(|e| panic!("{sql}: {e}"))
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).fetch_one(pool).await.unwrap_or_else(|e| panic!("{sql}: {e}"))
 }
 
 async fn live_volumes(pool: &DbPool, title: u64) -> Vec<String> {
@@ -172,7 +172,7 @@ async fn a_corrected_list_stays_corrected_after_the_merge(pool: DbPool) {
     let kept = title(&pool, "T", "book", None, None).await;
     let duplicate = title(&pool, "T", "book", None, None).await;
     let mark = |id: u64| format!("UPDATE titles SET manually_edited_fields = '[\"contributors\"]', version = version + 1 WHERE id = {id}");
-    sqlx::query(&mark(duplicate)).execute(&pool).await.unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(mark(duplicate))).execute(&pool).await.unwrap();
     merged(run(&pool, request(&pool, kept, duplicate, &[]).await).await);
     assert_eq!(stored(&pool, kept).await.parsed_manually_edited_fields(), ["contributors"]);
     let metadata = MetadataResult { title: Some("T".into()), authors: vec!["Downloaded".into()], ..Default::default() };
@@ -186,7 +186,7 @@ async fn a_corrected_list_stays_corrected_after_the_merge(pool: DbPool) {
     let mut fetching =
         tokio::spawn(async move { mybibli::tasks::metadata_fetch::update_title_from_metadata(&p, other, &metadata).await });
     waits(&mut fetching, "the download").await;
-    sqlx::query(&mark(other)).execute(&mut *held).await.unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(mark(other))).execute(&mut *held).await.unwrap();
     held.commit().await.unwrap();
     fetching.await.unwrap().unwrap();
     assert!(credited(&pool, other).await.is_empty());
@@ -256,7 +256,7 @@ async fn a_changed_or_deleted_record_refuses_the_merge(pool: DbPool) {
 /// Hold a row so that a merge stops after it locked both titles.
 async fn hold(pool: &DbPool, sql: String) -> sqlx::Transaction<'static, sqlx::MySql> {
     let mut tx = pool.begin().await.unwrap();
-    let rows = sqlx::query(&sql).fetch_all(&mut *tx).await.unwrap();
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).fetch_all(&mut *tx).await.unwrap();
     assert_eq!(rows.len(), 1, "{sql}");
     tx
 }

@@ -292,7 +292,7 @@ pub async fn add_volume(pool: &DbPool, title_id: u64, label: &str, location: Opt
 
 pub async fn soft_delete(pool: &DbPool, table: &str, id: u64) {
     let sql = format!("UPDATE {table} SET deleted_at = NOW() WHERE id = ?");
-    let done = sqlx::query(&sql).bind(id).execute(pool).await.unwrap();
+    let done = sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).bind(id).execute(pool).await.unwrap();
     assert_eq!(done.rows_affected(), 1, "{table} {id}");
 }
 

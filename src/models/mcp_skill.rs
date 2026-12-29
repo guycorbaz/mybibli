@@ -121,9 +121,9 @@ impl McpSkillModel {
 
     /// Every live skill, inactive ones included, by name (admin list).
     pub async fn list_all(pool: &DbPool) -> Result<Vec<McpSkill>, AppError> {
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "{SELECT_SKILL} WHERE s.deleted_at IS NULL ORDER BY s.name"
-        ))
+        )))
         .fetch_all(pool)
         .await?;
         rows.iter().map(Self::from_row).collect()
@@ -131,9 +131,9 @@ impl McpSkillModel {
 
     /// A live skill by id (active or not).
     pub async fn find_by_id(pool: &DbPool, id: u64) -> Result<Option<McpSkill>, AppError> {
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "{SELECT_SKILL} WHERE s.id = ? AND s.deleted_at IS NULL"
-        ))
+        )))
         .bind(id)
         .fetch_optional(pool)
         .await?;

@@ -101,14 +101,14 @@ fn url_for(schema: &str) -> String {
 #[sqlx::test(migrations = "./migrations")]
 async fn a_backup_loads_back_into_an_identical_database(pool: DbPool) {
     let target = format!("mybibli_rt_{}", mybibli::services::instance_id::generate());
-    sqlx::query(&format!("CREATE DATABASE `{target}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE DATABASE `{target}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")))
         .execute(&pool)
         .await
         .unwrap();
     let outcome = std::panic::AssertUnwindSafe(round_trip(&pool, &target))
         .catch_unwind()
         .await;
-    sqlx::query(&format!("DROP DATABASE IF EXISTS `{target}`"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("DROP DATABASE IF EXISTS `{target}`")))
         .execute(&pool)
         .await
         .unwrap();
@@ -178,7 +178,7 @@ async fn round_trip(pool: &DbPool, target: &str) {
     // out five hours off in the comparison below).
     let mut loader = target_pool.acquire().await.unwrap();
     sqlx::raw_sql("SET SESSION time_zone = '+05:00'").execute(&mut *loader).await.unwrap();
-    sqlx::raw_sql(&sql).execute(&mut *loader).await.expect("database.sql loads");
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql.as_str())).execute(&mut *loader).await.expect("database.sql loads");
     drop(loader);
     target_pool.close().await;
     let extracted = f.root.path().join("extracted");
@@ -206,18 +206,18 @@ async fn round_trip(pool: &DbPool, target: &str) {
             // Its session token is blanked: the rows are kept, the token is
             // empty; every other column matches.
             assert_eq!(src.1, dst.1, "{t}: every row is copied");
-            let blank: i64 = sqlx::query_scalar(&format!(
+            let blank: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
                 "SELECT COUNT(*) FROM `{target}`.`{t}` WHERE session_token <> ''"
-            ))
+            )))
             .fetch_one(pool)
             .await
             .unwrap();
             assert_eq!(blank, 0, "{t}: the session token is blanked");
-            let same: i64 = sqlx::query_scalar(&format!(
+            let same: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
                 "SELECT COUNT(*) FROM `{source}`.`{t}` s JOIN `{target}`.`{t}` d ON d.id = s.id \
                  AND d.title_id <=> s.title_id AND d.status <=> s.status \
                  AND d.deleted_at <=> s.deleted_at AND d.version <=> s.version"
-            ))
+            )))
             .fetch_one(pool)
             .await
             .unwrap();
@@ -229,16 +229,16 @@ async fn round_trip(pool: &DbPool, target: &str) {
         assert_eq!(manifest.tables.get(t), Some(&(src.1 as u64)), "manifest row count of {t}");
     }
     // The generated columns were recomputed by the server.
-    let live: Vec<(Option<String>,)> = sqlx::query_as(&format!(
+    let live: Vec<(Option<String>,)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT name_live FROM `{target}`.contributors WHERE name = 'Zoé Ålund' ORDER BY id"
-    ))
+    )))
     .fetch_all(pool)
     .await
     .unwrap();
     assert_eq!(live, vec![(Some("Zoé Ålund".to_string()),), (None,)]);
-    let tricky: String = sqlx::query_scalar(&format!(
+    let tricky: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT address FROM `{target}`.borrowers WHERE name = 'RT borrower'"
-    ))
+    )))
     .fetch_one(pool)
     .await
     .unwrap();

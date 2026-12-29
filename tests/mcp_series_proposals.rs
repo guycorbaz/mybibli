@@ -60,7 +60,7 @@ async fn add_tome(pool: &DbPool, series_id: u64, position: i32, title: &str, isb
 
 async fn bump(pool: &DbPool, table: &str, id: u64) {
     let sql = format!("UPDATE {table} SET version = version + 1 WHERE id = ?");
-    sqlx::query(&sql).bind(id).execute(pool).await.unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).bind(id).execute(pool).await.unwrap();
 }
 
 async fn proposal_count(pool: &DbPool) -> i64 {

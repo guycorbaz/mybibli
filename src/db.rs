@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use sqlx::Executor;
-use sqlx::mysql::{MySqlPool, MySqlPoolOptions};
+use sqlx::mysql::{MySqlConnectOptions, MySqlPool, MySqlPoolOptions};
 
 /// Type alias for the database connection pool.
 pub type DbPool = MySqlPool;
@@ -43,6 +43,23 @@ pub fn error_without_values(err: &sqlx::Error) -> String {
     format!("server error {} ({})", number.unwrap_or_default(), db.code().unwrap_or_default())
 }
 
+/// The connection collation sqlx set by itself before 0.9; now the server
+/// would choose (`utf8mb4_general_ci` on MariaDB), which compares some
+/// letters differently (`ß` / `ss`, `œ` / `oe`).
+const CONNECTION_COLLATION: &str = "utf8mb4_unicode_ci";
+
+/// `database_url` as connection options; a `collation` or another `charset` it
+/// names is kept. `#[sqlx::test]` pools do not come through here: they have the
+/// server's default collation.
+fn connect_options(database_url: &str) -> Result<MySqlConnectOptions, sqlx::Error> {
+    let options: MySqlConnectOptions = database_url.parse()?;
+    Ok(if options.get_collation().is_some() || options.get_charset() != "utf8mb4" {
+        options
+    } else {
+        options.collation(CONNECTION_COLLATION)
+    })
+}
+
 /// Create a database connection pool from the given URL.
 /// The URL must include `?charset=utf8mb4` for proper Unicode support.
 ///
@@ -54,6 +71,7 @@ pub fn error_without_values(err: &sqlx::Error) -> String {
 /// configured with a non-UTC `default-time-zone` would let `deleted_at`
 /// reads and Rust-side comparisons drift by the local offset.
 pub async fn create_pool(database_url: &str) -> Result<DbPool, sqlx::Error> {
+    let options = connect_options(database_url)?;
     MySqlPoolOptions::new()
         // Fix #312: bump max connections from sqlx default 10 → 20.
         // The default was too tight for the realistic shape of this app:
@@ -92,7 +110,7 @@ pub async fn create_pool(database_url: &str) -> Result<DbPool, sqlx::Error> {
                 Ok(())
             })
         })
-        .connect(database_url)
+        .connect_with(options)
         .await
 }
 
@@ -106,6 +124,28 @@ mod tests {
         assert!(is_known_migration(newest));
         assert!(!is_known_migration(newest + 1));
         assert!(newest >= 20261126100000, "{newest}");
+    }
+
+    #[test]
+    fn the_connection_collation_is_ours_unless_the_url_names_one() {
+        let of = |url: &str| connect_options(url).unwrap().get_collation().map(str::to_string);
+        assert_eq!(of("mysql://u:p@db/x").as_deref(), Some("utf8mb4_unicode_ci"));
+        assert_eq!(of("mysql://u:p@db/x?charset=utf8mb4").as_deref(), Some("utf8mb4_unicode_ci"));
+        assert_eq!(of("mysql://u:p@db/x?collation=utf8mb4_bin").as_deref(), Some("utf8mb4_bin"));
+        assert_eq!(of("mysql://u:p@db/x?charset=latin1"), None);
+    }
+
+    /// What the pool really sets on its connections.
+    #[sqlx::test(migrations = false)]
+    async fn a_pool_connection_compares_as_before(pool: DbPool) {
+        let (name,): (String,) = sqlx::query_as("SELECT DATABASE()").fetch_one(&pool).await.unwrap();
+        let mut url = std::env::var("DATABASE_URL").unwrap();
+        url.truncate(url.rfind('/').unwrap() + 1);
+        let ours = create_pool(&format!("{url}{name}")).await.unwrap();
+        let (collation, zone): (String, String) =
+            sqlx::query_as("SELECT @@collation_connection, @@time_zone").fetch_one(&ours).await.unwrap();
+        assert_eq!((collation.as_str(), zone.as_str()), ("utf8mb4_unicode_ci", "+00:00"));
+        ours.close().await;
     }
 
     #[tokio::test]

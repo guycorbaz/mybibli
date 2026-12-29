@@ -43,7 +43,7 @@ async fn insert_title_in_genre(pool: &MySqlPool, title: &str, genre_id: u64) -> 
 
 async fn soft_delete(pool: &MySqlPool, table: &str, id: u64) {
     let sql = format!("UPDATE {table} SET deleted_at = NOW() WHERE id = ?");
-    sqlx::query(&sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(id)
         .execute(pool)
         .await

@@ -32,7 +32,7 @@ impl ContributorModel {
         }
         let placeholders = vec!["?"; ids.len()].join(", ");
         let sql = format!("SELECT id, name FROM contributors WHERE id IN ({placeholders}) AND deleted_at IS NULL");
-        let mut q = sqlx::query_as::<_, (u64, String)>(&sql);
+        let mut q = sqlx::query_as::<_, (u64, String)>(sqlx::AssertSqlSafe(sql));
         for id in ids {
             q = q.bind(id);
         }

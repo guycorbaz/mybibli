@@ -221,14 +221,14 @@ async fn an_older_backup_is_brought_up_to_date_by_the_migrations(pool: DbPool) {
             .fetch_one(&pool)
             .await
             .unwrap();
-    sqlx::query(&format!("CREATE DATABASE `{older}` CHARACTER SET {charset} COLLATE {collation}"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE DATABASE `{older}` CHARACTER SET {charset} COLLATE {collation}")))
         .execute(&pool)
         .await
         .unwrap();
     let outcome = std::panic::AssertUnwindSafe(older_backup_restored(&pool, &older))
         .catch_unwind()
         .await;
-    sqlx::query(&format!("DROP DATABASE IF EXISTS `{older}`"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("DROP DATABASE IF EXISTS `{older}`")))
         .execute(&pool)
         .await
         .unwrap();

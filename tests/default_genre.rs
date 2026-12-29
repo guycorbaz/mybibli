@@ -75,7 +75,7 @@ fn migration_sql() -> &'static str {
     mybibli::db::MIGRATOR
         .iter()
         .find(|m| m.description == "settings default genre id")
-        .map(|m| &*m.sql)
+        .map(|m| m.sql.as_str())
         .expect("the 22-2 migration is embedded")
 }
 

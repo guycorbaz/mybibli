@@ -156,7 +156,7 @@ pub async fn drop_all_tables(conn: &mut MySqlConnection) -> Result<usize, LoadEr
             "DROP TABLE IF EXISTS {}",
             crate::services::backup::dump::quote_ident(name)
         );
-        conn.execute(statement.as_str()).await?;
+        conn.execute(sqlx::AssertSqlSafe(statement)).await?;
     }
     Ok(names.len())
 }
@@ -267,7 +267,7 @@ pub async fn load(pool: &DbPool, verified: &Verified, covers_dir: &Path) -> Resu
     let mut statements = 0u64;
     let mut failed: Option<LoadError> = None;
     while let Some(statement) = rx.recv().await {
-        if let Err(e) = conn.execute(statement.as_str()).await {
+        if let Err(e) = conn.execute(sqlx::AssertSqlSafe(statement)).await {
             failed = Some(LoadError(format!("statement {} failed: {}", statements + 1, error_without_values(&e))));
             break;
         }

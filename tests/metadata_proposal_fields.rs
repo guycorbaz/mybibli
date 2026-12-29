@@ -54,7 +54,7 @@ async fn refusal(f: &Fx, title: u64, fields: Value) -> String {
 }
 
 async fn exec(pool: &DbPool, sql: &str) {
-    sqlx::query(sql).execute(pool).await.unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(sql)).execute(pool).await.unwrap();
 }
 
 #[sqlx::test(migrations = "./migrations")]

@@ -68,9 +68,9 @@ async fn insert_series(pool: &MySqlPool, name: &str) -> u64 {
 }
 
 async fn bump_version(pool: &MySqlPool, table: &str, id: u64) {
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE {table} SET version = version + 1 WHERE id = ?"
-    ))
+    )))
     .bind(id)
     .execute(pool)
     .await
@@ -78,9 +78,9 @@ async fn bump_version(pool: &MySqlPool, table: &str, id: u64) {
 }
 
 async fn soft_delete(pool: &MySqlPool, table: &str, id: u64) {
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE {table} SET deleted_at = NOW() WHERE id = ?"
-    ))
+    )))
     .bind(id)
     .execute(pool)
     .await

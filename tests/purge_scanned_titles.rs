@@ -7,7 +7,7 @@ use mybibli::services::auto_purge::AutoPurgeService;
 use mybibli::services::trash::TrashService;
 
 async fn insert(pool: &DbPool, sql: &str) -> u64 {
-    sqlx::query(sql).execute(pool).await.unwrap_or_else(|e| panic!("{sql}: {e}")).last_insert_id()
+    sqlx::query(sqlx::AssertSqlSafe(sql)).execute(pool).await.unwrap_or_else(|e| panic!("{sql}: {e}")).last_insert_id()
 }
 
 async fn title(pool: &DbPool, name: &str, days: u32) -> u64 {
@@ -22,7 +22,7 @@ async fn title(pool: &DbPool, name: &str, days: u32) -> u64 {
 }
 
 async fn count(pool: &DbPool, sql: &str) -> i64 {
-    sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).fetch_one(pool).await.unwrap()
 }
 
 /// The links a title keeps while it is in the Trash.
@@ -79,7 +79,7 @@ async fn volume(pool: &DbPool, title: u64, label: &str, deleted_at: &str) -> u64
 }
 
 async fn ids(pool: &DbPool, table: &str) -> Vec<u64> {
-    sqlx::query_scalar(&format!("SELECT id FROM {table} WHERE deleted_at IS NOT NULL ORDER BY id"))
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT id FROM {table} WHERE deleted_at IS NOT NULL ORDER BY id")))
         .fetch_all(pool)
         .await
         .unwrap()
