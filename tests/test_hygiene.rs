@@ -21,8 +21,12 @@ const ACCEPTED_SCHEMA_FILTERS: &[&str] = &[
 ];
 
 /// #757 — deliberate exceptions: `(file under tests/, a fragment of the
-/// literal, the reason)`. Empty: every query is filtered.
-const INFORMATION_SCHEMA_EXCEPTIONS: &[(&str, &str, &str)] = &[];
+/// literal, the reason)`.
+const INFORMATION_SCHEMA_EXCEPTIONS: &[(&str, &str, &str)] = &[(
+    "metadata_proposal_fields.rs",
+    "ON p.ID = t.trx_mysql_thread_id",
+    "INNODB_TRX names no database: the join on the connection, itself filtered, does it",
+)];
 
 /// The `.rs` files under `tests/`, sorted, as paths relative to it.
 fn test_sources() -> Vec<(String, String)> {
