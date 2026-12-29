@@ -276,7 +276,7 @@ pub fn shown_state(kept: (&TitleModel, &Credits), duplicate: (&TitleModel, &Cred
     let side = |(title, credits): (&TitleModel, &Credits)| {
         serde_json::json!([title.cover_image_url.as_deref().unwrap_or_default(), credits]).to_string()
     };
-    format!("{:x}", Sha256::digest(format!("{}{}", side(kept), side(duplicate))))
+    crate::utils::hex(&Sha256::digest(format!("{}{}", side(kept), side(duplicate))))
 }
 
 /// What a merge did, for the message.

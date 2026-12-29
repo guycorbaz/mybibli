@@ -1,10 +1,10 @@
 //! Story 11-22 — the rmcp checkpoint's interoperability re-check
-//! (NFR42, NFR46) on the pinned `rmcp =3.8.0`.
+//! (NFR42, NFR46) on the pinned `rmcp =3.17.1`.
 //!
 //! Pins what `tests/mcp_endpoint.rs` does not:
 //!
 //! - the **served-method inventory**: every client-to-server method rmcp
-//!   3.8.0 knows for the `2025-11-25` and `2026-07-28` schemas, a few
+//!   3.17.1 knows for the `2025-11-25` and `2026-07-28` schemas, a few
 //!   names it does not know, and an unknown one, are sent to `/api/mcp`
 //!   under both revisions; the exact outcome — a result or a JSON-RPC
 //!   error code, and the HTTP status — is compared with the table in
@@ -118,12 +118,12 @@ async fn served_method_inventory_on_2026_07_28(pool: DbPool) {
     run_inventory(pool, true).await;
 }
 
-/// The answers to methods whose capability is not declared carry no
-/// catalog data: empty lists, empty completion — on both revisions.
-/// Story 15-3 declares `prompts` (the library's skills): without any
+/// The methods of a capability that is not declared are refused as unknown,
+/// without catalog data, on both revisions (rmcp answered them with empty
+/// lists before 3.17). Story 15-3 declares `prompts` (the library's skills): without any
 /// skill, its list is empty too.
 #[sqlx::test(migrations = "./migrations")]
-async fn undeclared_and_skill_capabilities_answer_empty(pool: DbPool) {
+async fn undeclared_capabilities_are_refused_and_no_skill_is_an_empty_list(pool: DbPool) {
     seed_title(&pool, "Not A Resource").await;
     let key = seed_key(&pool, ApiKeyScope::Propose).await;
     let app = router(&pool);
@@ -151,26 +151,21 @@ async fn undeclared_and_skill_capabilities_answer_empty(pool: DbPool) {
         }
     };
     for modern in [false, true] {
-        for (method, field) in [
-            ("prompts/list", "prompts"),
-            ("resources/list", "resources"),
-            ("resources/templates/list", "resourceTemplates"),
-        ] {
-            let res = send_json(&app, call(method, json!({}), modern)).await;
-            assert_eq!(res["result"][field], json!([]), "{method} {modern}: {res}");
-        }
-        let res = send_json(
-            &app,
-            call(
+        let res = send_json(&app, call("prompts/list", json!({}), modern)).await;
+        assert_eq!(res["result"]["prompts"], json!([]), "{modern}: {res}");
+        for (method, params) in [
+            ("resources/list", json!({})),
+            ("resources/templates/list", json!({})),
+            (
                 "completion/complete",
                 json!({"ref": {"type": "ref/prompt", "name": "x"},
                        "argument": {"name": "a", "value": "Not"}}),
-                modern,
             ),
-        )
-        .await;
-        assert_eq!(res["result"]["completion"]["values"], json!([]), "{res}");
-        assert!(!res.to_string().contains("Not A Resource"), "{res}");
+        ] {
+            let (_, body) = send(&app, call(method, params, modern)).await;
+            assert_eq!(outcome(&body), Some(json!(-32601)), "{method} {modern}: {body}");
+            assert!(!body.contains("Not A Resource"), "{body}");
+        }
     }
 }
 
@@ -305,4 +300,21 @@ async fn typescript_sdk_handshake(pool: DbPool) {
     )
     .await;
     assert_eq!(call["result"]["structuredContent"]["title"], "Inspected");
+}
+
+/// rmcp 3.17 refuses `"arguments": null` (3.9 read it as absent); leaving the
+/// field out is the way to call a tool without arguments.
+#[sqlx::test(migrations = "./migrations")]
+async fn null_arguments_are_refused_and_absent_ones_accepted(pool: DbPool) {
+    let key = seed_key(&pool, ApiKeyScope::Propose).await;
+    let app = router(&pool);
+    for (params, expected) in [
+        (json!({"name": "list_labels"}), json!("result")),
+        (json!({"name": "list_labels", "arguments": null}), json!(-32602)),
+    ] {
+        let call = Call::new(&key, json!({"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": params}))
+            .version(V_LEGACY);
+        let (_, body) = send(&app, call).await;
+        assert_eq!(outcome(&body), Some(expected), "{params}: {body}");
+    }
 }

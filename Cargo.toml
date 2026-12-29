@@ -27,27 +27,27 @@ tracing-subscriber = { version = "0.3", features = ["json", "time", "env-filter"
 # that pairs with the existing stdout subscriber so `docker logs` AND
 # `tail -f /var/log/mybibli/mybibli.log.YYYY-MM-DD` both work.
 tracing-appender = "0.2"
-tower-http = { version = "0.6", features = ["fs", "cors", "compression-gzip", "timeout", "trace"] }
+tower-http = { version = "0.7", features = ["fs", "cors", "compression-gzip", "timeout", "trace"] }
 reqwest = { version = "0.12", features = ["json"] }
-argon2 = "0.5"
+argon2 = "0.6"
 image = "0.25"
-rand = "0.8"
+rand = "0.10"
 rust-i18n = "3.1.5"
-axum-extra = { version = "0.10", features = ["cookie"] }
+axum-extra = { version = "0.12", features = ["cookie"] }
 time = "0.3"
 async-trait = "0.1"
 futures = "0.3"
-base64 = "0.22"
+base64 = "0.23"
 percent-encoding = "2"
 memchr = "2.8.3"
 # Admin Health tab (story 8-1) — disk-usage via statvfs(2). Linux-only.
 # The `fs` feature is enough; avoids pulling in `sysinfo`'s CPU/memory/network surface.
-nix = { version = "0.29", features = ["fs"] }
+nix = { version = "0.32", features = ["fs"] }
 # CSRF middleware (story 8-2) — constant-time byte comparison for token
 # validation. Token length is small; `==` is not constant-time.
 subtle = "2.6"
 # Story 12-2 (#535): content fingerprint of a proposed cover (already in the tree).
-sha2 = "0.10"
+sha2 = "0.11"
 serde_urlencoded = "0.7"
 # CR #266 — server-rendered PDF export for the wish list (`/wishlist/export.pdf`).
 # Pure Rust, mid-level layout API on top of `printpdf`. ~250 KB extra in the
@@ -66,7 +66,7 @@ flate2 = "1.1.11"
 # upgraded only for a security advisory or at the pre-release checkpoint
 # (story 11-22). Confined to `src/mcp/` (AR27) — a unit test enforces it.
 # No `macros` feature: tools implement mybibli's own `McpTool` trait.
-rmcp = { version = "=3.9.0", default-features = false, features = ["server", "transport-streamable-http-server"] }
+rmcp = { version = "=3.17.1", default-features = false, features = ["server", "transport-streamable-http-server"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

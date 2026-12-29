@@ -25,7 +25,7 @@ pub fn is_instance_id(s: &str) -> bool {
 /// A fresh random id.
 pub fn generate() -> String {
     let bytes: [u8; INSTANCE_ID_LEN / 2] = rand::random();
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    crate::utils::hex(&bytes)
 }
 
 /// Create the id unless this database already ran the generation, then

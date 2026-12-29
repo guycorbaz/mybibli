@@ -314,12 +314,12 @@ fn map_row(r: &sqlx::mysql::MySqlRow) -> Result<ApiKey, sqlx::Error> {
 /// shows it once + hashes it for persistence) and the 12-char prefix
 /// to store as the searchable column.
 pub fn mint_plaintext_key(scope: ApiKeyScope) -> (String, String) {
-    use rand::Rng;
+    use rand::RngExt;
     const CHARSET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
     let suffix: String = (0..40)
         .map(|_| {
-            let idx = rng.gen_range(0..CHARSET.len());
+            let idx = rng.random_range(0..CHARSET.len());
             CHARSET[idx] as char
         })
         .collect();

@@ -222,6 +222,28 @@ async fn an_acceptance_waits_for_the_delete_of_its_genre(pool: DbPool) {
     assert!(GenreModel::find_by_id(&pool, polar).await.unwrap().is_none());
 }
 
+/// Returns once a transaction of this test's database waits for a row lock in a
+/// statement on `table` (a fixed delay is too short on a busy machine).
+async fn waits_for_a_lock_on(pool: &DbPool, table: &str) {
+    for _ in 0..100 {
+        let waiting: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM information_schema.INNODB_TRX t \
+             JOIN information_schema.PROCESSLIST p ON p.ID = t.trx_mysql_thread_id \
+             WHERE p.DB = DATABASE() AND t.trx_state = 'LOCK WAIT' AND t.trx_query LIKE CONCAT('%', ?, '%')",
+        )
+        .bind(table)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if waiting > 0 {
+            return;
+        }
+        // InnoDB refreshes this table only when nobody read it for 100 ms.
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    panic!("no transaction waits for a lock on {table}");
+}
+
 /// The reverse order: the acceptance holds the genre, the delete waits, then
 /// finds it in use.
 #[sqlx::test(migrations = "./migrations")]
@@ -242,7 +264,10 @@ async fn a_genre_delete_waits_for_the_acceptance(pool: DbPool) {
     sqlx::query("SELECT id FROM title_contributors WHERE id = ? FOR UPDATE").bind(credited).fetch_one(&mut *held).await.unwrap();
     let accepting = accept(&f, &pool, id);
     tokio::pin!(accepting);
-    assert!(tokio::time::timeout(Duration::from_millis(400), &mut accepting).await.is_err(), "waits");
+    tokio::select! {
+        _ = &mut accepting => panic!("the acceptance waits for the credit"),
+        () = waits_for_a_lock_on(&pool, "title_contributors") => {}
+    }
     let version = GenreModel::find_by_id(&pool, polar).await.unwrap().unwrap().version;
     let deleting = GenreModel::delete_if_unused(&pool, polar, version);
     tokio::pin!(deleting);

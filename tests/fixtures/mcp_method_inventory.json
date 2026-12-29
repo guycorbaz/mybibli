@@ -1,5 +1,5 @@
 {
-  "_comment": "Story 11-22 — the served-method inventory of /api/mcp on rmcp =3.8.0, read by tests/mcp_interop.rs (wire outcomes per revision) and by src/mcp/transport.rs unit tests (params really parse as the method rmcp knows, unless rmcp_custom). outcome: \"result\" or a JSON-RPC error code; http: the status rmcp answers with. Change this file only when deciding a behaviour change (D-11-22-3). Story 15-3: prompts/get is served (skills); an unknown name is -32602.",
+  "_comment": "Story 11-22 — the served-method inventory of /api/mcp on rmcp =3.17.1, read by tests/mcp_interop.rs (wire outcomes per revision) and by src/mcp/transport.rs unit tests (params really parse as the method rmcp knows, unless rmcp_custom). outcome: \"result\" or a JSON-RPC error code; http: the status rmcp answers with. Change this file only when deciding a behaviour change (D-11-22-3). Story 15-3: prompts/get is served (skills); an unknown name is -32602. v1.34.0 (rmcp 3.17.1): the methods of a capability mybibli does not declare (resources, completions) answer -32601 instead of an empty list.",
   "methods": [
     {
       "method": "initialize",
@@ -101,12 +101,12 @@
       "mcp_name": null,
       "rmcp_custom": false,
       "legacy": {
-        "outcome": "result",
+        "outcome": -32601,
         "http": 200
       },
       "modern": {
-        "outcome": "result",
-        "http": 200
+        "outcome": -32601,
+        "http": 404
       }
     },
     {
@@ -115,12 +115,12 @@
       "mcp_name": null,
       "rmcp_custom": false,
       "legacy": {
-        "outcome": "result",
+        "outcome": -32601,
         "http": 200
       },
       "modern": {
-        "outcome": "result",
-        "http": 200
+        "outcome": -32601,
+        "http": 404
       }
     },
     {
@@ -138,12 +138,12 @@
       "mcp_name": null,
       "rmcp_custom": false,
       "legacy": {
-        "outcome": "result",
+        "outcome": -32601,
         "http": 200
       },
       "modern": {
-        "outcome": "result",
-        "http": 200
+        "outcome": -32601,
+        "http": 404
       }
     },
     {
