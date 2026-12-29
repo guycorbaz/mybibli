@@ -250,27 +250,15 @@ fn scan_members<R: Read>(archive: &mut tar::Archive<R>) -> Scan {
     Scan::Members { members, manifest }
 }
 
-/// Open the archive for the checks and the load (review passes 1 and 2):
-/// `O_NOFOLLOW` (a link swapped in after the `stat` fails with ELOOP:
-/// "not in the folder"), `O_NONBLOCK` (a FIFO never blocks the open), then
-/// `fstat` must say a regular file. Not found → gone; any other failure →
-/// not readable.
+/// Open the archive for the checks and the load (review passes 1 and 2),
+/// through [`super::super::open_regular`]: missing, a link swapped in after
+/// the `stat` or not a regular file → gone; any other failure → not readable.
 pub fn open_checked(path: &Path, name: &str) -> Result<File, Refusal> {
-    use std::os::unix::fs::OpenOptionsExt;
-    let opened = std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(nix::libc::O_NOFOLLOW | nix::libc::O_NONBLOCK)
-        .open(path);
-    let file = match opened {
-        Ok(f) => f,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(Refusal::Gone),
-        Err(e) if e.raw_os_error() == Some(nix::libc::ELOOP) => return Err(Refusal::Gone),
-        Err(_) => return Err(Refusal::NotReadable { file: name.to_string() }),
-    };
-    if !file.metadata().map(|m| m.is_file()).unwrap_or(false) {
-        return Err(Refusal::Gone);
+    match super::super::open_regular(path) {
+        Ok(Some(file)) => Ok(file),
+        Ok(None) => Err(Refusal::Gone),
+        Err(_) => Err(Refusal::NotReadable { file: name.to_string() }),
     }
-    Ok(file)
 }
 
 /// Every D5 check on `dir/name` (blocking: run it in `spawn_blocking`).

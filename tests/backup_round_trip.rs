@@ -173,7 +173,13 @@ async fn round_trip(pool: &DbPool, target: &str) {
         assert!(!sql.contains(token.as_str()), "session token {token} leaked into database.sql");
     }
     let target_pool = MySqlPool::connect(&url_for(target)).await.unwrap();
-    sqlx::raw_sql(&sql).execute(&target_pool).await.expect("database.sql loads");
+    // #729 L5: loaded by a client in another time zone, as the `mariadb`
+    // command would be: the file sets its own (TIMESTAMP columns would come
+    // out five hours off in the comparison below).
+    let mut loader = target_pool.acquire().await.unwrap();
+    sqlx::raw_sql("SET SESSION time_zone = '+05:00'").execute(&mut *loader).await.unwrap();
+    sqlx::raw_sql(&sql).execute(&mut *loader).await.expect("database.sql loads");
+    drop(loader);
     target_pool.close().await;
     let extracted = f.root.path().join("extracted");
     std::fs::create_dir(&extracted).unwrap();
