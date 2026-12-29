@@ -600,7 +600,7 @@ mod tests {
             let header = opening_tag(&html, "<header");
             assert_has(
                 header,
-                &["sticky", "top-0", "z-40", "print:static", "lg:hidden"],
+                &["sticky", "top-0", "z-40", "short:static", "print:static", "lg:hidden"],
                 "the header must stick to the top of the viewport below lg",
             );
         }
@@ -624,6 +624,8 @@ mod tests {
                 "**:scroll-mt-12",
                 "md:**:scroll-mt-14",
                 "lg:**:scroll-mt-0",
+                "short:scroll-mt-0",
+                "short:**:scroll-mt-0",
             ],
             "content must reserve the bar height when scrolled into view",
         );

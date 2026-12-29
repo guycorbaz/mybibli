@@ -33,7 +33,7 @@
             <input type="hidden" name="_csrf_token" value="{{ csrf_token|e }}">
             <label for="entity-label-select" class="sr-only">{{ label_labels_add }}</label>
             <select id="entity-label-select" name="label_id"
-                    class="rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 text-xs py-0.5">
+                    class="rounded-md border border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 text-xs py-0.5">
                 {% for l in available %}
                     <option value="{{ l.id }}">{{ l.name|e }}</option>
                 {% endfor %}

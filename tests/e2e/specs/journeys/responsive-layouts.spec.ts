@@ -400,7 +400,14 @@ test.describe("Story 11-4 — sticky navigation bar", () => {
       await page.setViewportSize(viewport);
       await loginAs(page, "admin");
       await page.goto("/catalog");
-      await assertNavStuckAtTop(page, `${name} before menu`);
+      if (viewport === LANDSCAPE_PHONE) {
+        // #509: below 400 px of height the bar scrolls away with the page;
+        // the click below brings the menu button back into view.
+        const { navBottom } = await scrollToBottomAndMeasure(page);
+        expect(navBottom, "the bar has left a low viewport").toBeLessThan(0);
+      } else {
+        await assertNavStuckAtTop(page, `${name} before menu`);
+      }
 
       await page.locator(MENU_BUTTON).click();
       const drawer = page.locator(DRAWER);

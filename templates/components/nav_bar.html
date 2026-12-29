@@ -15,13 +15,16 @@
    templates_audit::fixed_surfaces_stack_above_sticky_nav for templates/
    and static/js; HTML built in Rust is not scanned). Its height (h-12 /
    md:h-14) is the scroll margin of <main> below `lg` (layouts/base.html).
+   `short:static` (#509): below 400 px of height — a phone on its side, a
+   high zoom — the bar scrolls away with the page
+   instead of covering a large share of it (WCAG 1.4.10).
    `print:static`: a printed page shows the bar once, never per sheet.
 
    The menu button opens the drawer (`static/js/nav.js`): `aria-expanded`
    follows the drawer, `aria-controls` names the `<nav>`. When the drawer
    closes without navigating, focus comes back here. #}
 {%- import "components/nav_macros.html" as nav -%}
-<header class="sticky top-0 z-40 print:static lg:hidden h-12 md:h-14 flex items-center gap-1 px-1 bg-white dark:bg-stone-800 border-b border-stone-200 dark:border-stone-700">
+<header class="sticky top-0 z-40 short:static print:static lg:hidden h-12 md:h-14 flex items-center gap-1 px-1 bg-white dark:bg-stone-800 border-b border-stone-200 dark:border-stone-700">
     <button id="mobile-menu-toggle" type="button" data-nav-drawer-open aria-label="{{ base.nav_menu_open }}" aria-expanded="false" aria-controls="sidebar" class="p-2.5 rounded-md text-stone-600 dark:text-stone-400 hover:bg-stone-100 hover:text-stone-900 dark:hover:bg-stone-700 dark:hover:text-stone-100 focus-visible:outline-2 focus-visible:outline-indigo-500 print:hidden">{% call nav::icon("menu") %}{% endcall %}</button>
     <a href="/" class="flex items-center gap-2 px-1 rounded-md focus-visible:outline-2 focus-visible:outline-indigo-500" aria-label="{{ base.nav_home_label }}">
         <img src="/logo/svg/mybibli-icon.svg" alt="" aria-hidden="true" class="w-8 h-8">

@@ -5,7 +5,7 @@
     <div>
         <label for="edit-title" class="block text-sm font-medium text-stone-700 dark:text-stone-300">{{ label_title }} *</label>
         <input type="text" id="edit-title" name="title" value="{{ title.title }}" required
-               class="mt-1 block w-full rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm" aria-describedby="edit-title-error{% if tome_hint.is_some() %} edit-title-tome-hint{% endif %}">
+               class="mt-1 block w-full rounded-md border px-2 py-1 border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm" aria-describedby="edit-title-error{% if tome_hint.is_some() %} edit-title-tome-hint{% endif %}">
         {# Story 19-4 (#679 item 6) — an empty title is refused here. #}
         <div id="edit-title-error" data-field-slot aria-live="polite"></div>
         {# Story 13-10 (AC6) — a hand-typed title is never rewritten; the
@@ -18,25 +18,25 @@
     <div>
         <label for="edit-subtitle" class="block text-sm font-medium text-stone-700 dark:text-stone-300">{{ label_subtitle }}</label>
         <input type="text" id="edit-subtitle" name="subtitle" value="{{ title.subtitle.as_deref().unwrap_or_default() }}"
-               class="mt-1 block w-full rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+               class="mt-1 block w-full rounded-md border px-2 py-1 border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
     </div>
 
     <div>
         <label for="edit-description" class="block text-sm font-medium text-stone-700 dark:text-stone-300">{{ label_description }}</label>
         <textarea id="edit-description" name="description" rows="3"
-                  class="mt-1 block w-full rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">{{ title.description.as_deref().unwrap_or_default() }}</textarea>
+                  class="mt-1 block w-full rounded-md border px-2 py-1 border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">{{ title.description.as_deref().unwrap_or_default() }}</textarea>
     </div>
 
     <div class="grid grid-cols-2 gap-4">
         <div>
             <label for="edit-publisher" class="block text-sm font-medium text-stone-700 dark:text-stone-300">{{ label_publisher }}</label>
             <input type="text" id="edit-publisher" name="publisher" value="{{ title.publisher.as_deref().unwrap_or_default() }}"
-                   class="mt-1 block w-full rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+                   class="mt-1 block w-full rounded-md border px-2 py-1 border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
         </div>
         <div>
             <label for="edit-language" class="block text-sm font-medium text-stone-700 dark:text-stone-300">{{ label_language }}</label>
             <input type="text" id="edit-language" name="language" value="{{ title.language }}"
-                   class="mt-1 block w-full rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+                   class="mt-1 block w-full rounded-md border px-2 py-1 border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
         </div>
     </div>
 
@@ -44,7 +44,7 @@
         <label for="edit-pub-date" class="block text-sm font-medium text-stone-700 dark:text-stone-300">{{ label_publication_date }}</label>
         <input type="date" id="edit-pub-date" name="publication_date"
                value="{% if let Some(d) = title.publication_date %}{{ d }}{% endif %}"
-               class="mt-1 block w-48 rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+               class="mt-1 block w-48 rounded-md border px-2 py-1 border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
     </div>
 
     {# CR #206 — genre and Dewey are the library's OWN shelving decisions, not
@@ -60,7 +60,7 @@
             <div>
                 <label for="edit-genre" class="block text-xs font-medium text-stone-700 dark:text-stone-300">{{ label_genre }}</label>
                 <select id="edit-genre" name="genre_id"
-                        class="mt-1 block w-full rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm">
+                        class="mt-1 block w-full rounded-md border px-2 py-1 border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm">
                     {% for g in genres %}
                     <option value="{{ g.id }}" {% if g.id == title.genre_id %}selected{% endif %}>{{ g.name }}</option>
                     {% endfor %}
@@ -69,7 +69,7 @@
             <div>
                 <label for="edit-dewey" class="block text-xs font-medium text-stone-700 dark:text-stone-300">{{ label_dewey_code }}</label>
                 <input type="text" id="edit-dewey" name="dewey_code" value="{{ title.dewey_code.as_deref().unwrap_or_default() }}"
-                       class="mt-1 block w-full rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm font-mono">
+                       class="mt-1 block w-full rounded-md border px-2 py-1 border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm font-mono">
             </div>
         </div>
         <p class="mt-2 text-xs text-stone-500 dark:text-stone-400">{{ label_classification_help }}</p>
@@ -80,7 +80,7 @@
         <label for="edit-page-count" class="block text-sm font-medium text-stone-700 dark:text-stone-300">{{ label_page_count }}</label>
         <input type="number" id="edit-page-count" name="page_count" min="0"
                value="{% if let Some(v) = title.page_count %}{{ v }}{% endif %}"
-               class="mt-1 block w-32 rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+               class="mt-1 block w-32 rounded-md border px-2 py-1 border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
     </div>
     {% endif %}
 
@@ -90,13 +90,13 @@
             <label for="edit-track-count" class="block text-sm font-medium text-stone-700 dark:text-stone-300">{{ label_track_count }}</label>
             <input type="number" id="edit-track-count" name="track_count" min="0"
                    value="{% if let Some(v) = title.track_count %}{{ v }}{% endif %}"
-                   class="mt-1 block w-full rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+                   class="mt-1 block w-full rounded-md border px-2 py-1 border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
         </div>
         <div>
             <label for="edit-duration" class="block text-sm font-medium text-stone-700 dark:text-stone-300">{{ label_total_duration }}</label>
             <input type="number" id="edit-duration" name="total_duration" min="0"
                    value="{% if let Some(v) = title.total_duration %}{{ v }}{% endif %}"
-                   class="mt-1 block w-full rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+                   class="mt-1 block w-full rounded-md border px-2 py-1 border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
         </div>
     </div>
     {% endif %}
@@ -105,7 +105,7 @@
     <div>
         <label for="edit-age-rating" class="block text-sm font-medium text-stone-700 dark:text-stone-300">{{ label_age_rating }}</label>
         <input type="text" id="edit-age-rating" name="age_rating" value="{{ title.age_rating.as_deref().unwrap_or_default() }}"
-               class="mt-1 block w-32 rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+               class="mt-1 block w-32 rounded-md border px-2 py-1 border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
     </div>
     {% endif %}
 
@@ -114,7 +114,7 @@
         <label for="edit-issue-number" class="block text-sm font-medium text-stone-700 dark:text-stone-300">{{ label_issue_number }}</label>
         <input type="number" id="edit-issue-number" name="issue_number" min="0"
                value="{% if let Some(v) = title.issue_number %}{{ v }}{% endif %}"
-               class="mt-1 block w-32 rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+               class="mt-1 block w-32 rounded-md border px-2 py-1 border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
     </div>
     {% endif %}
 
@@ -131,7 +131,7 @@
                 <label for="edit-isbn" class="block text-xs font-medium text-stone-700 dark:text-stone-300">{{ label_isbn }}</label>
                 <input type="text" id="edit-isbn" name="isbn" value="{{ title.isbn.as_deref().unwrap_or_default() }}"
                        autocomplete="off" maxlength="40" aria-describedby="edit-isbn-error"
-                       class="mt-1 block w-full rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm font-mono">
+                       class="mt-1 block w-full rounded-md border px-2 py-1 border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm font-mono">
                 {# Issue #676 — a refused ISBN's hint (`field_refusal`). #}
                 <div id="edit-isbn-error" data-field-slot aria-live="polite"></div>
             </div>
@@ -139,13 +139,13 @@
                 <label for="edit-issn" class="block text-xs font-medium text-stone-700 dark:text-stone-300">{{ label_issn }}</label>
                 <input type="text" id="edit-issn" name="issn" value="{{ title.issn.as_deref().unwrap_or_default() }}"
                        autocomplete="off" maxlength="9"
-                       class="mt-1 block w-full rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm font-mono">
+                       class="mt-1 block w-full rounded-md border px-2 py-1 border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm font-mono">
             </div>
             <div>
                 <label for="edit-upc" class="block text-xs font-medium text-stone-700 dark:text-stone-300">{{ label_upc }}</label>
                 <input type="text" id="edit-upc" name="upc" value="{{ title.upc.as_deref().unwrap_or_default() }}"
                        autocomplete="off" inputmode="numeric" maxlength="40" aria-describedby="edit-upc-warning"
-                       class="mt-1 block w-full rounded-md border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm font-mono">
+                       class="mt-1 block w-full rounded-md border px-2 py-1 border-stone-300 dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm font-mono">
                 {# Story 17-4 — the scan's warning for an irregular typed code;
                    issue #676 — or its refusal. #}
                 <div id="edit-upc-warning" data-field-slot aria-live="polite"></div>
