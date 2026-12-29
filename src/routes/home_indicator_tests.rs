@@ -1,6 +1,6 @@
 //! Handler render tests for the home-page indicator subsystem
 //! (`#what-needs-attention` + the mutually-exclusive list-section
-//! slot). Extracted from `home.rs::tests` in story 9-6 to keep
+//! slot). Extracted from `home_tests.rs` in story 9-6 to keep
 //! `home.rs` under the 2000-LOC Foundation Rule #12 ceiling — the
 //! 9-5 (overdue) and 9-6 (gaps) render tests live here, while the
 //! pure helper-unit tests for `IndicatorFilter` parser + helper
@@ -8,14 +8,14 @@
 //!
 //! The shared test factories + fakes (`make_test_home_template_with_
 //! indicators`, `fake_indicator_tag`, `fake_loan_with_details`,
-//! `attention_section_slice`) live in `home::tests` and are
+//! `attention_section_slice`) live in `home_tests::tests` and are
 //! `pub(crate)` so this sibling module can import them.
 
 #[cfg(test)]
 mod tests {
     use askama::Template;
 
-    use crate::routes::home::tests::{
+    use crate::routes::home_tests::tests::{
         attention_section_slice, fake_indicator_tag, fake_loan_with_details,
         make_test_home_template_with_indicators,
     };

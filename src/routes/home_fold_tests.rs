@@ -1,13 +1,13 @@
 //! Render tests for the home page's "Recent additions" fold (CR #261).
 //! Story 11-3 (#494): the disclosure triangle must carry the Tailwind
 //! classes that rotate it while the `<details>` is open. Kept out of
-//! `home.rs::tests` (Foundation Rule #12 — `home.rs` is past 2000 LOC).
+//! `home_tests.rs` (Foundation Rule #12 — `home.rs` is past 2000 LOC).
 
 #[cfg(test)]
 mod tests {
     use askama::Template;
 
-    use crate::routes::home::tests::{make_test_home_template_with_counts, slice_section};
+    use crate::routes::home_tests::tests::{make_test_home_template_with_counts, slice_section};
 
     /// Returns the opening tag (`<tag ...>`) of the first element whose
     /// opening tag starts with `prefix`, searched inside `html`.

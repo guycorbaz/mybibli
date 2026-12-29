@@ -174,7 +174,7 @@ mod tests {
     #[test]
     fn home_renders_the_filter_and_keeps_the_date_in_browse_links() {
         use askama::Template;
-        let mut t = crate::routes::home::tests::make_test_home_template_with_counts(
+        let mut t = crate::routes::home_tests::tests::make_test_home_template_with_counts(
             "librarian",
             true,
             3,
@@ -236,7 +236,7 @@ mod tests {
         let html = t.render().expect("render");
         assert!(html.contains("Nothing matches this filter."), "{html}");
 
-        let off = crate::routes::home::tests::make_test_home_template_with_counts(
+        let off = crate::routes::home_tests::tests::make_test_home_template_with_counts(
             "anonymous",
             false,
             3,
@@ -260,7 +260,7 @@ mod tests {
             assert_eq!(c.form_filter, "", "{indicator}");
             assert!(c.indicator_filters.split(' ').any(|n| n == indicator));
         }
-        let mut t = crate::routes::home::tests::make_test_home_template_with_counts(
+        let mut t = crate::routes::home_tests::tests::make_test_home_template_with_counts(
             "librarian",
             true,
             3,
