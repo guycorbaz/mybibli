@@ -121,7 +121,7 @@ test.describe("Story 20-1 — remove an entry from the wish list", () => {
     await removeButton(page, title).click();
     const refusal = page.locator("#feedback-list .feedback-entry").first();
     await expect(refusal).toContainText(/no longer on the wish list|n’est plus dans la wish list/i);
-    await expect(refusal).toContainText(/Go back to the wish list|Revenez à la liste de souhaits/i);
+    await expect(refusal).toContainText(/Go back to the wish list|Revenez à la wish list/i);
     await expect(page.locator(DIALOG)).toHaveCount(0);
   });
 

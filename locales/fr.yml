@@ -43,7 +43,7 @@ wishlist:
   # Story 20-1 (#714) — "Remove" without buying; a removed entry cannot be restored.
   remove_modal_title: "Retirer « %{title} » de la wish list ?"
   remove_modal_body: "L’entrée quitte la wish list. Elle ne peut pas être restaurée : ajoutez-la à nouveau si vous changez d’avis."
-  already_removed: "Cette entrée n’est plus dans la wish list. Elle a sans doute été retirée dans un autre onglet ou par un autre bibliothécaire. Revenez à la liste de souhaits pour voir son état actuel."
+  already_removed: "Cette entrée n’est plus dans la wish list. Elle a sans doute été retirée dans un autre onglet ou par un autre bibliothécaire. Revenez à la wish list pour voir son état actuel."
   print_title: "Ma wish list"
   print_count_one: "%{count} livre"
   print_count_other: "%{count} livres"
