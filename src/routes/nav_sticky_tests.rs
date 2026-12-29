@@ -4,14 +4,14 @@
 //! live in the shared layout (`layouts/base.html`,
 //! `components/sidebar.html`, `components/nav_bar.html`,
 //! `components/nav_entries.html`), so rendering one page that extends it
-//! pins the behaviour for every page. Kept out of `home.rs::tests`
+//! pins the behaviour for every page. Kept out of `home_tests.rs`
 //! (Foundation Rule #12 — `home.rs` is past 2000 LOC).
 
 #[cfg(test)]
 mod tests {
     use askama::Template;
 
-    use crate::routes::home::tests::make_test_home_template_with_counts;
+    use crate::routes::home_tests::tests::make_test_home_template_with_counts;
 
     fn render(role: &str) -> String {
         make_test_home_template_with_counts(role, role != "anonymous", 0, 0, 0)

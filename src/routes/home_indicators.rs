@@ -514,7 +514,7 @@ mod tests {
 
     /// Code-review follow-up (2026-05-02): `build_indicator_tags` emits
     /// the active pill at count=0 when its filter is the active one.
-    /// Counterpart to the macro test in `home.rs::tests`. Locks the
+    /// Counterpart to the macro test in `home_tests.rs`. Locks the
     /// helper-side contract for the escape-hatch UX.
     #[test]
     fn build_indicator_tags_zero_count_with_active_filter_still_emits_active_tag() {
@@ -811,7 +811,7 @@ mod tests {
     fn pending_proposals_pill_renders_on_the_dashboard() {
         use askama::Template;
         let tag = pending_proposals_tag(Some(2), "en").expect("tag");
-        let html = crate::routes::home::tests::make_test_home_template_with_indicators(
+        let html = crate::routes::home_tests::tests::make_test_home_template_with_indicators(
             "librarian",
             vec![tag],
             false,

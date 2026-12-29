@@ -41,11 +41,14 @@ pub mod home_added_since;
 pub mod home_indicators;
 pub mod saved_searches;
 pub mod home_scan;
+pub mod home_stats_by_genre;
 mod home_search_fragment;
 #[cfg(test)]
 mod home_fold_tests;
 #[cfg(test)]
 mod home_indicator_tests;
+#[cfg(test)]
+mod home_tests;
 #[cfg(test)]
 mod modal_tests;
 #[cfg(test)]
