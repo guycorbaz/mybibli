@@ -70,6 +70,7 @@ mod language_code_repair;
 mod labels_crud;
 mod locale_html_safety;
 mod locale_parity;
+mod login_slowdown;
 mod location_delete_modal;
 mod location_description;
 mod location_edit_refusals;

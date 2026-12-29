@@ -10,6 +10,7 @@ use crate::error::{AppError, is_safe_next};
 use crate::middleware::auth::{Role, Session};
 use crate::middleware::htmx::HxRequest;
 use crate::middleware::locale::Locale;
+use crate::services::login_slowdown;
 
 // ─── Login form template ─────────────────────────────────────────
 
@@ -114,8 +115,11 @@ pub struct LoginRequest {
     pub next: String,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn login(
     State(state): State<AppState>,
+    extensions: axum::http::Extensions,
+    headers: axum::http::HeaderMap,
     Extension(locale): Extension<Locale>,
     OriginalUri(uri): OriginalUri,
     session: Session,
@@ -124,7 +128,7 @@ pub async fn login(
 ) -> Result<(CookieJar, impl IntoResponse), AppError> {
     let pool = &state.pool;
     let username = form.username.trim();
-    let password = form.password.as_str();
+    let client = crate::middleware::client_addr::client_ip(&extensions, &headers);
 
     // Look up user (widened to read preferred_language for cookie sync — AC 5, 15).
     // Issue #68: explicitly restrict to the two human-login roles. The
@@ -142,13 +146,13 @@ pub async fn login(
 
     let Some((user_id, password_hash, role, preferred_language)) = user_row else {
         tracing::info!(username = %username, "Login failed: user not found");
-        return render_login_error(jar, &form.next, &session, locale.0, &uri);
+        return login_failed(client, username, jar, &form.next, &session, locale.0, &uri).await;
     };
 
     // Verify password with Argon2
-    if !crate::services::password::verify_password(password, &password_hash) {
+    if !login_slowdown::check_password(form.password.clone(), password_hash.clone()).await? {
         tracing::info!(username = %username, "Login failed: invalid password");
-        return render_login_error(jar, &form.next, &session, locale.0, &uri);
+        return login_failed(client, username, jar, &form.next, &session, locale.0, &uri).await;
     }
 
     // Generate session + CSRF tokens. Story 8-2: CSRF token rotates on
@@ -159,8 +163,10 @@ pub async fn login(
 
     if !crate::models::session::SessionModel::insert_signed_in(pool, &token, &csrf_token, user_id, &password_hash).await? {
         tracing::info!(username = %username, "Login failed: password changed or user deactivated meanwhile");
-        return render_login_error(jar, &form.next, &session, locale.0, &uri);
+        return render_login_error("login.error_invalid", jar, &form.next, &session, locale.0, &uri);
     }
+
+    login_slowdown::succeeded(client, username);
 
     // Soft-delete the anonymous-session row the resolver middleware
     // created for this browser on its first hit (if any). The cookie
@@ -217,14 +223,32 @@ pub async fn login(
     Ok((jar, Redirect::to(&redirect_target).into_response()))
 }
 
-fn render_login_error(
+/// #830 — a wrong name or password: counted, and after a few failures the
+/// answer is held back. Nothing is held meanwhile (no connection, no lock).
+async fn login_failed(
+    client: Option<std::net::IpAddr>,
+    username: &str,
     jar: CookieJar,
     next: &str,
     session: &Session,
     loc: &str,
     uri: &axum::http::Uri,
 ) -> Result<(CookieJar, axum::response::Response), AppError> {
-    let error_msg = rust_i18n::t!("login.error_invalid", locale = loc).to_string();
+    let wait = login_slowdown::failed(client, username);
+    let key = if wait.is_zero() { "login.error_invalid" } else { "login.error_invalid_slowed" };
+    tokio::time::sleep(wait).await;
+    render_login_error(key, jar, next, session, loc, uri)
+}
+
+fn render_login_error(
+    message_key: &str,
+    jar: CookieJar,
+    next: &str,
+    session: &Session,
+    loc: &str,
+    uri: &axum::http::Uri,
+) -> Result<(CookieJar, axum::response::Response), AppError> {
+    let error_msg = rust_i18n::t!(message_key, locale = loc).to_string();
     let template = LoginTemplate::new(&error_msg, next, session, loc, uri);
     match template.render() {
         Ok(html) => Ok((jar, Html(html).into_response())),

@@ -702,6 +702,7 @@ login:
   password_label: Mot de passe
   submit: Se connecter
   error_invalid: "Nom d'utilisateur ou mot de passe invalide."
+  error_invalid_slowed: "Nom d'utilisateur ou mot de passe invalide. Après plusieurs échecs, la réponse prend quelques secondes ; le bon mot de passe vous connecte toujours aussitôt."
   back_to_home: Retour à l'accueil
 metadata:
   no_code: "Ce titre n’a ni ISBN, ni ISSN, ni UPC pour lancer la recherche. Ajoutez-en un au titre, puis réessayez."

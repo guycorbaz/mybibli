@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { specIsbn } from "../../helpers/isbn";
+import { slotName } from "../../helpers/vcode";
 
 // NO cookie injection in this file — this is the smoke test
 const VALID_ISBN = specIsbn("LS", 1);
@@ -66,6 +67,25 @@ test.describe("Login/Logout & Epic 1 Smoke Test (Story 1-9)", () => {
     // shadow this assertion.
     const errorMsg = page.locator('main [role="alert"]');
     await expect(errorMsg).toBeVisible({ timeout: 5000 });
+  });
+
+  // #830: failures are answered more slowly, the right password never is.
+  test("after repeated failures the page says so, and the right password signs in", async ({ page }) => {
+    const name = slotName("slowed LS");
+    const alert = page.locator('main [role="alert"]');
+    const attempt = async (username: string, password: string) => {
+      await page.goto("/login");
+      await page.locator("#username").fill(username);
+      await page.locator("#password").fill(password);
+      await page.locator("#login-submit").click();
+    };
+    for (let i = 0; i < 4; i++) {
+      await attempt(name, "wrong");
+      await expect(alert).toBeVisible({ timeout: 15000 });
+    }
+    await expect(alert).toContainText(/several failed attempts|plusieurs échecs/i);
+    await attempt("librarian", "librarian");
+    await expect(page).toHaveURL(/\/catalog/, { timeout: 5000 });
   });
 
   // AC4: Logout

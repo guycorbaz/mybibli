@@ -61,7 +61,7 @@ If the operator does not want anonymous reads to be reachable on the LAN, they m
 ### 3.3 Post-compromise lateral
 An attacker gains LAN access (e.g., compromised guest device) and tries to escalate via the app:
 
-- **Brute-force login**: rate-limited at the proxy layer if any; *no* application-side throttle. Acceptable because the attacker would need to first compromise the LAN (a much larger boundary) AND a brute-force attempt against argon2id passwords scales poorly.
+- **Brute-force login**: failures are answered more and more slowly, up to 8 seconds (§ 5.4), and rate-limited at the proxy layer if any. Acceptable because the attacker would need to first compromise the LAN (a much larger boundary) AND a brute-force attempt against argon2id passwords scales poorly.
 - **Session theft via XSS**: mitigated by strict CSP (no `unsafe-inline`, no `unsafe-eval`, no inline scripts; see `src/middleware/csrf.rs::csp` and story 7-4) which prevents the canonical token-exfil vector. The session cookie is `HttpOnly` so even a CSP bypass via approved scripts (which would require an upstream CDN compromise — out of scope) does not expose the token to JavaScript.
 - **Lateral via stolen DB credentials**: out of scope; the DB credentials are managed by the operator and the threat is "the operator was compromised", which subsumes this.
 
@@ -128,9 +128,17 @@ Any Admin can manipulate any other Admin's account, settings, or audit trail. Th
 
 The only ownership-style guard is the **self-deactivate** + **last-active-admin** pair in `src/services/users.rs`, both of which protect against accidental lockout, not against malicious admin behavior.
 
-### 5.4 No application-side login rate limit
+### 5.4 Repeated login failures are slowed down, never refused
 
-Login throttling is delegated to the operator's reverse proxy (or absent if the proxy is also absent). Rationale: brute-forcing argon2id with `m=19456, t=2, p=1` parameters is computationally prohibitive at NAS-scale traffic; adding a token-bucket in Axum middleware would add complexity for marginal benefit and risk locking out the legitimate single user.
+Since v1.34.0 (#830) the application slows down repeated failures on `POST /login` (`src/services/login_slowdown.rs`); before, throttling was left to the operator's reverse proxy.
+
+- **No account is ever locked, no attempt is refused.** The password is checked first; only the answer to a failure is held back. The right password signs in at once, even while someone else is trying passwords on the same account or from the same address.
+- **Waits:** the first three failures are answered at once, then 1, 2, 4 and 8 seconds; 8 seconds is the most.
+- **What is counted:** failures per client address (an IPv6 /64 counts as one) and per account name; the higher count decides. Forwarding headers are believed only from `MYBIBLI_TRUSTED_PROXIES`: behind another proxy all clients share its address, which makes failures slower for all of them and changes nothing for a right password.
+- **Forgotten** after 15 minutes without a failure, by a successful login (its address and its account), and by a restart: the counts are in memory only, 2 048 at most.
+- **Attempts sent side by side** are held each, not one after the other. They are bounded by the password check: two at a time in the whole instance, away from the async workers. A flood of attempts therefore makes a right password wait for its turn; a rate limit at the reverse proxy remains the answer to a flood.
+
+Rationale: brute-forcing argon2id with `m=19456, t=2, p=1` is already slow at NAS scale; the wait takes a patient guesser from several attempts a second to about seven a minute per connection, without giving anyone a way to lock the household out.
 
 ### 5.5 Persistent (Max-Age) authenticated session cookie
 
