@@ -183,6 +183,32 @@ Every mybibli release publishes a GitHub Release page with:
 Read the notes before upgrading. Breaking changes are tagged with a
 prominent \emph{Breaking} label.
 
+\section{What's new in 1.34.0}\label{sec:whats-new-1.34.0}
+
+Version 1.34.0 is more comfortable on a phone, slows down repeated login
+failures, and updates the libraries mybibli is built on. No migration, no
+new environment variable.
+
+\begin{itemize}
+  \item \textbf{On a phone.} Buttons and links are easier to touch, every
+        field shows its border, and Safari no longer zooms when you enter
+        a field. On a very low screen the top bar scrolls away with the
+        page.
+  \item \textbf{Repeated login failures are slowed down.} After three
+        failures, the answer to a wrong password takes 1 to 8 seconds. No
+        account is ever locked, and the right password signs you in at
+        once. If you use a reverse proxy, list it in
+        \texttt{MYBIBLI\_TRUSTED\_PROXIES}: otherwise everyone behind it
+        shares one count (section~\ref{sec:env-vars}).
+  \item \textbf{Decimal comma.} Amounts, percentages and file sizes are
+        written with a comma in German and Italian too, as in French.
+  \item \textbf{Value proposals.} The page says so when the library's
+        currency has changed since the assistant filed the proposal.
+  \item \textbf{Assistant.} The \texttt{/api/mcp} endpoint is stricter
+        with malformed requests. An assistant that follows the protocol
+        sees no difference.
+\end{itemize}
+
 \section{What's new in 1.33.0}\label{sec:whats-new-1.33.0}
 
 Version 1.33.0 reads barcodes with a camera, catalogues magazines, and
