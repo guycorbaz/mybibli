@@ -1,3 +1,5 @@
+import { test } from "@playwright/test";
+
 /**
  * Per-spec unique ISBN-13 generator for E2E test data isolation.
  *
@@ -10,24 +12,192 @@
  */
 
 /**
+ * The spec ids of `specIsbn`, each with the spec file(s) that own it (#807),
+ * by file name without `.spec.ts`. A new spec adds its line here:
+ *
+ * - `IsbnSpecId` is the union of the keys: an undeclared id fails
+ *   `tsc --noEmit`, and so does a key written twice;
+ * - `specIsbn` throws when a spec file uses an id it does not own, so two
+ *   specs cannot scan the same ISBNs without saying so here;
+ * - two ids giving the same ISBN prefix throw when this module loads.
+ */
+export const ISBN_SPECS = {
+  AX: ["accessibility-full"],
+  BF: ["bulk-cover-refetch"],
+  BL: ["borrower-loans"],
+  BN: ["cover-fallbacks"],
+  BT: ["browse-toggle"],
+  CB: ["cover-upload-limits"],
+  CC: ["catalog-contributor"],
+  CI: ["cover-image"],
+  CK: ["csrf"],
+  CL: ["classification-fieldset"],
+  CM: ["catalog-metadata"],
+  CS: ["csp-headers"],
+  CT: ["catalog-title"],
+  CU: ["contributor-live-name"],
+  CV: ["catalog-volume"],
+  CZ: ["contributor-merge"],
+  DA: ["date-added"],
+  DC: ["dewey-code"],
+  DG: ["admin-default-genre"],
+  DL: ["scan-duplicates-existing-label"],
+  E0: ["epic20-smoke"],
+  E1: ["epic22-smoke"],
+  E2: ["epic21-smoke"],
+  E3: ["epic13-smoke"],
+  E4: ["epic14-smoke"],
+  E5: ["epic15-smoke"],
+  E7: ["epic17-smoke"],
+  E8: ["epic18-smoke"],
+  E9: ["epic19-smoke"],
+  EK: ["series-epic11-smoke"],
+  EL: ["entity-labels"],
+  EM: ["epic23-smoke"],
+  ES: ["epic2-smoke"],
+  EZ: ["proposals-epic12-smoke"],
+  FO: ["forms-on-form"],
+  FP: ["location-full-path"],
+  FR: ["form-refusals"],
+  HC: ["highest-label-codes"],
+  HD: ["html-description"],
+  HL: ["admin-health-label-watermarks"],
+  HS: ["home-search"],
+  IH: ["catalog-isbn-separators"],
+  IR: ["isbn-one-rule"],
+  IV: ["cover-fallbacks"],
+  IX: ["catalog-isbn10"],
+  KC: ["admin-cover-check"],
+  LB: ["mcp-label-proposal"],
+  LN: ["loans"],
+  LP: ["labels-page"],
+  LR: ["loan-returns"],
+  LS: ["login-smoke"],
+  MA: ["metadata-cover-proposal-accept"],
+  MC: ["mobile-datatable-cards"],
+  MD: ["mcp-metadata-proposal"],
+  ME: ["metadata-editing"],
+  MG: ["mcp-gaps-tools"],
+  MP: ["mcp-endpoint"],
+  MR: ["mcp-read-tools"],
+  MT: ["media-type-scanning"],
+  MV: ["volume-move"],
+  NB: ["proposals-access"],
+  NH: ["navbar-hamburger"],
+  OV: ["home"],
+  PC: ["mcp-cover-proposal"],
+  PE: ["series-proposal-edit"],
+  PG: ["purge-removes-cover"],
+  PH: ["mcp-proposal-history"],
+  PR: ["proposals-review"],
+  PV: ["catalog-phantom-volume-confirm"],
+  RL: ["reader-language"],
+  RS: ["admin-backup-restore"],
+  RT: ["series-selector-recent-table"],
+  SA: ["series-proposal-accept"],
+  SB: ["proposal-side-by-side"],
+  SD: ["sidebar"],
+  SE: ["series"],
+  SF: ["scan-and-forms-lows"],
+  SG: ["scanner-guard"],
+  SH: ["shelving"],
+  SJ: ["series-combobox"],
+  SK: ["session-dead-cookie"],
+  SN: ["series-create-from-title"],
+  SQ: ["mcp-series-proposals"],
+  ST: ["series-total-tomes"],
+  TC: ["location-tree-count"],
+  TI: ["title-id-search"],
+  TM: ["title-merge"],
+  // epic13-smoke scans the marker ISBN of the 13-10 mock case, in a band
+  // of `seq` that tome-number never draws.
+  TN: ["tome-number", "epic13-smoke"],
+  TP: ["title-volume-add"],
+  TZ: ["instance-time-zone"],
+  UC: ["title-cover-upload-cta"],
+  UH: ["home"],
+  VA: ["volume-page-amounts"],
+  VC: ["value-coverage"],
+  VL: ["title-detail-volumes"],
+  VR: ["vcode-label-recovery"],
+  VV: ["volume-value-proposal"],
+  WC: ["camera-scan"],
+  XC: ["cross-cutting"],
+  XT: ["series-expected-tomes"],
+} as const satisfies Record<string, readonly string[]>;
+
+export type IsbnSpecId = keyof typeof ISBN_SPECS;
+
+/** The four digits a spec id gives its ISBNs. */
+function idDigits(specId: string): string {
+  if (specId.length !== 2) {
+    throw new Error(`specId must be exactly 2 characters, got "${specId}"`);
+  }
+  return [0, 1]
+    .map((i) => (specId.charCodeAt(i) % 100).toString().padStart(2, "0"))
+    .join("");
+}
+
+/** Load-time check of the registry; exported for a direct call. */
+export function checkIsbnSpecs(
+  specs: Readonly<Record<string, readonly string[]>> = ISBN_SPECS,
+): void {
+  const owners = new Map<string, string>();
+  for (const id of Object.keys(specs)) {
+    const digits = idDigits(id);
+    const owner = owners.get(digits);
+    if (owner !== undefined) {
+      throw new Error(`ISBN_SPECS: "${owner}" and "${id}" give the same ISBNs`);
+    }
+    owners.set(digits, id);
+  }
+}
+
+checkIsbnSpecs();
+
+/**
+ * The spec file (without `.spec.ts`) asking for an ISBN: the running test's,
+ * else the one on the call stack (a constant computed while the file loads).
+ * `null` outside any spec (`playwright.config.ts`).
+ */
+function callingSpec(): string | null {
+  let where = "";
+  try {
+    where = test.info().file;
+  } catch {
+    where = new Error().stack ?? "";
+  }
+  return where.match(/([\w-]+)\.spec\.ts/)?.[1] ?? null;
+}
+
+/** Throws when `spec` (a file name without `.spec.ts`) does not own `specId`. */
+export function assertIsbnOwner(specId: IsbnSpecId, spec: string | null): void {
+  const owners: readonly string[] | undefined = ISBN_SPECS[specId];
+  if (owners === undefined) {
+    throw new Error(`ISBN spec id "${specId}" is not declared in ISBN_SPECS`);
+  }
+  if (spec !== null && !owners.includes(spec)) {
+    throw new Error(
+      `ISBN spec id "${specId}" belongs to ${owners.join(", ")}, not to ${spec}: ` +
+        `declare an id of its own in ISBN_SPECS (helpers/isbn.ts)`,
+    );
+  }
+}
+
+/**
  * Generate a valid ISBN-13 from a spec identifier and sequence number.
  *
  * Format: 978 + char1code(2d) + char2code(2d) + seq(5d) + checkdigit(1d) = 13 digits
  *
- * @param specId - 2-character unique identifier per spec file (e.g., "CT" for catalog-title)
+ * @param specId - the spec's 2-character id, a key of `ISBN_SPECS` (e.g., "CT" for catalog-title)
  * @param seq - Sequence number within the spec (default 1), 0-99999
  * @returns Valid 13-digit ISBN string starting with 978
  */
-export function specIsbn(specId: string, seq: number = 1): string {
-  if (specId.length !== 2) {
-    throw new Error(`specId must be exactly 2 characters, got "${specId}"`);
-  }
-
-  const c1 = (specId.charCodeAt(0) % 100).toString().padStart(2, "0");
-  const c2 = (specId.charCodeAt(1) % 100).toString().padStart(2, "0");
+export function specIsbn(specId: IsbnSpecId, seq: number = 1): string {
+  assertIsbnOwner(specId, callingSpec());
   const seqStr = seq.toString().padStart(5, "0");
 
-  const prefix = `978${c1}${c2}${seqStr}`;
+  const prefix = `978${idDigits(specId)}${seqStr}`;
   // prefix is 12 digits: 978 + 2 + 2 + 5 = 12
 
   const checkDigit = computeEan13CheckDigit(prefix);
@@ -45,7 +215,7 @@ export function specIsbn(specId: string, seq: number = 1): string {
  * @returns `{ isbn10, isbn13 }` — the pair a spec scans and asserts on
  */
 export function specIsbn10(
-  specId: string,
+  specId: IsbnSpecId,
   seq: number = 1,
 ): { isbn10: string; isbn13: string } {
   const isbn13 = specIsbn(specId, seq);

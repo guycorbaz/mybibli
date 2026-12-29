@@ -30,8 +30,8 @@ test.describe("Issue #428 — highest V/L-code line on /catalog", () => {
     // persistent DB), so only create it when an earlier attempt hasn't.
     await scanTitleAndVolume(page, specIsbn("HC", 1 + vcodeSlot()), vcode);
     await page.goto("/locations");
-    const existing = page.locator(`text=${lcode}`);
-    if (!(await existing.isVisible({ timeout: 2000 }).catch(() => false))) {
+    // The tree is in the page as served: nothing to wait for.
+    if ((await page.locator(`text=${lcode}`).count()) === 0) {
       await createLocation(page, "HC-428 shelf", lcode);
     }
 

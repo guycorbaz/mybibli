@@ -16,7 +16,6 @@
  */
 import { test, expect, Page } from "@playwright/test";
 import { loginAs, logout } from "../../helpers/auth";
-import { restoreUserLanguage } from "../../helpers/language";
 
 // Pin the browser `Accept-Language` to `fr` for the whole describe block so
 // the story-3 default (FR when no cookie is present) is exercised
@@ -25,59 +24,29 @@ import { restoreUserLanguage } from "../../helpers/language";
 test.use({ locale: "fr-FR", extraHTTPHeaders: { "Accept-Language": "fr" } });
 
 /**
- * Reset the seeded `librarian` user's stored `preferred_language` back to FR
- * so this spec does not leak state into other specs (which share the live
- * E2E DB). Requires an authenticated librarian session on the page.
+ * A librarian of the test's own, and its login. The stored language is a
+ * column of `users`: on the seeded librarian, the parallel specs would read
+ * their pages in the language stored here (#774).
  */
-async function resetLibrarianPreferenceToFr(page: Page): Promise<void> {
-  // Story 8-2: POST /language requires a CSRF token. Read it from the
-  // meta tag emitted on whatever page the caller was on.
-  const csrfToken = await page
-    .locator('meta[name="csrf-token"]')
-    .getAttribute("content");
-  await page.request.post("/language", {
-    form: { _csrf_token: csrfToken ?? "", lang: "fr", next: "/catalog" },
-    maxRedirects: 0,
+async function newLibrarian(page: Page): Promise<() => Promise<void>> {
+  const username = `lang-${crypto.randomUUID().slice(0, 8)}`;
+  const password = "language-816";
+  await loginAs(page, "admin");
+  const csrf = await page.locator('meta[name="csrf-token"]').getAttribute("content");
+  const created = await page.request.post("/admin/users", {
+    form: { username, password, role: "librarian", _csrf_token: csrf! },
   });
+  expect(created.ok()).toBe(true);
+  return async () => {
+    await logout(page);
+    await page.fill("#username", username);
+    await page.fill("#password", password);
+    await page.click("#login-submit");
+    await page.waitForURL((url) => url.pathname !== "/login");
+  };
 }
 
 test.describe("Story 7-3 — language toggle FR/EN", () => {
-  // #470 — serialised, for the same reason as the admin-system-settings
-  // describe: these tests mutate shared state that no per-test isolation
-  // reaches. `preferred_language` is a column on `users`, not on the session,
-  // so all three tests — all logging in as the same seeded `librarian` —
-  // write one row.
-  //
-  // The `beforeEach` below is what makes parallelism actively harmful rather
-  // than merely risky: it resets the stored preference to FR, so under
-  // `fullyParallel` one test's reset lands between another test's "switch to
-  // EN" and its assertion. The observed failure is `html lang` stable at
-  // "fr" across every poll — not a timing wobble on a value that eventually
-  // arrives, but the wrong value written by a sibling.
-  //
-  // Serialising trades a few seconds of CI time for a reset that means what
-  // it says. A dedicated seeded account would also work, but it buys
-  // parallelism across three short tests at the price of a migration and one
-  // more account to keep alive.
-  test.describe.configure({ mode: "serial" });
-
-  // Story 21-6 (#760) — the FR baseline below is this spec's own: once it
-  // is done, the librarian goes back to the language the other specs
-  // expect (fresh context).
-  test.afterAll(async ({ browser }) => {
-    await restoreUserLanguage(browser, "librarian");
-  });
-
-  // Ensure a clean `preferred_language` baseline BEFORE each authenticated
-  // run — a prior aborted run may have left EN stored.
-  test.beforeEach(async ({ browser }) => {
-    const ctx = await browser.newContext();
-    const page = await ctx.newPage();
-    await loginAs(page, "librarian");
-    await resetLibrarianPreferenceToFr(page);
-    await ctx.close();
-  });
-
   test("anonymous user can toggle to EN and persist across navigation", async ({ page }) => {
     await page.context().clearCookies();
 
@@ -112,7 +81,9 @@ test.describe("Story 7-3 — language toggle FR/EN", () => {
   });
 
   test("authenticated preference survives logout + cookie clear", async ({ page }) => {
-    await loginAs(page, "librarian");
+    const login = await newLibrarian(page);
+    await login();
+    await expect(page.locator("html")).toHaveAttribute("lang", "fr");
 
     // Toggle to EN while authenticated — the handler persists to
     // `users.preferred_language` AND sets the cookie.
@@ -128,40 +99,17 @@ test.describe("Story 7-3 — language toggle FR/EN", () => {
     ]);
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
 
-    // `logout()` already clears context cookies; no need to call again.
-    await logout(page);
-
-    // Log back in from a blank context. Cookie is gone, Accept-Language is
-    // FR, but the stored preference is EN — the login handler must emit a
-    // `lang=en` cookie from the DB row.
-    await loginAs(page, "librarian");
+    // Back in from a blank context (`logout()` clears the cookies):
+    // Accept-Language is FR, but the stored preference is EN — the login
+    // handler must emit a `lang=en` cookie from the DB row.
+    await login();
     await page.goto("/catalog");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
-
-    // Cleanup: reset the stored preference so subsequent specs start clean.
-    await resetLibrarianPreferenceToFr(page);
   });
 
-  // #816 — German and Italian were kept in the browser's cookie only. On a
-  // user of its own: the other specs read the shared librarian's pages in
-  // English or French only.
+  // #816 — German and Italian were kept in the browser's cookie only.
   test("a user's choice of German or Italian comes back at the next login", async ({ page }) => {
-    const username = `lang-${crypto.randomUUID().slice(0, 8)}`;
-    const password = "language-816";
-    await loginAs(page, "admin");
-    const csrf = await page.locator('meta[name="csrf-token"]').getAttribute("content");
-    const created = await page.request.post("/admin/users", {
-      form: { username, password, role: "librarian", _csrf_token: csrf! },
-    });
-    expect(created.ok()).toBe(true);
-
-    const login = async () => {
-      await logout(page);
-      await page.fill("#username", username);
-      await page.fill("#password", password);
-      await page.click("#login-submit");
-      await page.waitForURL((url) => url.pathname !== "/login");
-    };
+    const login = await newLibrarian(page);
     await login();
     for (const lang of ["de", "it"]) {
       await page.locator("#lang-select").selectOption(lang);

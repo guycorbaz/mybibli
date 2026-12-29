@@ -92,11 +92,6 @@ test.describe("Story 17-4 — typed codes warned like scanned ones", () => {
     const upc = page.locator("#edit-upc");
     await expect(upc).toBeVisible({ timeout: 5000 });
     await expectHtmxProcessed(page.locator("#title-edit-form"));
-    const pc = page.locator("#edit-page-count");
-    if (await pc.isVisible({ timeout: 500 }).catch(() => false)) {
-      if (!(await pc.inputValue())) await pc.fill("0");
-    }
-
     const eleven = digits(11);
     await upc.fill(eleven);
     await page.locator("#edit-title-submit").click();
