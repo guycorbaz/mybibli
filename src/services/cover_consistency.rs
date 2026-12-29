@@ -676,7 +676,7 @@ pub async fn owned_ids(pool: &DbPool, ids: &[u64]) -> Result<HashSet<u64>, AppEr
     }
     let placeholders = vec!["?"; ids.len()].join(", ");
     let sql = format!("SELECT CAST(id AS SIGNED) FROM titles WHERE id IN ({placeholders})");
-    let mut q = sqlx::query_scalar::<_, i64>(&sql);
+    let mut q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql));
     for id in ids {
         q = q.bind(*id);
     }

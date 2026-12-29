@@ -190,7 +190,7 @@ impl LoanModel {
             sql_col, sql_dir
         );
 
-        let rows = sqlx::query(&data_sql)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(data_sql))
             .bind(DEFAULT_PAGE_SIZE)
             .bind(offset)
             .fetch_all(pool)

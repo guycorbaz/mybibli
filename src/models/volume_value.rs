@@ -62,7 +62,7 @@ impl VolumeValueModel {
              FROM volumes v WHERE v.id = ? AND v.deleted_at IS NULL{}",
             if for_update { " FOR UPDATE" } else { "" }
         );
-        let Some(r) = sqlx::query(&sql).bind(id).fetch_optional(&mut *conn).await? else {
+        let Some(r) = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(id).fetch_optional(&mut *conn).await? else {
             return Ok(None);
         };
         let title_id: u64 = r.try_get("title_id")?;
@@ -177,7 +177,7 @@ impl VolumeValueModel {
              WHERE id = ? AND deleted_at IS NULL",
             sets.join(", ")
         );
-        let mut query = sqlx::query(&sql);
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
         for (cents, currency) in [value, purchase].into_iter().flatten() {
             query = query.bind(cents_to_decimal(cents)).bind(currency);
         }

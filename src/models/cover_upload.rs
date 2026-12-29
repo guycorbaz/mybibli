@@ -111,7 +111,7 @@ impl CoverUploadModel {
             "SELECT {COLUMNS} FROM cover_uploads \
              WHERE token = ? AND api_key_id = ? AND created_at > NOW() - INTERVAL ? SECOND"
         );
-        let row = sqlx::query(&sql)
+        let row = sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(token)
             .bind(api_key_id)
             .bind(ttl_secs)

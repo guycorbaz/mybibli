@@ -126,7 +126,7 @@ pub async fn table_names(pool: &sqlx::MySqlPool, schema: Option<&str>) -> std::c
 /// `CHECKSUM TABLE` and the row count of `schema.table`.
 pub async fn checksum(pool: &sqlx::MySqlPool, schema: &str, table: &str) -> (u64, i64) {
     use sqlx::Row;
-    let row = sqlx::query(&format!("CHECKSUM TABLE `{schema}`.`{table}`"))
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!("CHECKSUM TABLE `{schema}`.`{table}`")))
         .fetch_one(pool)
         .await
         .unwrap();
@@ -135,7 +135,7 @@ pub async fn checksum(pool: &sqlx::MySqlPool, schema: &str, table: &str) -> (u64
         .or_else(|_| row.try_get::<Option<i64>, _>(1).map(|v| v.map(|x| x as u64)))
         .unwrap()
         .unwrap_or_else(|| panic!("no checksum for {schema}.{table}"));
-    let count: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM `{schema}`.`{table}`"))
+    let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM `{schema}`.`{table}`")))
         .fetch_one(pool)
         .await
         .unwrap();

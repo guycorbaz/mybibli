@@ -135,7 +135,7 @@ async fn insert_volume_unshelved_with_age(
 
 async fn soft_delete(pool: &MySqlPool, table: &str, id: u64) {
     let sql = format!("UPDATE {table} SET deleted_at = NOW() WHERE id = ?");
-    sqlx::query(&sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(id)
         .execute(pool)
         .await

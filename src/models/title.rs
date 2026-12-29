@@ -189,7 +189,7 @@ impl TitleModel {
     pub async fn find_by_isbn(pool: &DbPool, isbn: &str) -> Result<Option<TitleModel>, AppError> {
         tracing::debug!(isbn = %isbn, "Looking up title by ISBN");
 
-        let row = sqlx::query(&format!("{SELECT_LIVE_BY_ISBN} LIMIT 1"))
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!("{SELECT_LIVE_BY_ISBN} LIMIT 1")))
             .bind(isbn)
             .fetch_optional(pool)
             .await?;
@@ -222,7 +222,7 @@ impl TitleModel {
     /// a manual edit does not), so an agent's exact lookup must see them
     /// all.
     pub async fn list_by_isbn(pool: &DbPool, isbn: &str) -> Result<Vec<TitleModel>, AppError> {
-        let rows = sqlx::query(&format!("{SELECT_LIVE_BY_ISBN} ORDER BY id ASC"))
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!("{SELECT_LIVE_BY_ISBN} ORDER BY id ASC")))
             .bind(isbn)
             .fetch_all(pool)
             .await?;
@@ -382,7 +382,7 @@ impl TitleModel {
                WHERE id = ? AND deleted_at IS NULL{}"#,
             if lock { " FOR UPDATE" } else { "" }
         );
-        let row = sqlx::query(&sql)
+        let row = sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(id)
             .fetch_optional(&mut *conn)
             .await?;
@@ -444,7 +444,7 @@ impl TitleModel {
                 .chain(cleared.iter().map(|c| format!("{c} = NULL, ")))
                 .collect::<String>()
         );
-        let mut q = sqlx::query(&sql);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
         for v in texts.into_iter().filter_map(|(_, v)| v) {
             q = q.bind(v);
         }
@@ -868,7 +868,7 @@ impl TitleModel {
             "SELECT COUNT(*) FROM titles t WHERE t.deleted_at IS NULL AND {}",
             crate::models::date_added::added_since_predicate("NOW() - INTERVAL ? DAY")
         );
-        let row: (i64,) = sqlx::query_as(&sql)
+        let row: (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(days)
             .bind(days)
             .fetch_one(pool)
@@ -903,7 +903,7 @@ impl TitleModel {
             super::title_search::search_projection(),
             crate::models::date_added::added_since_predicate("NOW() - INTERVAL ? DAY")
         );
-        let rows = sqlx::query(&sql)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(days)
             .bind(days)
             .bind(limit)
@@ -1362,7 +1362,7 @@ impl TitleModel {
              LIMIT 8"
         );
 
-        let mut query = sqlx::query(&full_sql);
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(full_sql));
         for b in &binds {
             query = match b {
                 BindVal::U64(v) => query.bind(v),

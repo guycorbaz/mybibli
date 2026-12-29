@@ -480,14 +480,14 @@ async fn a_failing_row_does_not_stop_the_batch(pool: MySqlPool) {
         .execute(&pool)
         .await
         .unwrap();
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "CREATE TRIGGER fail_dequeue BEFORE UPDATE ON metadata_fetch_retries \
          FOR EACH ROW BEGIN \
            IF NEW.title_id = {bad} AND NEW.deleted_at IS NOT NULL THEN \
              SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'dequeue refused'; \
            END IF; \
          END"
-    ))
+    )))
     .execute(&pool)
     .await
     .expect("create trigger");

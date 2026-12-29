@@ -18,7 +18,7 @@ const TITLE_TOOL: &str = "propose_title_merge";
 const CONTRIBUTOR_TOOL: &str = "propose_contributor_merge";
 
 async fn exec(pool: &DbPool, sql: &str) {
-    sqlx::query(sql).execute(pool).await.unwrap_or_else(|e| panic!("{sql}: {e}"));
+    sqlx::query(sqlx::AssertSqlSafe(sql)).execute(pool).await.unwrap_or_else(|e| panic!("{sql}: {e}"));
 }
 
 fn args(kept: u64, duplicate: u64) -> Value {
@@ -51,7 +51,7 @@ async fn form(f: &Fx, admin: &Browser, id: u64) -> String {
 }
 
 async fn deleted(pool: &DbPool, table: &str, id: u64) -> bool {
-    sqlx::query_scalar::<_, i64>(&format!("SELECT CAST(deleted_at IS NOT NULL AS SIGNED) FROM {table} WHERE id = ?"))
+    sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!("SELECT CAST(deleted_at IS NOT NULL AS SIGNED) FROM {table} WHERE id = ?")))
         .bind(id)
         .fetch_one(pool)
         .await
@@ -387,7 +387,7 @@ async fn a_merge_does_not_lock_proposals_of_another_pair(pool: DbPool) {
         format!("SELECT id FROM titles WHERE id = {} FOR UPDATE", ids[2]),
         format!("SELECT id FROM titles WHERE id = {} FOR UPDATE", ids[3]),
     ] {
-        sqlx::query(&sql).fetch_all(&mut *other).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).fetch_all(&mut *other).await.unwrap();
     }
     let wait = Duration::from_secs(5);
     tokio::time::timeout(wait, file(&f, TITLE_TOOL, args(ids[1], ids[4]))).await.expect("the filing waits for another pair");

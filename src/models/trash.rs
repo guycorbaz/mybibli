@@ -92,14 +92,14 @@ impl TrashModel {
         };
 
         let rows = if let Some(term) = search_term {
-            sqlx::query(&final_query)
+            sqlx::query(sqlx::AssertSqlSafe(final_query))
                 .bind(&term)
                 .bind(per_page)
                 .bind(offset)
                 .fetch_all(pool)
                 .await?
         } else {
-            sqlx::query(&final_query)
+            sqlx::query(sqlx::AssertSqlSafe(final_query))
                 .bind(per_page)
                 .bind(offset)
                 .fetch_all(pool)
@@ -183,9 +183,9 @@ impl TrashModel {
         };
 
         let row = if let Some(term) = search_term {
-            sqlx::query(&final_query).bind(term).fetch_one(pool).await?
+            sqlx::query(sqlx::AssertSqlSafe(final_query)).bind(term).fetch_one(pool).await?
         } else {
-            sqlx::query(&final_query).fetch_one(pool).await?
+            sqlx::query(sqlx::AssertSqlSafe(final_query)).fetch_one(pool).await?
         };
 
         Ok(row.get::<i64, _>("count") as u64)
@@ -208,7 +208,7 @@ impl TrashModel {
             table
         );
 
-        let row = sqlx::query(&query).bind(id as i64).fetch_optional(pool).await?;
+        let row = sqlx::query(sqlx::AssertSqlSafe(query)).bind(id as i64).fetch_optional(pool).await?;
 
         Ok(row.map(|r| TrashEntry {
             id: r.get::<i64, _>("id") as u64,

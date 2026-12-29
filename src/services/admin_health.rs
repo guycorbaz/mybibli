@@ -70,7 +70,7 @@ pub async fn trash_count(pool: &DbPool) -> Result<i64, AppError> {
             "SELECT COUNT(*) FROM {} WHERE deleted_at IS NOT NULL",
             table
         );
-        let n: i64 = sqlx::query_scalar(&q).fetch_one(pool).await?;
+        let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(q)).fetch_one(pool).await?;
         total += n;
     }
     Ok(total)

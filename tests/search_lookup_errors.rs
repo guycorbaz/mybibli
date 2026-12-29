@@ -50,14 +50,14 @@ async fn seed(pool: &MySqlPool) -> u64 {
 /// would: a statement on a missing table errors. The test database is the
 /// test's own, and the table is put back afterwards.
 async fn without_table(pool: &MySqlPool, table: &str) {
-    sqlx::query(&format!("RENAME TABLE {table} TO {table}_gone"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("RENAME TABLE {table} TO {table}_gone")))
         .execute(pool)
         .await
         .expect("rename");
 }
 
 async fn restore_table(pool: &MySqlPool, table: &str) {
-    sqlx::query(&format!("RENAME TABLE {table}_gone TO {table}"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("RENAME TABLE {table}_gone TO {table}")))
         .execute(pool)
         .await
         .expect("rename back");

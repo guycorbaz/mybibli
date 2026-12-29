@@ -12,10 +12,10 @@ use mybibli::services::password::{hash_password, verify_password};
 async fn insert_user(pool: &DbPool, username: &str, role: &str, deleted: bool) -> u64 {
     let hash = hash_password("old-password").expect("hash");
     let deleted_expr = if deleted { "NOW()" } else { "NULL" };
-    let row: (u64,) = sqlx::query_as(&format!(
+    let row: (u64,) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO users (username, password_hash, role, deleted_at) \
          VALUES (?, ?, ?, {deleted_expr}) RETURNING id"
-    ))
+    )))
     .bind(username)
     .bind(&hash)
     .bind(role)

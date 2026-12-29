@@ -71,9 +71,9 @@ async fn seed_soft_deleted_title(pool: &MySqlPool) -> (u64, String, i32) {
 }
 
 async fn deleted_at_of(pool: &MySqlPool, table: &str, id: u64) -> Option<chrono::NaiveDateTime> {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT CAST(deleted_at AS DATETIME) FROM {table} WHERE id = ?"
-    ))
+    )))
     .bind(id)
     .fetch_one(pool)
     .await

@@ -9,7 +9,7 @@ use crate::common::state::state_with_pool;
 use crate::common::web::{Browser, seed_admin, seed_librarian};
 
 pub(crate) async fn insert(pool: &DbPool, sql: &str) -> u64 {
-    sqlx::query(sql).execute(pool).await.unwrap_or_else(|e| panic!("{sql}: {e}")).last_insert_id()
+    sqlx::query(sqlx::AssertSqlSafe(sql)).execute(pool).await.unwrap_or_else(|e| panic!("{sql}: {e}")).last_insert_id()
 }
 
 pub(crate) async fn title(pool: &DbPool, name: &str, media_type: &str, isbn: Option<&str>, publisher: Option<&str>) -> u64 {

@@ -96,7 +96,7 @@ impl UserModel {
 
         query_str.push_str(" ORDER BY u.username ASC LIMIT ? OFFSET ?");
 
-        let mut query = sqlx::query(&query_str);
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(query_str));
 
         if apply_role_filter {
             query = query.bind(filter_role.unwrap());
@@ -139,7 +139,7 @@ impl UserModel {
             query_str.push_str(" AND role = ?");
         }
 
-        let mut query = sqlx::query_as::<_, (i64,)>(&query_str);
+        let mut query = sqlx::query_as::<_, (i64,)>(sqlx::AssertSqlSafe(query_str));
 
         if apply_role_filter {
             query = query.bind(filter_role.unwrap());

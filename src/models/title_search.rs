@@ -299,7 +299,7 @@ impl TitleModel {
             extra_join, where_clause
         );
 
-        let mut count_query = sqlx::query(&count_sql);
+        let mut count_query = sqlx::query(sqlx::AssertSqlSafe(count_sql));
         for val in &string_binds {
             count_query = count_query.bind(val);
         }
@@ -342,7 +342,7 @@ impl TitleModel {
             sort_dir
         );
 
-        let mut data_query = sqlx::query(&data_sql);
+        let mut data_query = sqlx::query(sqlx::AssertSqlSafe(data_sql));
         for val in &string_binds {
             data_query = data_query.bind(val);
         }
@@ -402,7 +402,7 @@ impl TitleModel {
              LIMIT ?",
             search_projection()
         );
-        let rows = sqlx::query(&sql).bind(limit).fetch_all(pool).await?;
+        let rows = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(limit).fetch_all(pool).await?;
         Ok(rows.iter().map(search_result_from_row).collect())
     }
 }
@@ -515,7 +515,7 @@ impl TitleModel {
         );
 
         let count_sql = format!("SELECT COUNT(*) FROM titles t WHERE {filter}");
-        let (total,): (i64,) = sqlx::query_as(&count_sql)
+        let (total,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(count_sql))
             .bind(media_type)
             .bind(media_type)
             .bind(genre_id)
@@ -545,7 +545,7 @@ impl TitleModel {
              LIMIT ? OFFSET ?",
             primary = PRIMARY_CONTRIBUTOR_SUBQUERY,
         );
-        let rows = sqlx::query(&page_sql)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(page_sql))
             .bind(media_type)
             .bind(media_type)
             .bind(genre_id)

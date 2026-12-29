@@ -26,7 +26,7 @@ async fn backdate(pool: &DbPool, table: &str, id: u64, days: i32) {
         "UPDATE {table} SET created_at = NOW() - INTERVAL ? DAY, \
          updated_at = NOW() - INTERVAL ? DAY WHERE id = ?"
     );
-    sqlx::query(&sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(days)
         .bind(days)
         .bind(id)

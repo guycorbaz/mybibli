@@ -252,7 +252,7 @@ async fn soft_delete_processed(
          WHERE title_id IN ({}) AND session_token = ? AND resolved_at IS NOT NULL AND deleted_at IS NULL",
         placeholders.join(",")
     );
-    let mut query = sqlx::query(&query_str);
+    let mut query = sqlx::query(sqlx::AssertSqlSafe(query_str));
     for id in title_ids {
         query = query.bind(id);
     }

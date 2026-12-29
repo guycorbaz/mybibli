@@ -449,7 +449,7 @@ mod tests {
             ("CAST(7 AS UNSIGNED) AS id, 'write' AS scope, CAST(NULL AS CHAR) AS key_hash", false),
         ] {
             let sql = format!("SELECT {columns}");
-            let row = sqlx::query(&sql).fetch_one(&pool).await.unwrap();
+            let row = sqlx::query(sqlx::AssertSqlSafe(sql)).fetch_one(&pool).await.unwrap();
             let candidate = readable(&row, candidate_from);
             assert_eq!(candidate.map(|c| (c.id, c.scope)), kept.then_some((7, ApiKeyScope::Write)), "{columns}");
         }

@@ -850,7 +850,7 @@ async fn only_step_1_is_open_before_the_first_administrator(pool: DbPool) {
 // ─── Story 23-3 (#819): the starting data ─────────────────────────
 
 async fn names(pool: &DbPool, table: &str) -> Vec<String> {
-    sqlx::query_scalar(&format!("SELECT name FROM {table} WHERE deleted_at IS NULL"))
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT name FROM {table} WHERE deleted_at IS NULL")))
         .fetch_all(pool)
         .await
         .unwrap()

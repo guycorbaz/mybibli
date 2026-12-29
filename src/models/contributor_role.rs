@@ -47,7 +47,7 @@ impl ContributorRoleModel {
             "SELECT id, name FROM contributor_roles \
              WHERE id IN ({placeholders}) AND deleted_at IS NULL LOCK IN SHARE MODE"
         );
-        let mut q = sqlx::query_as::<_, (u64, String)>(&sql);
+        let mut q = sqlx::query_as::<_, (u64, String)>(sqlx::AssertSqlSafe(sql));
         for id in ids {
             q = q.bind(id);
         }

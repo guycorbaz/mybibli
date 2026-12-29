@@ -469,9 +469,9 @@ async fn auto_purge_drains_old_tomes_and_series(pool: DbPool) {
         ("series_expected_tomes", old_tome, 31),
         ("series_expected_tomes", recent_tome, 2),
     ] {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE {table} SET deleted_at = NOW() - INTERVAL {days} DAY WHERE id = ?"
-        ))
+        )))
         .bind(id)
         .execute(&pool)
         .await

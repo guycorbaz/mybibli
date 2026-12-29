@@ -537,7 +537,7 @@ pub async fn patch_title(
     sql.push_str(&setters.join(", "));
     sql.push_str(", version = version + 1, updated_at = NOW() WHERE id = ? AND version = ? AND deleted_at IS NULL");
 
-    let mut q = sqlx::query(&sql);
+    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
     if let Some(ref opt_v) = bind_subtitle {
         q = q.bind(opt_v.as_deref());
     }

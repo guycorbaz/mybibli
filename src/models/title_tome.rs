@@ -92,7 +92,7 @@ impl TitleTomeModel {
         title_id: u64,
     ) -> Result<Vec<TomeMembership>, AppError> {
         let sql = format!("SELECT {MEMBERSHIPS_SQL} AS m FROM titles t WHERE t.id = ?");
-        let raw: Option<Option<String>> = sqlx::query_scalar(&sql)
+        let raw: Option<Option<String>> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             .bind(title_id)
             .fetch_optional(pool)
             .await?;

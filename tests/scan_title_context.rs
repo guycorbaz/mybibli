@@ -170,9 +170,9 @@ async fn post_scan_with_type(
 }
 
 async fn title_id_for_code(pool: &DbPool, column: &str, code: &str) -> u64 {
-    let id: (u64,) = sqlx::query_as(&format!(
+    let id: (u64,) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT id FROM titles WHERE {column} = ? AND deleted_at IS NULL"
-    ))
+    )))
     .bind(code)
     .fetch_one(pool)
     .await

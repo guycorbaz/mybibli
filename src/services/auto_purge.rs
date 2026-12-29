@@ -124,7 +124,7 @@ async fn purge_row(pool: &DbPool, table: &str, id: u64) -> Result<RowPurge, sqlx
     let mut tx = pool.begin().await?;
     // Locked first: a restore from the Trash waits, or is seen here.
     let expired: Option<u64> =
-        sqlx::query_scalar(&format!("SELECT id FROM {table} WHERE id = ? AND {EXPIRED} FOR UPDATE"))
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT id FROM {table} WHERE id = ? AND {EXPIRED} FOR UPDATE")))
             .bind(id)
             .fetch_optional(&mut *tx)
             .await?;
@@ -133,14 +133,14 @@ async fn purge_row(pool: &DbPool, table: &str, id: u64) -> Result<RowPurge, sqlx
     }
     let mut counts = Vec::new();
     for (child, key) in links(table) {
-        let n = sqlx::query(&format!("DELETE FROM {child} WHERE {key} = ?"))
+        let n = sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {child} WHERE {key} = ?")))
             .bind(id)
             .execute(&mut *tx)
             .await?
             .rows_affected();
         counts.push((*child, n));
     }
-    match sqlx::query(&format!("DELETE FROM {table} WHERE id = ?")).bind(id).execute(&mut *tx).await {
+    match sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table} WHERE id = ?"))).bind(id).execute(&mut *tx).await {
         Ok(_) => {
             tx.commit().await?;
             Ok(RowPurge::Gone(counts))
@@ -163,9 +163,9 @@ async fn purge_parent_table(
     let mut purged_ids = Vec::new();
     let mut kept = 0;
     // Newest first: a location goes before the one that contains it.
-    let listed = sqlx::query_scalar::<_, u64>(&format!(
+    let listed = sqlx::query_scalar::<_, u64>(sqlx::AssertSqlSafe(format!(
         "SELECT id FROM {table} WHERE {EXPIRED} ORDER BY id DESC"
-    ))
+    )))
     .fetch_all(pool)
     .await;
     let mut errors: Vec<String> = listed.as_ref().err().map(ToString::to_string).into_iter().collect();
@@ -395,9 +395,9 @@ impl AutoPurgeService {
 
                 // Hard-delete rows older than 30 days, bounded per batch so the
                 // implicit row-locks don't block concurrent writers.
-                let result = sqlx::query(&format!(
+                let result = sqlx::query(sqlx::AssertSqlSafe(format!(
                     "DELETE FROM {table} WHERE {EXPIRED} LIMIT {DELETE_BATCH_SIZE}"
-                ))
+                )))
                 .execute(&mut *tx)
                 .await
                 .map(|r| r.rows_affected());

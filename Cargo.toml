@@ -10,7 +10,7 @@ autotests = false
 [dependencies]
 axum = { version = "0.8.8", features = ["multipart"] }
 askama = { version = "0.15.4", features = ["urlencode"] }
-sqlx = { version = "0.8.6", features = ["runtime-tokio", "mysql", "chrono", "json", "migrate"] }
+sqlx = { version = "0.9", features = ["runtime-tokio", "mysql", "chrono", "json", "migrate"] }
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

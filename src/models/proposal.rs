@@ -448,7 +448,7 @@ impl ProposalModel {
             "SELECT id, version, CAST(deleted_at IS NOT NULL AS SIGNED) AS is_deleted FROM {} WHERE id IN ({placeholders}){live}{lock}",
             table.as_str()
         );
-        let mut q = sqlx::query(&sql);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
         for id in ids {
             q = q.bind(id);
         }
@@ -471,7 +471,7 @@ impl ProposalModel {
         id: u64,
     ) -> Result<Option<ProposalRow>, AppError> {
         let sql = format!("{PROPOSAL_SELECT} WHERE p.id = ? AND p.deleted_at IS NULL");
-        let row = sqlx::query(&sql)
+        let row = sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(id)
             .fetch_optional(&mut *conn)
             .await?;
@@ -492,7 +492,7 @@ impl ProposalModel {
         let lock = if lock { " LOCK IN SHARE MODE" } else { "" };
         let sql =
             format!("{ITEM_SELECT} WHERE proposal_id = ? AND deleted_at IS NULL ORDER BY id{lock}");
-        let rows = sqlx::query(&sql)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(proposal_id)
             .fetch_all(&mut *conn)
             .await?;
@@ -718,7 +718,7 @@ impl ProposalModel {
              WHERE id IN ({placeholders}) AND deleted_at IS NULL \
                AND JSON_UNQUOTE(JSON_EXTRACT(proposed_values, '{path}')) = ?"
         );
-        let mut q = sqlx::query(&sql).bind(new);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(new);
         for id in &ids {
             q = q.bind(id);
         }
@@ -963,8 +963,8 @@ impl ProposalModel {
              WHERE {where_sql} ORDER BY p.created_at DESC, p.id DESC LIMIT ? OFFSET ?"
         );
 
-        let mut count_q = sqlx::query_scalar::<_, i64>(&count_sql);
-        let mut list_q = sqlx::query(&list_sql);
+        let mut count_q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(count_sql));
+        let mut list_q = sqlx::query(sqlx::AssertSqlSafe(list_sql));
         if let Some(s) = filter.status {
             count_q = count_q.bind(s.as_str());
             list_q = list_q.bind(s.as_str());
@@ -1060,7 +1060,7 @@ impl ProposalModel {
              FROM proposal_items pi JOIN proposals p ON p.id = pi.proposal_id \
              WHERE p.kind = 'cover' AND p.id IN ({placeholders})"
         );
-        let mut q = sqlx::query_scalar::<_, Option<String>>(&sql);
+        let mut q = sqlx::query_scalar::<_, Option<String>>(sqlx::AssertSqlSafe(sql));
         for id in proposal_ids {
             q = q.bind(id);
         }
@@ -1168,7 +1168,7 @@ impl ProposalModel {
                AND deleted_at IS NULL AND decided_at IS NOT NULL \
              GROUP BY equivalence_key"
         );
-        let mut q = sqlx::query(&sql);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
         for k in keys {
             q = q.bind(*k);
         }
@@ -1243,7 +1243,7 @@ impl ProposalModel {
                             'list_price', 'merge_kept', 'merge_duplicate') \
              ORDER BY proposal_id, id"
         );
-        let mut q = sqlx::query(&sql);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
         for id in proposal_ids {
             q = q.bind(id);
         }
@@ -1367,7 +1367,7 @@ impl ProposalModel {
              CAST(media_type AS CHAR) AS media_type \
              FROM titles WHERE id IN ({placeholders}) AND deleted_at IS NULL"
         );
-        let mut q = sqlx::query(&sql);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
         for id in ids {
             q = q.bind(id);
         }
@@ -1410,7 +1410,7 @@ impl ProposalModel {
              FROM volumes v JOIN titles t ON t.id = v.title_id AND t.deleted_at IS NULL \
              WHERE v.id IN ({placeholders}) AND v.deleted_at IS NULL"
         );
-        let mut q = sqlx::query(&sql);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
         for id in ids {
             q = q.bind(id);
         }
@@ -1527,7 +1527,7 @@ impl ProposalModel {
             "SELECT id, CAST(name AS CHAR) AS name FROM series \
              WHERE id IN ({placeholders}) AND deleted_at IS NULL"
         );
-        let mut q = sqlx::query(&sql);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
         for id in ids {
             q = q.bind(id);
         }

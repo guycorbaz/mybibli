@@ -183,7 +183,7 @@ pub async fn read_schema(conn: &mut MySqlConnection) -> Result<Vec<TableSpec>, B
     .await?;
     let mut specs = Vec::with_capacity(names.len());
     for (name,) in names {
-        let row = sqlx::query(&format!("SHOW CREATE TABLE {}", quote_ident(&name)))
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!("SHOW CREATE TABLE {}", quote_ident(&name))))
             .fetch_one(&mut *conn)
             .await?;
         let create_sql: String = row.try_get(1)?;
@@ -296,7 +296,7 @@ async fn dump_rows<W: Write>(
     out: &mut W,
 ) -> Result<u64, BackupError> {
     let select = spec.select_sql();
-    let mut rows = sqlx::query(&select).fetch(&mut *conn);
+    let mut rows = sqlx::query(sqlx::AssertSqlSafe(select)).fetch(&mut *conn);
     let mut batch = InsertBatcher::new(spec.insert_head());
     let mut literals: Vec<Vec<u8>> = Vec::with_capacity(spec.columns.len());
     while let Some(row) = rows.try_next().await? {
