@@ -89,13 +89,6 @@ test.describe("Classification fieldset (CR #206)", () => {
       count > 1 ? await options.nth(1).innerText() : await options.nth(0).innerText();
     await genre.selectOption({ index: count > 1 ? 1 : 0 });
 
-    // Empty numeric inputs would 422 on an empty-string → i32 parse.
-    const pageCount = page.locator("#edit-page-count");
-    if (await pageCount.isVisible({ timeout: 500 }).catch(() => false)) {
-      const val = await pageCount.inputValue();
-      if (!val) await pageCount.fill("0");
-    }
-
     await page.locator("#edit-title-submit").click();
 
     // Both values survive the HTMX swap back into the metadata panel.

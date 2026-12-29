@@ -5,7 +5,7 @@
  */
 import { expect, Page, APIRequestContext, type Locator } from "@playwright/test";
 import { loginAs } from "./auth";
-import { specIsbn } from "./isbn";
+import { specIsbn, type IsbnSpecId } from "./isbn";
 import { titleIdFromSkeleton } from "./catalog";
 import { createApiKey, revokeApiKey } from "./api-keys";
 import { mcpCallTool } from "./mcp";
@@ -36,7 +36,7 @@ export async function scanSettledTitle(
   page: Page,
   agent: APIRequestContext,
   key: string,
-  specId: string,
+  specId: IsbnSpecId,
   seq: number,
 ): Promise<number> {
   await page.goto("/catalog");

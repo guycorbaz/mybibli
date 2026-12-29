@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
-import { loginAs } from "../../helpers/auth";
+import { loginAs, logout } from "../../helpers/auth";
+import { titleIdFromSkeleton } from "../../helpers/catalog";
 import { specIsbn } from "../../helpers/isbn";
 import { scanTitleAndVolume, createBorrower, seedOverdueLoan } from "../../helpers/loans";
 import { specVcode } from "../../helpers/vcode";
@@ -176,20 +177,19 @@ test.describe("Home page — Recent additions section", () => {
 
 // Story 9-3 — "Stats by genre" section.
 test.describe("Home page — Stats by genre section", () => {
-  test("anonymous: section visible (or hidden), first row navigates to /?filter=genre:<id>", async ({
+  test("anonymous: section visible, first row navigates to /?filter=genre:<id>", async ({
     page,
   }) => {
+    // The section is there once a title has a genre: this test brings one.
+    await loginAs(page, "librarian");
+    await page.goto("/catalog");
+    await page.locator("#scan-field").fill(specIsbn("UH", 2));
+    await page.locator("#scan-field").press("Enter");
+    await titleIdFromSkeleton(page);
+    await logout(page);
+
     await page.goto("/");
-
     const section = page.locator("#stats-by-genre");
-    const sectionCount = await section.count();
-    if (sectionCount === 0) {
-      // AC4 — fresh catalog (zero genre assignments) hides the section
-      // entirely. Nothing more to verify; the broader empty-catalog UX
-      // belongs to story 9-15 (StatusMessage).
-      return;
-    }
-
     await expect(section).toBeVisible();
     await expect(section.getByRole("heading", { level: 2 })).toContainText(
       /By genre|Par genre/i,

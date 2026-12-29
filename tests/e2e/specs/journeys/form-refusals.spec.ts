@@ -18,6 +18,7 @@ import { loginAs } from "../../helpers/auth";
 import { specIsbn } from "../../helpers/isbn";
 import { badUpcA, titleIdByName as titleId } from "../../helpers/catalog";
 import { expectHtmxProcessed } from "../../helpers/htmx";
+import { vcodeSlot } from "../../helpers/vcode";
 
 const CHECK_DIGIT = /check digit does not match|clé de contrôle ne correspond pas/i;
 // Story 19-4 (#679 item 7) — the holder is named, as a link.
@@ -182,7 +183,8 @@ test.describe("Issue #676 — form refusals show their message", () => {
     await page.context().clearCookies();
     await loginAs(page, "librarian");
     const holderName = `Holder FR ${Date.now()}`;
-    const isbn = specIsbn("FR", 4);
+    // A fresh ISBN per attempt: a retry meets no holder of the one before.
+    const isbn = specIsbn("FR", 100 + vcodeSlot());
     const create = async (name: string) => {
       await page.goto("/catalog");
       await page.locator("#new-title-btn").click();

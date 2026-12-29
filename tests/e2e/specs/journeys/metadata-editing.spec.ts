@@ -8,6 +8,8 @@ const ISBN_EDIT = specIsbn("ME", 1);
 const ISBN_CANCEL = specIsbn("ME", 2);
 const ISBN_SMOKE = specIsbn("ME", 3);
 
+const EDIT_METADATA = /Edit metadata|Modifier les métadonnées/i;
+
 test.describe("Metadata Editing & Re-Download (Story 3-5)", () => {
   test.beforeEach(async ({ page }) => {
     await loginAs(page);
@@ -31,36 +33,27 @@ test.describe("Metadata Editing & Re-Download (Story 3-5)", () => {
     await expect(page.locator("#title-metadata")).toBeVisible();
 
     // Click the "Edit metadata" button
-    const editButton = page.getByText("Edit metadata");
-    if (await editButton.isVisible()) {
-      await editButton.click();
+    const editButton = page.getByRole("button", { name: EDIT_METADATA });
+    await editButton.click();
 
-      // Wait for edit form to appear
-      await expect(page.locator("#edit-title")).toBeVisible({ timeout: 3000 });
-      await expectHtmxProcessed(page.locator("#title-edit-form"));
+    // Wait for edit form to appear
+    await expect(page.locator("#edit-title")).toBeVisible({ timeout: 3000 });
+    await expectHtmxProcessed(page.locator("#title-edit-form"));
 
-      // Modify the publisher field
-      const publisherField = page.locator("#edit-publisher");
-      await publisherField.fill("Gallimard Test Edition");
+    // Modify the publisher field
+    const publisherField = page.locator("#edit-publisher");
+    await publisherField.fill("Gallimard Test Edition");
 
-      // Fill optional number fields to avoid 422 (empty string → invalid i32)
-      const pageCount = page.locator("#edit-page-count");
-      if (await pageCount.isVisible({ timeout: 500 }).catch(() => false)) {
-        const val = await pageCount.inputValue();
-        if (!val) await pageCount.fill("0");
-      }
+    // Click Save — scope to the edit form via its stable ID (the nav bar
+    // has its own language-toggle submit buttons since story 7-3, and the
+    // title detail page can have other forms rendered after the metadata).
+    await page.locator("#edit-title-submit").click();
 
-      // Click Save — scope to the edit form via its stable ID (the nav bar
-      // has its own language-toggle submit buttons since story 7-3, and the
-      // title detail page can have other forms rendered after the metadata).
-      await page.locator("#edit-title-submit").click();
-
-      // Verify the updated publisher appears in the metadata display
-      await expect(page.locator("#title-metadata")).toContainText(
-        "Gallimard Test Edition",
-        { timeout: 5000 }
-      );
-    }
+    // Verify the updated publisher appears in the metadata display
+    await expect(page.locator("#title-metadata")).toContainText(
+      "Gallimard Test Edition",
+      { timeout: 5000 }
+    );
   });
 
   // AC1: Cancel edit returns to display mode
@@ -76,20 +69,18 @@ test.describe("Metadata Editing & Re-Download (Story 3-5)", () => {
     // Navigate directly to title detail page
     await page.goto(`/title/${titleId}`);
 
-    const editButton = page.getByText("Edit metadata");
-    if (await editButton.isVisible()) {
-      await editButton.click();
-      await expect(page.locator("#edit-title")).toBeVisible({ timeout: 3000 });
-      await expectHtmxProcessed(page.locator("#title-edit-form"));
+    const editButton = page.getByRole("button", { name: EDIT_METADATA });
+    await editButton.click();
+    await expect(page.locator("#edit-title")).toBeVisible({ timeout: 3000 });
+    await expectHtmxProcessed(page.locator("#title-edit-form"));
 
-      // Click Cancel
-      const cancelButton = page.locator("#cancel-edit");
-      await cancelButton.click();
+    // Click Cancel
+    const cancelButton = page.locator("#cancel-edit");
+    await cancelButton.click();
 
-      // Edit form should be gone, display mode restored
-      await expect(page.locator("#edit-title")).not.toBeVisible({ timeout: 3000 });
-      await expect(page.locator("#title-metadata h1")).toBeVisible();
-    }
+    // Edit form should be gone, display mode restored
+    await expect(page.locator("#edit-title")).not.toBeVisible({ timeout: 3000 });
+    await expect(page.locator("#title-metadata h1")).toBeVisible();
   });
 
   // AC8: Smoke test — full journey from login
@@ -114,7 +105,7 @@ test.describe("Metadata Editing & Re-Download (Story 3-5)", () => {
 
     // Verify title detail page loaded with edit button
     await expect(page.locator("#title-metadata")).toBeVisible();
-    const editButton = page.getByText("Edit metadata");
+    const editButton = page.getByRole("button", { name: EDIT_METADATA });
     await expect(editButton).toBeVisible({ timeout: 3000 });
 
     // Click edit, modify, save
@@ -126,13 +117,6 @@ test.describe("Metadata Editing & Re-Download (Story 3-5)", () => {
     const titleInput = page.locator("#edit-title");
     const titleValue = await titleInput.inputValue();
     expect(titleValue.length).toBeGreaterThan(0);
-
-    // Fill optional number fields to avoid 422 (empty string → invalid i32)
-    const pageCount = page.locator("#edit-page-count");
-    if (await pageCount.isVisible({ timeout: 500 }).catch(() => false)) {
-      const val = await pageCount.inputValue();
-      if (!val) await pageCount.fill("0");
-    }
 
     // Save (no changes beyond page_count fix, just verify the round-trip works).
     // Scope to the edit form to avoid matching unrelated submit buttons on the page

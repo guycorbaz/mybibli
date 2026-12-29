@@ -51,7 +51,8 @@ test.describe("Loan Return & Location Restoration (Story 4-3)", () => {
   // AC4: Volume deletion guard
   test("try to delete volume on loan → blocked with error", async ({ page }) => {
     const vcode = specVcode("LR", 1);
-    await setupLoan(page, specIsbn("LR", 4), vcode, slotName("LR-Delete Guard Borrower"));
+    const isbn = specIsbn("LR", 4);
+    await setupLoan(page, isbn, vcode, slotName("LR-Delete Guard Borrower"));
 
     // Verify loan is live
     await page.goto("/loans");
@@ -59,40 +60,20 @@ test.describe("Loan Return & Location Restoration (Story 4-3)", () => {
       timeout: 5000,
     });
 
-    // Try to delete the volume via catalog scan
-    await page.goto("/catalog");
-    const scanField = page.locator("#scan-field");
-    await scanField.fill(vcode);
-    await scanField.press("Enter");
-    // Wait for scan feedback to confirm the volume was looked up
-    await expect(page.locator(".feedback-entry").first()).toContainText(
-      new RegExp(vcode, "i"),
+    // Delete it from its title's page.
+    await page.goto(`/scan?code=${isbn}`);
+    await expect(page).toHaveURL(/\/title\/\d+$/);
+    const row = page.locator("#title-volumes-list table tbody tr").filter({ hasText: vcode });
+    await row.locator('button[hx-get$="/delete-modal"]').click();
+    await confirmModal(page);
+    await expect(page.locator("body")).toContainText(
+      /currently on loan|actuellement en prêt/i,
       { timeout: 5000 },
     );
 
-    // Navigate to volume detail if visible, then attempt deletion
-    const volumeLink = page.locator(`a:has-text("${vcode}")`).first();
-    if (await volumeLink.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await volumeLink.click();
-      // Wait for the volume detail heading to render
-      await expect(page.locator("h1")).toBeVisible({ timeout: 5000 });
-
-      // The volume-detail Delete still uses a browser confirm() in pre-9-11
-      // code; this story does NOT migrate it (out of scope, deferred to a
-      // future story). Keep the dialog handler for that surface.
-      page.once("dialog", (dialog) => {
-        dialog.accept().catch(() => {});
-      });
-      const deleteBtn = page.getByText(/^Delete$|^Supprimer$/i).first();
-      if (await deleteBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
-        await deleteBtn.click();
-        // Should see warning about volume on loan (wait for the specific text)
-        await expect(page.locator("body")).toContainText(
-          /currently on loan|actuellement en prêt/i,
-          { timeout: 5000 },
-        );
-      }
-    }
+    // Nothing was deleted.
+    await page.reload();
+    await expect(row).toBeVisible();
   });
 
   // AC3: Overdue highlighting (styling check for a fresh loan — no threshold change)
@@ -117,15 +98,15 @@ test.describe("Loan Return & Location Restoration (Story 4-3)", () => {
 
   // AC5: Sort loans by column
   test("sort loans by borrower → URL updates and list re-sorts", async ({ page }) => {
+    // The table is there only with a loan: this test brings its own.
+    const vcode = specVcode("LR", 6);
+    await setupLoan(page, specIsbn("LR", 9), vcode, slotName("LR-Sort Borrower"));
     await page.goto("/loans");
 
     // Click on borrower column header
-    const borrowerHeader = page.locator('th a[href*="sort=borrower"]');
-    if (await borrowerHeader.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await borrowerHeader.click();
-      await expect(page).toHaveURL(/sort=borrower/, { timeout: 5000 });
-      await expect(page).toHaveURL(/page=1/, { timeout: 5000 });
-    }
+    await page.locator('th a[href*="sort=borrower"]').click();
+    await expect(page).toHaveURL(/sort=borrower/, { timeout: 5000 });
+    await expect(page).toHaveURL(/page=1/, { timeout: 5000 });
   });
 
   // AC6: Scan V-code → return from scan result card

@@ -49,13 +49,6 @@ test.describe("Dewey Code Management (Story 5-8)", () => {
     // Fill Dewey code
     await page.locator("#edit-dewey").fill("843.914");
 
-    // Fill empty numeric fields to avoid 422 (empty string → invalid i32)
-    const pageCount = page.locator("#edit-page-count");
-    if (await pageCount.isVisible({ timeout: 500 }).catch(() => false)) {
-      const val = await pageCount.inputValue();
-      if (!val) await pageCount.fill("0");
-    }
-
     // Save by its stable id (#528): `.last()` became "Add to series" once
     // any series existed.
     await page.locator("#edit-title-submit").click();
@@ -125,11 +118,6 @@ test.describe("Dewey Code Management (Story 5-8)", () => {
       await expect(page.locator("#edit-dewey")).toBeVisible({ timeout: 5000 });
       await expectHtmxProcessed(page.locator("#title-edit-form"));
       await page.locator("#edit-dewey").fill(dewey);
-      const pc = page.locator("#edit-page-count");
-      if (await pc.isVisible({ timeout: 500 }).catch(() => false)) {
-        const val = await pc.inputValue();
-        if (!val) await pc.fill("0");
-      }
       await page.locator("#edit-title-submit").click();
       await expect(page.locator("#title-metadata")).toContainText(dewey, {
         timeout: 10000,
