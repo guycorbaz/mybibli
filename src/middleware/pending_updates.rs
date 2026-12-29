@@ -198,7 +198,7 @@ fn render_oob_updates(updates: &[PendingUpdate], loc: &str) -> String {
                     )
                     .to_string(),
                 };
-                resolved_feedback_html(&message, update.title_id)
+                resolved_feedback_html(&message, update.title_id, loc)
             }
             _ => {
                 let message = rust_i18n::t!(
@@ -216,43 +216,26 @@ fn render_oob_updates(updates: &[PendingUpdate], loc: &str) -> String {
     html
 }
 
+/// The attributes that make an entry replace title `title_id`'s waiting line.
+fn oob_attrs(title_id: u64) -> String {
+    format!(r#"id="feedback-entry-{title_id}" hx-swap-oob="true""#)
+}
+
 /// Render a success feedback entry for resolved metadata (OOB swap).
-fn resolved_feedback_html(message: &str, title_id: u64) -> String {
-    let escaped = html_escape(message);
-    format!(
-        r#"<div id="feedback-entry-{title_id}" hx-swap-oob="true" class="p-3 border-l-4 border-green-500 bg-green-50 dark:bg-green-900/20 rounded-r feedback-entry" role="status" data-feedback-variant="success">
-  <div class="flex items-start gap-2">
-    <svg class="text-green-600 dark:text-green-400 w-5 h-5 shrink-0 mt-0.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z" clip-rule="evenodd" /></svg>
-    <div class="flex-1">
-      <p class="text-stone-700 dark:text-stone-300">{escaped}</p>
-    </div>
-  </div>
-</div>"#
-    )
+fn resolved_feedback_html(message: &str, title_id: u64, loc: &str) -> String {
+    feedback_html_entry(&oob_attrs(title_id), "success", &html_escape(message), "", "", loc)
 }
 
 /// Render a warning feedback entry for failed metadata (OOB swap).
 fn failed_feedback_html(message: &str, title_id: u64, loc: &str) -> String {
-    let escaped = html_escape(message);
-    let edit_label = rust_i18n::t!("feedback.edit_manually", locale = loc).to_string();
-    format!(
-        r#"<div id="feedback-entry-{title_id}" hx-swap-oob="true" class="p-3 border-l-4 border-amber-500 bg-amber-50 dark:bg-amber-900/20 rounded-r feedback-entry" role="status" data-feedback-variant="warning">
-  <div class="flex items-start gap-2">
-    <svg class="text-amber-600 dark:text-amber-400 w-5 h-5 shrink-0 mt-0.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd" /></svg>
-    <div class="flex-1">
-      <p class="text-stone-700 dark:text-stone-300">{escaped}</p>
-      <p class="text-sm mt-1"><a href="/title/{title_id}" class="text-indigo-600 dark:text-indigo-400 hover:underline">{edit_escaped}</a></p>
-    </div>
-    <button type="button" class="text-stone-500 dark:text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 p-1 min-w-[44px] min-h-[44px] md:min-w-[36px] md:min-h-[36px] flex items-center justify-center" aria-label="{dismiss_escaped}" data-action="dismiss-feedback"><svg class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" /></svg></button>
-  </div>
-</div>"#,
-        edit_escaped = html_escape(&edit_label),
-        dismiss_escaped =
-            html_escape(rust_i18n::t!("feedback.dismiss_aria", locale = loc).as_ref())
-    )
+    let edit = format!(
+        r#"<p class="text-sm mt-1"><a href="/title/{title_id}" class="text-indigo-600 dark:text-indigo-400 hover:underline">{}</a></p>"#,
+        html_escape(&rust_i18n::t!("feedback.edit_manually", locale = loc))
+    );
+    feedback_html_entry(&oob_attrs(title_id), "warning", &html_escape(message), "", &edit, loc)
 }
 
-use crate::utils::html_escape;
+use crate::utils::{feedback_html_entry, html_escape};
 
 /// Soft-delete processed pending_metadata_updates rows (batched, scoped to session).
 async fn soft_delete_processed(
@@ -332,7 +315,7 @@ mod tests {
 
     #[test]
     fn test_resolved_feedback_html_contains_oob() {
-        let html = resolved_feedback_html("Title resolved", 42);
+        let html = resolved_feedback_html("Title resolved", 42, "en");
         assert!(html.contains(r#"id="feedback-entry-42""#));
         assert!(html.contains("hx-swap-oob=\"true\""));
         assert!(html.contains("Title resolved"));
@@ -352,7 +335,7 @@ mod tests {
 
     #[test]
     fn test_html_escape_in_feedback() {
-        let html = resolved_feedback_html("<script>alert('xss')</script>", 1);
+        let html = resolved_feedback_html("<script>alert('xss')</script>", 1, "en");
         assert!(!html.contains("<script>"));
         assert!(html.contains("&lt;script&gt;"));
     }

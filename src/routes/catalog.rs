@@ -73,29 +73,18 @@ pub(crate) fn context_banner_html(
 pub(super) fn scan_error_feedback_html(message: &str, scan_code: &str, loc: &str) -> String {
     let retry_label = html_escape(rust_i18n::t!("feedback.retry", locale = loc).as_ref());
     let edit_label = html_escape(rust_i18n::t!("feedback.edit_manually", locale = loc).as_ref());
-    let dismiss_label = html_escape(rust_i18n::t!("feedback.dismiss_aria", locale = loc).as_ref());
-    let escaped_msg = html_escape(message);
-    let escaped_code = html_escape(scan_code);
-    let hx_vals = format!(r#"{{"code":"{}"}}"#, escaped_code);
-
-    let mut html = String::new();
-    html.push_str("<div class=\"p-3 border-l-4 border-red-500 bg-red-50 dark:bg-red-900/20 rounded-r feedback-entry\" role=\"status\" data-feedback-variant=\"error\" data-scan-code=\"");
-    html.push_str(&escaped_code);
-    html.push_str("\"><div class=\"flex items-start gap-2\"><svg class=\"text-red-600 dark:text-red-400 w-5 h-5 shrink-0 mt-0.5\" viewBox=\"0 0 20 20\" fill=\"currentColor\" aria-hidden=\"true\"><path fill-rule=\"evenodd\" d=\"M10 18a8 8 0 100-16 8 8 0 000 16zM8.28 7.22a.75.75 0 00-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 101.06 1.06L10 11.06l1.72 1.72a.75.75 0 101.06-1.06L11.06 10l1.72-1.72a.75.75 0 00-1.06-1.06L10 8.94 8.28 7.22z\" clip-rule=\"evenodd\" /></svg><div class=\"flex-1\"><p class=\"text-stone-700 dark:text-stone-300\">");
-    html.push_str(&escaped_msg);
-    html.push_str("</p><div class=\"mt-2 flex gap-2\"><button type=\"button\" class=\"text-xs px-2 py-1 bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300 rounded hover:bg-red-200\" hx-post=\"/catalog/scan\" hx-target=\"#feedback-list\" hx-swap=\"afterbegin\" hx-vals='");
-    html.push_str(&hx_vals);
-    html.push_str("'>");
-    html.push_str(&retry_label);
-    html.push_str("</button><a href=\"/catalog/title/new\" class=\"text-xs px-2 py-1 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-400 rounded hover:bg-stone-200\">");
-    html.push_str(&edit_label);
-    // Dismiss button: `data-action="dismiss-feedback"` (handled by mybibli.js
-    // delegated listener) instead of an inline `onclick` — strict CSP blocks
-    // inline handlers even when the HTML was assembled in the backend.
-    html.push_str("</a></div></div><button type=\"button\" class=\"text-stone-500 dark:text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 p-1\" aria-label=\"");
-    html.push_str(&dismiss_label);
-    html.push_str("\" data-action=\"dismiss-feedback\"><svg class=\"w-4 h-4\" viewBox=\"0 0 20 20\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z\" /></svg></button></div></div>");
-    html
+    let code = html_escape(scan_code);
+    let actions = format!(
+        r##"<div class="mt-2 flex gap-2"><button type="button" class="text-xs px-2 py-1 bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300 rounded hover:bg-red-200" hx-post="/catalog/scan" hx-target="#feedback-list" hx-swap="afterbegin" hx-vals='{{"code":"{code}"}}'>{retry_label}</button><a href="/catalog/title/new" class="text-xs px-2 py-1 bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-400 rounded hover:bg-stone-200">{edit_label}</a></div>"##
+    );
+    crate::utils::feedback_html_entry(
+        &format!(r#"data-scan-code="{code}""#),
+        "error",
+        &html_escape(message),
+        "",
+        &actions,
+        loc,
+    )
 }
 
 pub(super) fn skeleton_feedback_html(

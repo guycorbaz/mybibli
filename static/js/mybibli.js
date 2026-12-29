@@ -285,17 +285,7 @@
     function injectErrorFeedback(message) {
         var list = document.getElementById("feedback-list");
         if (!list) return;
-        var escaped = message.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-        var html = '<div class="feedback-entry flex items-start gap-3 p-3 rounded-lg border-l-4 border-red-500 bg-red-50 dark:bg-red-950" data-feedback-variant="error" role="status">'
-            + '<div class="shrink-0 text-red-500"><svg class="w-5 h-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" /></svg></div>'
-            + '<div class="flex-1"><p class="text-sm font-medium text-red-800 dark:text-red-200">' + escaped + '</p></div>'
-            + '<button type="button" class="text-red-400 hover:text-red-600" data-action="dismiss-feedback">×</button>'
-            + '</div>';
-        list.insertAdjacentHTML("afterbegin", html);
-        // Story 22-9 (#710 item 4) — the dismiss name in the request locale.
-        var dismissName = window.mybibliFeedback.dismissName();
-        var dismiss = list.firstElementChild && list.firstElementChild.querySelector('[data-action="dismiss-feedback"]');
-        if (dismiss && dismissName) dismiss.setAttribute("aria-label", dismissName);
+        list.insertBefore(window.mybibliFeedback.entry("error", message), list.firstChild);
     }
 
     function restoreScanField(e) {
