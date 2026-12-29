@@ -251,9 +251,9 @@ Fix forward: pull the 1.1.4 \texttt{docker-compose.yml}, run
 \texttt{docker compose down \&\& docker compose up -d}. Subsequent
 covers are persisted in the \texttt{mybibli\_covers} volume.
 
-Recovery of lost covers: open each affected title's detail page and
-click \emph{Re-fetch metadata} to repopulate from the provider
-chain. A bulk action is tracked at issue~\#214.
+Recovery of lost covers: run \emph{Backfill metadata from libraries} on
+the Health tab. It downloads the cover of each title whose file is gone.
+For a single title, use \emph{Re-download metadata} on its page.
 
 \section{Backups and restore}\label{sec:troubleshoot-backups}
 

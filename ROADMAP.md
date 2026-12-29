@@ -32,23 +32,38 @@ mybibli follows [Semantic Versioning](https://semver.org/) 2.0.
 
 ## Now
 
-**Current stable: [`v1.32.0`](https://github.com/guycorbaz/mybibli/releases/tag/v1.32.0)**
-(2026-12-27) — merging duplicates, an assistant that corrects more, every
-message in the reader's language, and the fixes of a full security review.
-**Two automatic migrations, no new variable; an older compose file has to be
-checked.** The section below has the detail; every release before it has
+**Current stable: [`v1.33.0`](https://github.com/guycorbaz/mybibli/releases/tag/v1.33.0)**
+(2026-12-28) — scanning with a camera, cataloguing magazines, and bug fixes.
+**No migration, no new variable; look in the Trash before upgrading.** The section below has the detail; every release before it has
 its own section further down, and this is the file that carries them — the
 README carries no version, and the website tells the same story for a
 different audience.
 
-**Next:** v1.33.0, scanning a barcode with the phone's camera
-([#825](https://github.com/guycorbaz/mybibli/issues/825)), more comfort on a phone
+**Next:** more comfort on a phone
 ([#826](https://github.com/guycorbaz/mybibli/issues/826)) and further security hardening. Then the major
 dependency upgrades (sqlx 0.9 first) and, around February 2027, htmx 4,
 unless a bug comes first. Later candidates, awaiting prioritisation: storing covers in the database ([#749](https://github.com/guycorbaz/mybibli/issues/749)), and a
 shelving plan for comics ([#655](https://github.com/guycorbaz/mybibli/issues/655)). The base-path setting
 for reverse proxies ([#492](https://github.com/guycorbaz/mybibli/issues/492)) comes later. Everything else open lives
 in the issue tracker.
+
+## v1.33.0 — scan with a camera, and magazines too *(shipped)*
+
+Shipped 2026-12-28. **No migration, no new variable.** Back up, look in the
+Trash (first item), pull the image and recreate the container
+(`docker compose up -d`).
+
+- **The Trash empties again** ([#853](https://github.com/guycorbaz/mybibli/issues/853)): what has been there for more than
+  30 days is deleted for good at the first start. "Delete permanently" no
+  longer takes along a volume back in use.
+- **Scan with a camera** ([#825](https://github.com/guycorbaz/mybibli/issues/825)), a phone's or a computer's, over HTTPS.
+  Contributed by [@Baronvonbonbon](https://github.com/Baronvonbonbon).
+- **Magazines** ([#828](https://github.com/guycorbaz/mybibli/issues/828)): their barcode works, and mybibli asks which
+  issue it is. The result of any scan is now shown on the catalog page.
+- **A bulk run only fills what is empty** ([#851](https://github.com/guycorbaz/mybibli/issues/851)).
+- **Smaller fixes**: [#511](https://github.com/guycorbaz/mybibli/issues/511), [#628](https://github.com/guycorbaz/mybibli/issues/628), [#643](https://github.com/guycorbaz/mybibli/issues/643), [#835](https://github.com/guycorbaz/mybibli/issues/835), [#850](https://github.com/guycorbaz/mybibli/issues/850).
+- **Manual** (EN + FR): chapters 2, 3, 5, 8, 10 and 12, and the glossary;
+  *What's new in 1.33.0* in chapter 8.
 
 ## v1.32.0 — a tidy catalogue, in your language *(shipped)*
 

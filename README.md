@@ -37,7 +37,7 @@ It was built for one real household library: more than a thousand volumes of boo
 ## What it does
 
 📷 **Scan, and the book fills itself in.**
-Scan an ISBN or EAN barcode — with a USB scanner, or just type it — and mybibli looks the title up for you: author, publisher, cover, summary. It draws on the BnF, Google Books, the Library of Congress and Open Library for books (the BnF and Google Books for comics), with K10plus filling in classification data, MusicBrainz for CDs, and OMDb and TMDb for films (a free API key each; barcode matches there are hit-and-miss). You scan the next one while it searches.
+Scan an ISBN or EAN barcode — with a USB scanner, the camera of a phone or a computer, or just type it — and mybibli looks the title up for you: author, publisher, cover, summary. It draws on the BnF, Google Books, the Library of Congress and Open Library for books (the BnF and Google Books for comics), with K10plus filling in classification data, MusicBrainz for CDs, and OMDb and TMDb for films (a free API key each; barcode matches there are hit-and-miss). You scan the next one while it searches.
 
 📚 **Books, comics, music and films.**
 Each medium gets its own fields and its own sources. Comics get what collectors expect: series, tome numbers, and omnibus editions that hold several tomes in one book.
