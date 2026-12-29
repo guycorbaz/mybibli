@@ -2,12 +2,13 @@
 //!
 //! No account is ever locked and no attempt is refused: the password is
 //! checked first, and only the answer to a **failure** is held back. The
-//! right password signs in at once, whatever anyone else is trying.
+//! right password is never held back; it only takes its turn in the queue of
+//! checks ([`check_password`]).
 //!
 //! Failures are counted per client address and per account name; the higher
 //! count decides. Behind a proxy that is not in `MYBIBLI_TRUSTED_PROXIES`
-//! every client has the proxy's address, which only makes failures slower for
-//! all of them. A success forgets its address and its account. The counts live
+//! every client has the proxy's address: failures are slower for all of them,
+//! and all share one queue. A success forgets its address and its account. The counts live
 //! in memory: a restart forgets them.
 //!
 //! The wait slows people and simple tools. A client that hangs up instead of
@@ -262,8 +263,12 @@ mod tests {
         assert!(!f.suspect(ip("10.0.0.1"), now + FORGET_AFTER));
     }
 
+    /// Held by the tests that take the places themselves.
+    static PLACES: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
     #[tokio::test]
     async fn a_flooding_address_leaves_a_place_to_the_others() {
+        let _alone = PLACES.lock().await;
         let flood = ip("192.0.2.77");
         for _ in 0..3 {
             failed(flood, "flooded");
@@ -275,5 +280,33 @@ mod tests {
         assert!(other.is_ok(), "the other place is free for the rest");
         drop(first);
         succeeded(flood, "flooded");
+    }
+
+    /// Attempts queued while their address was still trusted do not keep the
+    /// place once it has failed three times.
+    #[tokio::test]
+    async fn an_address_that_fails_while_queued_changes_queue() {
+        let _alone = PLACES.lock().await;
+        let burst = ip("192.0.2.79");
+        let checks = CHECKS.clone().acquire_many_owned(CHECKS_AT_ONCE as u32).await.unwrap();
+        let queued = tokio::spawn(place(burst));
+        // Let it read its count and join the queue (one thread: it runs here).
+        for _ in 0..5 {
+            tokio::task::yield_now().await;
+        }
+        for _ in 0..3 {
+            failed(burst, "burst");
+        }
+        let turn = SUSPECTS.clone().acquire_owned().await.unwrap();
+        drop(checks);
+        // Behind it in the first-in, first-out queue: both places come back
+        // only if it gave its own up.
+        let both = CHECKS.clone().acquire_many_owned(CHECKS_AT_ONCE as u32);
+        let both = tokio::time::timeout(Duration::from_secs(20), both).await;
+        assert!(both.is_ok(), "it now waits for the shared place");
+        drop(both);
+        drop(turn);
+        assert!(queued.await.unwrap().unwrap().0.is_some());
+        succeeded(burst, "burst");
     }
 }

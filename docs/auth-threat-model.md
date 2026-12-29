@@ -132,13 +132,13 @@ The only ownership-style guard is the **self-deactivate** + **last-active-admin*
 
 Since v1.34.0 (#830) the application slows down repeated failures on `POST /login` (`src/services/login_slowdown.rs`); before, throttling was left to the operator's reverse proxy.
 
-- **No account is ever locked, no attempt is refused.** The password is checked first; only the answer to a failure is held back. The right password signs in at once, even while someone else is trying passwords on the same account or from the same address.
+- **No account is ever locked, no attempt is refused.** The password is checked first; only the answer to a failure is held back. The right password is never held back, even while someone else is trying passwords on the same account or from the same address; it only takes its turn in the queue of checks (below).
 - **Waits:** the first three failures are answered at once, then 1, 2, 4 and 8 seconds; 8 seconds is the most.
-- **What is counted:** failures per client address (an IPv6 /64 counts as one) and per account name; the higher count decides. Forwarding headers are believed only from `MYBIBLI_TRUSTED_PROXIES`: behind another proxy all clients share its address, which makes failures slower for all of them and changes nothing for a right password.
+- **What is counted:** failures per client address (an IPv6 /64 counts as one) and per account name; the higher count decides. Forwarding headers are believed only from `MYBIBLI_TRUSTED_PROXIES`: behind another proxy all clients share its address, which makes failures slower for all of them; a right password only takes its turn in the queue (below).
 - **Forgotten** after 15 minutes without a failure, by a successful login (its address and its account), and by a restart: the counts are in memory only, 2 048 at most.
 - **What the wait does not do.** It slows people and simple tools that read the answer. A right password being answered at once, silence already means "wrong": a client that hangs up and tries again, or sends attempts side by side, never spends the wait.
 - **What bounds such a client** is the password check: two at a time in the whole instance, away from the async workers. All the addresses past their three free failures share one of the two places, so a flood from one address leaves the other place to the household. Behind a proxy that is not in `MYBIBLI_TRUSTED_PROXIES` everyone shares one address, and then the queue.
-- **An unknown name** costs the same check and the same waits as a known one: neither the time nor the message says whether an account exists.
+- **An unknown name** costs the same check, and the same waits for the same spelling, as a known one; the message is the same. (Two spellings the database holds equal, such as `anna` and `ánna`, share one count only when the account exists.)
 
 Rationale: brute-forcing argon2id with `m=19456, t=2, p=1` stays slow at NAS scale, a few to a few tens of attempts a second for the whole instance; strong passwords and a rate limit at the reverse proxy remain the defence against a determined attacker. Nothing here gives anyone a way to lock the household out.
 
