@@ -198,6 +198,34 @@ Chaque release mybibli publie une page GitHub Release avec :
 Lisez les notes avant de mettre à jour. Les breaking changes
 portent une étiquette \emph{Breaking} bien visible.
 
+\section{Nouveautés de la 1.34.0}\label{sec:whats-new-1.34.0}
+
+La version 1.34.0 est plus confortable sur un téléphone, ralentit les
+échecs de connexion répétés et met à jour les bibliothèques logicielles
+de mybibli. Aucune migration, aucune nouvelle variable d'environnement.
+
+\begin{itemize}
+  \item \textbf{Sur un téléphone.} Les boutons et les liens sont plus
+        faciles à toucher, chaque champ montre son cadre, et Safari ne
+        zoome plus quand vous entrez dans un champ. Sur un écran très peu
+        haut, la barre du haut défile avec la page.
+  \item \textbf{Les échecs de connexion répétés sont ralentis.} Après trois
+        échecs, la réponse à un mauvais mot de passe prend de 1 à
+        8~secondes. Aucun compte n'est jamais bloqué, et le bon mot de
+        passe vous connecte aussitôt. Si vous utilisez un proxy inverse,
+        indiquez-le dans \texttt{MYBIBLI\_TRUSTED\_PROXIES} : sinon, tous
+        ceux qui passent par lui partagent le même compteur
+        (section~\ref{sec:env-vars}).
+  \item \textbf{Virgule décimale.} Les montants, les pourcentages et les
+        tailles de fichiers s'écrivent avec une virgule en allemand et en
+        italien aussi, comme en français.
+  \item \textbf{Propositions de valeur.} La page signale que la devise de
+        la bibliothèque a changé depuis le dépôt de la proposition.
+  \item \textbf{Assistant.} Le point d'accès \texttt{/api/mcp} est plus
+        strict avec les requêtes mal formées. Un assistant qui respecte le
+        protocole ne voit aucune différence.
+\end{itemize}
+
 \section{Nouveautés de la 1.33.0}\label{sec:whats-new-1.33.0}
 
 La version 1.33.0 lit les codes-barres avec une caméra, catalogue les

@@ -32,20 +32,35 @@ mybibli follows [Semantic Versioning](https://semver.org/) 2.0.
 
 ## Now
 
-**Current stable: [`v1.33.0`](https://github.com/guycorbaz/mybibli/releases/tag/v1.33.0)**
-(2026-12-28) — scanning with a camera, cataloguing magazines, and bug fixes.
-**No migration, no new variable; look in the Trash before upgrading.** The section below has the detail; every release before it has
+**Current stable: [`v1.34.0`](https://github.com/guycorbaz/mybibli/releases/tag/v1.34.0)**
+(2026-12-30) — more comfort on a phone, repeated login failures slowed down, and updated libraries.
+**No migration, no new variable.** The section below has the detail; every release before it has
 its own section further down, and this is the file that carries them — the
 README carries no version, and the website tells the same story for a
 different audience.
 
-**Next:** more comfort on a phone
-([#826](https://github.com/guycorbaz/mybibli/issues/826)) and further security hardening. Then the major
-dependency upgrades (sqlx 0.9 first) and, around February 2027, htmx 4,
+**Next:** further security hardening. Around February 2027, htmx 4,
 unless a bug comes first. Later candidates, awaiting prioritisation: storing covers in the database ([#749](https://github.com/guycorbaz/mybibli/issues/749)), and a
 shelving plan for comics ([#655](https://github.com/guycorbaz/mybibli/issues/655)). The base-path setting
 for reverse proxies ([#492](https://github.com/guycorbaz/mybibli/issues/492)) comes later. Everything else open lives
 in the issue tracker.
+
+## v1.34.0 — at ease on a phone, and up to date *(shipped)*
+
+Shipped 2026-12-30. **No migration, no new variable.** Back up, pull the image and
+recreate the container (`docker compose up -d`).
+
+- **Comfort on a phone** ([#826](https://github.com/guycorbaz/mybibli/issues/826), [#509](https://github.com/guycorbaz/mybibli/issues/509)): larger touch
+  targets, visible field borders, no zoom when a field is entered.
+- **Repeated login failures are slowed down** ([#830](https://github.com/guycorbaz/mybibli/issues/830)), and no
+  account is ever locked. Behind a reverse proxy, list it in
+  `MYBIBLI_TRUSTED_PROXIES`.
+- **Libraries**: Rust 1.101, sqlx 0.9, rmcp 3.17, argon2 0.6 and others
+  ([#681](https://github.com/guycorbaz/mybibli/issues/681)).
+- **Values** ([#630](https://github.com/guycorbaz/mybibli/issues/630), [#632](https://github.com/guycorbaz/mybibli/issues/632)): decimal comma in German and Italian too,
+  and a notice when the library's currency changed since a proposal.
+- **Smaller fixes and cleanup**: [#701](https://github.com/guycorbaz/mybibli/issues/701), [#725](https://github.com/guycorbaz/mybibli/issues/725), [#727](https://github.com/guycorbaz/mybibli/issues/727), [#729](https://github.com/guycorbaz/mybibli/issues/729), [#734](https://github.com/guycorbaz/mybibli/issues/734), [#767](https://github.com/guycorbaz/mybibli/issues/767), [#774](https://github.com/guycorbaz/mybibli/issues/774), [#780](https://github.com/guycorbaz/mybibli/issues/780), [#807](https://github.com/guycorbaz/mybibli/issues/807).
+- **Manual** (EN + FR): chapter 1, and *What's new in 1.34.0* in chapter 8.
 
 ## v1.33.0 — scan with a camera, and magazines too *(shipped)*
 

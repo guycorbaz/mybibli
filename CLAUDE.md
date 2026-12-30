@@ -143,7 +143,7 @@ These apply to ALL sessions without exception.
 
 ## Architecture
 
-**Stack:** Rust 2024 + Axum 0.8 + SQLx 0.8 (MariaDB) + Askama 0.15 + HTMX 2.0 + Tailwind CSS v4
+**Stack:** Rust 2024 + Axum 0.8 + SQLx 0.9 (MariaDB) + Askama 0.15 + HTMX 2.0 + Tailwind CSS v4
 
 ### Deployment model: single-tenant
 
